@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1600, initial-scale=1">
+  <title>GMMS — Buyer, factory and supplier network</title>
+  <link rel="stylesheet" href="../src/styles.css">
+</head>
+<body
+  data-screen="network"
+  data-workspace="Marlow &amp; Finch"
+  data-mode="Buying house workspace"
+  data-workspace-mark="MF"
+  data-search="Search buyers, factories, suppliers..."
+  data-plan="Business plan · 34 of 40 seats"
+  data-initials="AR"
+  data-readability="on">
+  <div class="screen">
+    <aside class="rail">
+      <div class="brand-label">GMMS</div>
+      <nav class="rail-nav" id="rail-nav"></nav>
+      <div class="rail-bottom" id="rail-bottom"></div>
+    </aside>
+    <div class="app">
+      <header class="topbar" id="topbar"></header>
+      <main class="main">
+        <header class="page-head">
+          <div>
+            <div class="crumb"><span>Network</span><span class="sep"></span><span>Directory</span><span class="sep"></span><span class="mono">50 partners</span></div>
+            <h1>Buyers, factories, suppliers.</h1>
+            <p class="lede">Fourteen buyers, nine approved factories, twenty-six material partners. One source of truth for the order book.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" type="button">Import list</button>
+            <button class="btn btn-primary" type="button">+ Add partner</button>
+          </div>
+        </header>
+
+        <div class="network-toolbar">
+          <div class="tabs">
+            <span class="tab active">Buyers · 14</span>
+            <span class="tab">Factories · 9</span>
+            <span class="tab">Suppliers · 26</span>
+          </div>
+          <div class="network-filters">
+            <span class="chip">All markets</span>
+            <span class="chip">Active only</span>
+          </div>
+        </div>
+
+        <div class="network-grid">
+          <section class="panel buyers-panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Buyer book</h2>
+              <span class="panel-meta">Sorted by open value · USD</span>
+            </div>
+            <table class="data-table buyers-table">
+              <thead>
+                <tr>
+                  <th>Buyer</th>
+                  <th>Focus</th>
+                  <th class="numeric">Open orders</th>
+                  <th class="numeric">Open value</th>
+                  <th>Owner</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><div class="hstack"><div class="org-avatar">NA</div><div><div class="org-name">Nordkraft Apparel</div><div class="org-sub">Denmark · Copenhagen</div></div></div></td>
+                  <td><span class="tag tag-outline no-dot">Outerwear</span></td>
+                  <td class="numeric strong">6</td>
+                  <td class="numeric mono">$184k</td>
+                  <td><div class="owner"><i>NJ</i><span>Nusrat J.</span></div></td>
+                  <td><span class="tag tag-green">Active</span></td>
+                </tr>
+                <tr>
+                  <td><div class="hstack"><div class="org-avatar">PC</div><div><div class="org-name">Primrose &amp; Co.</div><div class="org-sub">United Kingdom · London</div></div></div></td>
+                  <td><span class="tag tag-outline no-dot">Outerwear</span></td>
+                  <td class="numeric strong">4</td>
+                  <td class="numeric mono">$128k</td>
+                  <td><div class="owner"><i>RH</i><span>Rafi H.</span></div></td>
+                  <td><span class="tag tag-green">Active</span></td>
+                </tr>
+                <tr>
+                  <td><div class="hstack"><div class="org-avatar">HS</div><div><div class="org-name">Harbor Supply</div><div class="org-sub">Canada · Vancouver</div></div></div></td>
+                  <td><span class="tag tag-outline no-dot">Outerwear</span></td>
+                  <td class="numeric strong">3</td>
+                  <td class="numeric mono">$96k</td>
+                  <td><div class="owner"><i>NJ</i><span>Nusrat J.</span></div></td>
+                  <td><span class="tag tag-green">Active</span></td>
+                </tr>
+                <tr>
+                  <td><div class="hstack"><div class="org-avatar">NS</div><div><div class="org-name">Northline Studio</div><div class="org-sub">Germany · Berlin</div></div></div></td>
+                  <td><span class="tag tag-outline no-dot">Knitwear</span></td>
+                  <td class="numeric strong">5</td>
+                  <td class="numeric mono">$142k</td>
+                  <td><div class="owner"><i>SK</i><span>Sana K.</span></div></td>
+                  <td><span class="tag tag-blue">Growing</span></td>
+                </tr>
+                <tr>
+                  <td><div class="hstack"><div class="org-avatar">SF</div><div><div class="org-name">Sable &amp; Fjord</div><div class="org-sub">Sweden · Stockholm</div></div></div></td>
+                  <td><span class="tag tag-outline no-dot">Sweaters</span></td>
+                  <td class="numeric strong">2</td>
+                  <td class="numeric mono">$52k</td>
+                  <td><div class="owner"><i>SK</i><span>Sana K.</span></div></td>
+                  <td><span class="tag tag-blue">Growing</span></td>
+                </tr>
+                <tr>
+                  <td><div class="hstack"><div class="org-avatar">FS</div><div><div class="org-name">Fjellheim Sport</div><div class="org-sub">Norway · Oslo</div></div></div></td>
+                  <td><span class="tag tag-outline no-dot">Sportswear</span></td>
+                  <td class="numeric strong">1</td>
+                  <td class="numeric mono">$28k</td>
+                  <td><div class="owner"><i>RH</i><span>Rafi H.</span></div></td>
+                  <td><span class="tag tag-green">Active</span></td>
+                </tr>
+                <tr>
+                  <td><div class="hstack"><div class="org-avatar">KO</div><div><div class="org-name">Kestrel Outfitters</div><div class="org-sub">United States · Denver</div></div></div></td>
+                  <td><span class="tag tag-outline no-dot">Bags</span></td>
+                  <td class="numeric strong">2</td>
+                  <td class="numeric mono">$44k</td>
+                  <td><div class="owner"><i>IA</i><span>Imran A.</span></div></td>
+                  <td><span class="tag tag-green">Active</span></td>
+                </tr>
+                <tr>
+                  <td><div class="hstack"><div class="org-avatar">LL</div><div><div class="org-name">Linden &amp; Loom</div><div class="org-sub">Netherlands · Amsterdam</div></div></div></td>
+                  <td><span class="tag tag-outline no-dot">Shirts</span></td>
+                  <td class="numeric strong">1</td>
+                  <td class="numeric mono">$22k</td>
+                  <td><div class="owner"><i>NJ</i><span>Nusrat J.</span></div></td>
+                  <td><span class="tag tag-green">Active</span></td>
+                </tr>
+                <tr>
+                  <td><div class="hstack"><div class="org-avatar">CW</div><div><div class="org-name">Cairn Works</div><div class="org-sub">United Kingdom · Leeds</div></div></div></td>
+                  <td><span class="tag tag-outline no-dot">Uniforms</span></td>
+                  <td class="numeric strong">1</td>
+                  <td class="numeric mono">$36k</td>
+                  <td><div class="owner"><i>SK</i><span>Sana K.</span></div></td>
+                  <td><span class="tag tag-amber">Review</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="panel-foot">
+              <span>9 of 14 buyers shown · 25 open orders · USD 732k open</span>
+              <a class="link" href="#">All buyers <span aria-hidden="true">→</span></a>
+            </div>
+          </section>
+
+          <aside class="net-right">
+            <section class="panel panel-ink bench-panel">
+              <div class="panel-head">
+                <h2 class="panel-title">Factory bench</h2>
+                <span class="panel-meta">RFQ INQ-2026-0418</span>
+              </div>
+              <div class="bench-sub">Fjord Overshirt · 3,200 pcs · buyer target FOB $14.80</div>
+              <div class="quote-row">
+                <div class="row-top">
+                  <div><div class="name">Delta Knitwear</div><div class="sub">Dhaka · Knit &amp; jersey</div></div>
+                  <div class="price">$12.85<small>FOB</small></div>
+                </div>
+                <div class="quote-bar"><i style="width:86.8%"></i></div>
+                <div class="quote-meta"><span>34 days</span><span>Sample 7 days</span><span class="tag tag-green">Lowest price</span></div>
+              </div>
+              <div class="quote-row">
+                <div class="row-top">
+                  <div><div class="name">Shandhani Apparel</div><div class="sub">Gazipur · Woven</div></div>
+                  <div class="price">$13.30<small>FOB</small></div>
+                </div>
+                <div class="quote-bar"><i style="width:89.9%"></i></div>
+                <div class="quote-meta"><span>28 days</span><span>Sample 10 days</span><span class="tag tag-blue">Fastest</span></div>
+              </div>
+              <div class="quote-row">
+                <div class="row-top">
+                  <div><div class="name">Meghna Trend</div><div class="sub">Narayanganj · Outerwear</div></div>
+                  <div class="price">$13.10<small>FOB</small></div>
+                </div>
+                <div class="quote-bar"><i style="width:88.5%"></i></div>
+                <div class="quote-meta"><span>31 days</span><span>Sample 9 days</span><span class="tag tag-amber">Best balance</span></div>
+              </div>
+              <div class="panel-foot">
+                <span>All three quotes sit below the $14.80 target</span>
+                <a class="link" href="#">Compare in costing <span aria-hidden="true">→</span></a>
+              </div>
+            </section>
+
+            <section class="panel cert-panel">
+              <div class="panel-head">
+                <h2 class="panel-title sm">Compliance watch</h2>
+                <span class="panel-meta">3 open</span>
+              </div>
+              <div class="cert-row">
+                <div><div class="what">Shandhani Apparel</div><div class="sub">WRAP certificate · expires 12 Jan 2027</div></div>
+                <span class="tag tag-amber">24 days</span>
+              </div>
+              <div class="cert-row">
+                <div><div class="what">Delta Knitwear</div><div class="sub">BSCI audit booked for 8 Jan</div></div>
+                <span class="tag tag-blue">Scheduled</span>
+              </div>
+              <div class="cert-row">
+                <div><div class="what">Meghna Trend</div><div class="sub">Buyer approval · renewed 2 Dec</div></div>
+                <span class="tag tag-green">Clear</span>
+              </div>
+              <div class="panel-foot">
+                <span>Checked before every RFQ</span>
+                <a class="link" href="#">Compliance log <span aria-hidden="true">→</span></a>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="../src/chrome.js"></script>
+</body>
+</html>

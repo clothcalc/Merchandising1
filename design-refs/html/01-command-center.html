@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1600, initial-scale=1">
+  <title>GMMS — Daily command center</title>
+  <link rel="stylesheet" href="../src/styles.css">
+</head>
+<body
+  data-screen="dashboard"
+  data-readability="on"
+  data-workspace="ABC Garments Ltd."
+  data-mode="Factory workspace"
+  data-workspace-mark="AB"
+  data-search="Search orders, buyers, styles, docs..."
+  data-plan="Business plan · 17 of 20 seats"
+  data-initials="NJ">
+  <div class="screen">
+    <aside class="rail">
+      <div class="brand-label">GMMS</div>
+      <nav class="rail-nav" id="rail-nav"></nav>
+      <div class="rail-bottom" id="rail-bottom"></div>
+    </aside>
+    <div class="app">
+      <header class="topbar" id="topbar"></header>
+      <main class="main">
+        <header class="page-head">
+          <div>
+            <div class="crumb"><span>Friday, 18 December 2026</span><span class="sep"></span><span>Dhaka</span><span class="sep"></span><span class="mono">Week 51</span></div>
+            <h1>Good morning, Nusrat.</h1>
+            <p class="lede">Nine follow-ups land today. Three orders need a decision before the floor starts.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" type="button">Open calendar</button>
+            <button class="btn btn-primary" type="button">+ Log follow-up</button>
+          </div>
+        </header>
+
+        <section class="kpi-strip" aria-label="Today at a glance">
+          <div class="kpi">
+            <div class="kpi-label">Active orders</div>
+            <div class="kpi-value">23<small>across 7 factories</small></div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Follow-ups due today</div>
+            <div class="kpi-value">9<small>6 on your desk</small></div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Overdue follow-ups</div>
+            <div class="kpi-value">3<small>oldest 4 days</small></div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Waiting on buyer</div>
+            <div class="kpi-value">5<small>approvals</small></div>
+          </div>
+          <div class="kpi hot">
+            <div class="kpi-label">Orders at risk</div>
+            <div class="kpi-value">2<small>need a decision</small></div>
+          </div>
+        </section>
+
+        <div class="dashboard-grid">
+          <div class="col-left">
+            <section class="panel today-panel">
+              <div class="panel-head">
+                <h2 class="panel-title">Today's worklist</h2>
+                <div class="tabs"><span class="tab active">Mine</span><span class="tab">Team</span></div>
+              </div>
+              <div class="today-list">
+                <div class="today-row overdue">
+                  <span class="time">09:30</span>
+                  <div class="two-line"><span class="mono strong">ABC-2026-001</span><small>Fjord Overshirt · 3,200 pcs</small></div>
+                  <div class="task">Bulk fabric in-house<small>6,800 m short</small></div>
+                  <div class="contact">Kraft Textiles</div>
+                  <div class="status"><span class="tag tag-red">Overdue</span></div>
+                </div>
+                <div class="today-row">
+                  <span class="time">10:15</span>
+                  <div class="two-line"><span class="mono strong">ABC-2026-004</span><small>Ridge Vest · 1,800 pcs</small></div>
+                  <div class="task">Fit sample submission<small>Size M · two colours</small></div>
+                  <div class="contact">Nordkraft Apparel</div>
+                  <div class="status"><span class="tag tag-blue">Due today</span></div>
+                </div>
+                <div class="today-row">
+                  <span class="time">11:00</span>
+                  <div class="two-line"><span class="mono strong">ABC-2026-007</span><small>Field Jacket · 2,400 pcs</small></div>
+                  <div class="task">PP sample comments<small>Fit round 2</small></div>
+                  <div class="contact">Primrose &amp; Co.</div>
+                  <div class="status"><span class="tag tag-amber">Waiting</span></div>
+                </div>
+                <div class="today-row">
+                  <span class="time">13:30</span>
+                  <div class="two-line"><span class="mono strong">ABC-2026-002</span><small>Harbor Parka · 2,000 pcs</small></div>
+                  <div class="task">Confirm trims booking<small>Zippers, drawcord, labels</small></div>
+                  <div class="contact">Trimsol</div>
+                  <div class="status"><span class="tag tag-grey">Upcoming</span></div>
+                </div>
+                <div class="today-row">
+                  <span class="time">14:15</span>
+                  <div class="two-line"><span class="mono strong">ABC-2026-006</span><small>Ridge Vest · 1,800 pcs</small></div>
+                  <div class="task">Sewing plan review<small>Unit 2 · 3 lines</small></div>
+                  <div class="contact">Floor team</div>
+                  <div class="status"><span class="tag tag-grey">Upcoming</span></div>
+                </div>
+                <div class="today-row">
+                  <span class="time">16:00</span>
+                  <div class="two-line"><span class="mono strong">ABC-2026-009</span><small>Trail Short · 4,000 pcs</small></div>
+                  <div class="task">Invoice follow-up<small>USD 28,400 balance</small></div>
+                  <div class="contact">Harbor Supply</div>
+                  <div class="status"><span class="tag tag-grey">Upcoming</span></div>
+                </div>
+              </div>
+              <div class="panel-foot">
+                <span>6 of 9 shown, sorted by time</span>
+                <a class="link" href="#">All follow-ups <span aria-hidden="true">→</span></a>
+              </div>
+            </section>
+
+            <section class="panel floor-panel">
+              <div class="panel-head">
+                <h2 class="panel-title sm">On the floor</h2>
+                <span class="panel-meta">Live · 3 units</span>
+              </div>
+              <div class="floor-body">
+                <div class="floor-item">
+                  <div class="top"><span class="label">Cutting</span><span class="value">74<small>%</small></span></div>
+                  <div class="bar"><i style="width:74%"></i></div>
+                  <div class="sub">1,860 of 2,520 pcs</div>
+                </div>
+                <div class="floor-item">
+                  <div class="top"><span class="label">Sewing</span><span class="value">58<small>%</small></span></div>
+                  <div class="bar accent"><i style="width:58%"></i></div>
+                  <div class="sub">1,462 of 2,520 pcs</div>
+                </div>
+                <div class="floor-item">
+                  <div class="top"><span class="label">Finishing</span><span class="value">22<small>%</small></span></div>
+                  <div class="bar green"><i style="width:22%"></i></div>
+                  <div class="sub">554 of 2,520 pcs</div>
+                </div>
+              </div>
+              <div class="floor-note">
+                <span>Next on the floor</span>
+                <b>Inline QC · ABC-2026-002 · 15:00</b>
+              </div>
+              <div class="quick-row">
+                <span class="quick-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Log sample</span>
+                <span class="quick-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 4 8 4.3-8 4.3-8-4.3L12 4Z"/><path d="m4 12 8 4.3 8-4.3M4 15.8l8 4.3 8-4.3"/></svg>Book fabric</span>
+                <span class="quick-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9.5L4 20V5.5Z"/></svg>Add note</span>
+                <span class="quick-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M8 9l4-4 4 4M5 19h14"/></svg>Upload doc</span>
+              </div>
+            </section>
+          </div>
+
+          <aside class="col-right">
+            <section class="panel panel-ink risk-panel">
+              <div class="risk-head">
+                <h2 class="panel-title">At risk</h2>
+                <span class="tag tag-ghost no-dot">2 orders</span>
+              </div>
+              <div class="risk-sub">Both can still make ship date if decisions land this week.</div>
+              <div class="risk-card">
+                <div class="top">
+                  <div>
+                    <div class="order-line">ABC-2026-001 · Nordkraft Apparel</div>
+                    <div class="name">Fjord Overshirt</div>
+                  </div>
+                  <span class="tag tag-red">Late</span>
+                </div>
+                <div class="issue">Bulk fabric is four days late</div>
+                <div class="detail">Kraft Textiles · 6,800 m of 18,500 m still open</div>
+                <div class="metrics"><span><b>12</b>days to ETD</span><span><b>78%</b>T&amp;A complete</span></div>
+                <div class="bar"><i style="width:78%"></i></div>
+                <div class="foot"><span>Owner: Nusrat</span><a class="link" href="#">Open order <span aria-hidden="true">→</span></a></div>
+              </div>
+              <div class="risk-card">
+                <div class="top">
+                  <div>
+                    <div class="order-line">ABC-2026-007 · Primrose &amp; Co.</div>
+                    <div class="name">Field Jacket</div>
+                  </div>
+                  <span class="tag tag-red">Rejected</span>
+                </div>
+                <div class="issue">PP sample rejected on 16 Dec</div>
+                <div class="detail">Sleeve opening and zip pull need resubmission</div>
+                <div class="metrics"><span><b>8</b>days to ETD</span><span><b>One</b>extra sample round</span></div>
+                <div class="bar"><i style="width:66%"></i></div>
+                <div class="foot"><span>Owner: Rafi</span><a class="link" href="#">Open order <span aria-hidden="true">→</span></a></div>
+              </div>
+              <div class="panel-foot">
+                <span>Critical path updated 14 minutes ago</span>
+                <a class="link" href="#">Open T&amp;A <span aria-hidden="true">→</span></a>
+              </div>
+            </section>
+
+            <section class="panel approval-panel">
+              <div class="panel-head">
+                <h2 class="panel-title sm">Waiting on buyer</h2>
+                <span class="panel-meta">5 open</span>
+              </div>
+              <div class="approval-row">
+                <div><div class="who">Nordkraft Apparel</div><div class="what">Fjord Overshirt · fit sample · round 3</div></div>
+                <div class="wait">2 days</div>
+              </div>
+              <div class="approval-row">
+                <div><div class="who">Primrose &amp; Co.</div><div class="what">Field Jacket · PP comments</div></div>
+                <div class="wait">1 day</div>
+              </div>
+              <div class="approval-row">
+                <div><div class="who">Harbor Supply</div><div class="what">Harbor Parka · lab dip Indigo 241</div></div>
+                <div class="wait">3 days</div>
+              </div>
+              <div class="panel-foot">
+                <span>Oldest request opened 3 days ago</span>
+                <a class="link" href="#">Approval log <span aria-hidden="true">→</span></a>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="../src/chrome.js"></script>
+</body>
+</html>

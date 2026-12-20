@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1600, initial-scale=1">
+  <title>GMMS — Follow-ups and approvals</title>
+  <link rel="stylesheet" href="../src/styles.css">
+</head>
+<body
+  data-screen="followups"
+  data-workspace="ABC Garments Ltd."
+  data-mode="Factory workspace"
+  data-workspace-mark="AB"
+  data-search="Search follow-ups, approvals, orders..."
+  data-plan="Business plan · 17 of 20 seats"
+  data-initials="NJ"
+  data-readability="on">
+  <div class="screen">
+    <aside class="rail">
+      <div class="brand-label">GMMS</div>
+      <nav class="rail-nav" id="rail-nav"></nav>
+      <div class="rail-bottom" id="rail-bottom"></div>
+    </aside>
+    <div class="app">
+      <header class="topbar" id="topbar"></header>
+      <main class="main">
+        <header class="page-head">
+          <div>
+            <div class="crumb"><span>Follow-ups</span><span class="sep"></span><span>Friday, 18 Dec</span><span class="sep"></span><span class="mono">24 open</span></div>
+            <h1>Follow-ups, without the chasing.</h1>
+            <p class="lede">Every open item has an owner and a next action. Approvals sit beside the daily chase.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" type="button">Export week</button>
+            <button class="btn btn-primary" type="button">+ Log follow-up</button>
+          </div>
+        </header>
+
+        <div class="follow-band">
+          <div class="tabs">
+            <span class="tab active">All open · 24</span>
+            <span class="tab">Due today · 9</span>
+            <span class="tab">Overdue · 3</span>
+            <span class="tab">Waiting on buyer · 5</span>
+          </div>
+          <span class="panel-meta">Sorted by due time · Asia/Dhaka</span>
+        </div>
+
+        <div class="follow-layout">
+          <div class="follow-left">
+            <section class="panel fu-panel">
+              <div class="panel-head">
+                <h2 class="panel-title">Today's follow-ups</h2>
+                <span class="panel-meta">5 of 6 on my desk</span>
+              </div>
+              <div class="fu-row">
+                <span class="fu-time">09:30</span>
+                <div><div class="fu-what">Bulk fabric in-house chase</div><div class="fu-meta">ABC-2026-001 · Fjord Overshirt · Imran A.</div></div>
+                <span class="tag tag-red">Overdue</span>
+              </div>
+              <div class="fu-row">
+                <span class="fu-time">10:15</span>
+                <div><div class="fu-what">Fit sample submission</div><div class="fu-meta">ABC-2026-004 · Ridge Vest · Nusrat J.</div></div>
+                <span class="tag tag-blue">Due today</span>
+              </div>
+              <div class="fu-row">
+                <span class="fu-time">11:00</span>
+                <div><div class="fu-what">PP sample comments</div><div class="fu-meta">ABC-2026-007 · Field Jacket · Rafi H.</div></div>
+                <span class="tag tag-amber">Waiting</span>
+              </div>
+              <div class="fu-row">
+                <span class="fu-time">13:30</span>
+                <div><div class="fu-what">Confirm trims booking</div><div class="fu-meta">ABC-2026-002 · Harbor Parka · Trimsol</div></div>
+                <span class="tag tag-grey">Upcoming</span>
+              </div>
+              <div class="fu-row">
+                <span class="fu-time">16:00</span>
+                <div><div class="fu-what">Invoice follow-up</div><div class="fu-meta">ABC-2026-009 · Trail Short · $28,400 balance</div></div>
+                <span class="tag tag-grey">Upcoming</span>
+              </div>
+              <div class="panel-foot">
+                <span>9 due today · 3 overdue</span>
+                <a class="link" href="#">All follow-ups <span aria-hidden="true">→</span></a>
+              </div>
+            </section>
+
+            <section class="panel compose-panel">
+              <div class="panel-head">
+                <h2 class="panel-title sm">Log a follow-up</h2>
+                <span class="panel-meta">ABC-2026-001</span>
+              </div>
+              <div class="compose-body">
+                <div class="compose-row">
+                  <div class="field">
+                    <label class="k">Follow up on</label>
+                    <div class="field-in"><span>ABC-2026-001 · Fjord Overshirt</span><span class="chev">▾</span></div>
+                  </div>
+                  <div class="field">
+                    <span class="k">Channel</span>
+                    <div class="channel-chips">
+                      <span class="chip active">Email</span>
+                      <span class="chip">WhatsApp</span>
+                      <span class="chip">Call</span>
+                      <span class="chip">Note</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="field note-field">
+                  <label class="k" for="followup-note">Next action</label>
+                  <textarea id="followup-note" placeholder="Ask Kraft Textiles for a confirmed in-house date for the 6,800 m balance. Current promise is 22 Dec."></textarea>
+                </div>
+              </div>
+              <div class="compose-foot">
+                <label class="check"><input type="checkbox" checked> Email buyer also</label>
+                <div class="actions">
+                  <button class="btn btn-ghost compact" type="button">Attach</button>
+                  <button class="btn btn-primary compact" type="button">Save follow-up</button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <aside class="panel panel-ink queue-panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Approval queue</h2>
+              <span class="panel-meta">5 with buyer · 3 internal</span>
+            </div>
+            <div class="queue-sla"><span>Oldest open</span><b>3 days</b><span>·</span><span>SLA 48h</span><span>·</span><span class="warn">2 breached</span></div>
+            <div class="queue-item">
+              <div class="queue-top"><div class="queue-what">Fit sample · round 3</div><span class="tag tag-amber">2 days</span></div>
+              <div class="queue-sub">ABC-2026-001 · Fjord Overshirt</div>
+              <div class="queue-meta">Nordkraft Apparel · submitted 16 Dec</div>
+            </div>
+            <div class="queue-item">
+              <div class="queue-top"><div class="queue-what">PP sample comments</div><span class="tag tag-amber">1 day</span></div>
+              <div class="queue-sub">ABC-2026-007 · Field Jacket</div>
+              <div class="queue-meta">Primrose &amp; Co. · rejected 16 Dec</div>
+            </div>
+            <div class="queue-item">
+              <div class="queue-top"><div class="queue-what">Lab dip · Indigo 241</div><span class="tag tag-amber">3 days</span></div>
+              <div class="queue-sub">ABC-2026-002 · Harbor Parka</div>
+              <div class="queue-meta">Harbor Supply · round 2</div>
+            </div>
+            <div class="queue-item">
+              <div class="queue-top"><div class="queue-what">Price · Fjord Overshirt</div><span class="tag tag-amber">Negotiation</span></div>
+              <div class="queue-sub">INQ-2026-0418 · quote v2 vs target</div>
+              <div class="queue-meta">$14.90 FOB · buyer target $14.80</div>
+            </div>
+            <div class="queue-item">
+              <div class="queue-top"><div class="queue-what">Fit sample · round 3</div><span class="tag tag-blue">Sent</span></div>
+              <div class="queue-sub">ABC-2026-004 · Ridge Vest</div>
+              <div class="queue-meta">Nordkraft Apparel · sent today</div>
+            </div>
+            <div class="queue-item">
+              <div class="queue-top"><div class="queue-what">Fabric booking</div><span class="tag tag-blue">Due today</span></div>
+              <div class="queue-sub">ABC-2026-002 · Harbor Parka</div>
+              <div class="queue-meta">Kraft Textiles · split delivery</div>
+            </div>
+            <div class="queue-item">
+              <div class="queue-top"><div class="queue-what">Trims booking</div><span class="tag tag-green">Ready</span></div>
+              <div class="queue-sub">ABC-2026-002 · Harbor Parka</div>
+              <div class="queue-meta">Trimsol · zips, drawcord, labels</div>
+            </div>
+            <div class="queue-item">
+              <div class="queue-top"><div class="queue-what">Artwork · chest print</div><span class="tag tag-blue">Due today</span></div>
+              <div class="queue-sub">ABC-2026-009 · Trail Short</div>
+              <div class="queue-meta">Harbor Supply · one placement</div>
+            </div>
+            <div class="panel-foot">
+              <span>8 open approvals · oldest 3 days</span>
+              <a class="link" href="#">Approval log <span aria-hidden="true">→</span></a>
+            </div>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="../src/chrome.js"></script>
+</body>
+</html>

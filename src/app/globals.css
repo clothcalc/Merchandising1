@@ -1,0 +1,103 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --paper: #F0ECE3;
+  --surface: #FBF9F4;
+  --ink: #181C19;
+  --accent: #DC4B2B;
+}
+
+html {
+  height: 100%;
+}
+
+body {
+  min-height: 100%;
+  margin: 0;
+  color: #181C19;
+  background:
+    radial-gradient(1100px 560px at 78% -12%, rgba(255, 255, 255, 0.48), transparent 62%),
+    linear-gradient(180deg, #F2EEE6 0%, #EFEAE0 100%);
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(220, 75, 43, 0.18);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: #DC4B2B;
+}
+
+@layer components {
+  .gmms-card {
+    @apply rounded-[10px] border border-line bg-surface shadow-card;
+  }
+
+  .gmms-card-flat {
+    @apply rounded-[10px] border border-line bg-surface;
+  }
+
+  .gmms-label {
+    @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-muted;
+  }
+
+  .gmms-input {
+    @apply w-full rounded-md border border-line bg-white/70 px-3 py-2 text-sm text-ink placeholder:text-faint transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .gmms-textarea {
+    @apply w-full rounded-md border border-line bg-white/70 px-3 py-2 text-sm text-ink placeholder:text-faint transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-60 min-h-[96px] resize-y;
+  }
+
+  .gmms-button {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-ink px-3.5 py-2 text-sm font-semibold text-surface transition hover:bg-ink2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .gmms-button-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-3.5 py-2 text-sm font-semibold text-ink transition hover:border-lineStrong hover:bg-surface2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .gmms-button-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-red px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-[#9F3022] focus:outline-none focus-visible:ring-2 focus-visible:ring-red/40 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .gmms-button-small {
+    @apply px-2.5 py-1.5 text-xs;
+  }
+
+  .gmms-chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-surface2 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted;
+  }
+
+  .gmms-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .gmms-table th {
+    @apply border-b border-line px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint;
+  }
+
+  .gmms-table td {
+    @apply border-b border-line/70 px-4 py-3 align-middle text-ink2;
+  }
+
+  .gmms-table tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .gmms-table tbody tr {
+    @apply transition hover:bg-surface2/70;
+  }
+
+  .gmms-overline {
+    @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-faint;
+  }
+}

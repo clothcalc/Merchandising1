@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "incremental": false,
+    "outDir": ".test-dist",
+    "rootDir": ".",
+    "sourceMap": true,
+    "plugins": []
+  },
+  "include": [
+    "tests/**/*.ts",
+    "prisma/seed-runtime.ts",
+    "prisma/seed-data.ts"
+  ]
+}
