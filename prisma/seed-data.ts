@@ -658,3 +658,106 @@ export const accessPolicySeeds: {
     allowAutomation: true
   }
 ];
+
+// ---------------------------------------------------------------------------
+// Phase 2 workspace reference fixtures (categories and costing templates).
+// These contain labels and unit defaults only. No prices or commercial limits
+// are seeded here; every amount is entered by the workspace and calculated by
+// the server.
+// ---------------------------------------------------------------------------
+
+export const productCategorySeeds: { code: string; name: string; description: string }[] = [
+  { code: 'WOVEN', name: 'Woven garments', description: 'Shirts, trousers, jackets and woven separates.' },
+  { code: 'KNIT', name: 'Knitwear', description: 'T-shirts, polos, sweatshirts and knitted tops.' },
+  { code: 'SWEATER', name: 'Sweaters', description: 'Flat-knit and fully fashioned sweaters.' },
+  { code: 'OUTERWEAR', name: 'Outerwear', description: 'Padded jackets, coats and technical outerwear.' },
+  { code: 'WORKWEAR', name: 'Workwear', description: 'Uniforms, coveralls and protective garments.' },
+  { code: 'BAGS_CAPS', name: 'Bags and caps', description: 'Bags, caps and accessories.' }
+];
+
+export type CostingTemplateSeed = {
+  name: string;
+  categoryCode: string | null;
+  description: string;
+  lines: {
+    category: string;
+    label: string;
+    defaultUnit: string | null;
+    isRequired: boolean;
+  }[];
+};
+
+const baseCostingLines: CostingTemplateSeed['lines'] = [
+  { category: 'FABRIC', label: 'Fabric consumption and price', defaultUnit: 'kg', isRequired: true },
+  { category: 'TRIMS', label: 'Trims and accessories', defaultUnit: 'set', isRequired: true },
+  { category: 'CM', label: 'CM / CMT', defaultUnit: 'pcs', isRequired: true },
+  { category: 'PRINTING', label: 'Printing', defaultUnit: 'pcs', isRequired: false },
+  { category: 'EMBROIDERY', label: 'Embroidery', defaultUnit: 'pcs', isRequired: false },
+  { category: 'WASHING', label: 'Washing', defaultUnit: 'pcs', isRequired: false },
+  { category: 'TESTING', label: 'Testing', defaultUnit: 'pcs', isRequired: false },
+  { category: 'COMMERCIAL', label: 'Commercial expenses', defaultUnit: 'pcs', isRequired: false },
+  { category: 'TRANSPORT', label: 'Transport', defaultUnit: 'pcs', isRequired: false },
+  { category: 'PACKAGING', label: 'Polybag and carton', defaultUnit: 'pcs', isRequired: false },
+  { category: 'OTHER', label: 'Other expenses', defaultUnit: 'pcs', isRequired: false }
+];
+
+function templateLines(category: string, label: string): CostingTemplateSeed['lines'] {
+  return [
+    { category: 'FABRIC', label, defaultUnit: 'kg', isRequired: true },
+    ...baseCostingLines.filter((line) => line.category !== 'FABRIC')
+  ];
+}
+
+export const costingTemplateSeeds: CostingTemplateSeed[] = [
+  {
+    name: 'General garment costing',
+    categoryCode: null,
+    description: 'Default template covering fabric, trims, CM, finishing and overheads.',
+    lines: baseCostingLines
+  },
+  {
+    name: 'Woven garment costing',
+    categoryCode: 'WOVEN',
+    description: 'Woven tops and bottoms with fabric, trims, CM and finishing lines.',
+    lines: templateLines('WOVEN', 'Woven fabric consumption and price')
+  },
+  {
+    name: 'Knit garment costing',
+    categoryCode: 'KNIT',
+    description: 'Knitted garments with yarn/fabric, trims and CM lines.',
+    lines: templateLines('KNIT', 'Knit fabric consumption and price')
+  },
+  {
+    name: 'Sweater costing',
+    categoryCode: 'SWEATER',
+    description: 'Flat-knit sweater costing with yarn, trims and making-up lines.',
+    lines: [
+      { category: 'FABRIC', label: 'Yarn consumption and price', defaultUnit: 'kg', isRequired: true },
+      { category: 'TRIMS', label: 'Labels, buttons and trims', defaultUnit: 'set', isRequired: true },
+      { category: 'CM', label: 'Knitting and linking CM', defaultUnit: 'pcs', isRequired: true },
+      { category: 'WASHING', label: 'Washing and finishing', defaultUnit: 'pcs', isRequired: false },
+      { category: 'TESTING', label: 'Testing', defaultUnit: 'pcs', isRequired: false },
+      { category: 'COMMERCIAL', label: 'Commercial expenses', defaultUnit: 'pcs', isRequired: false },
+      { category: 'TRANSPORT', label: 'Transport', defaultUnit: 'pcs', isRequired: false },
+      { category: 'PACKAGING', label: 'Polybag and carton', defaultUnit: 'pcs', isRequired: false },
+      { category: 'OTHER', label: 'Other expenses', defaultUnit: 'pcs', isRequired: false }
+    ]
+  },
+  {
+    name: 'Outerwear costing',
+    categoryCode: 'OUTERWEAR',
+    description: 'Outerwear costing with shell, lining, insulation and trims.',
+    lines: [
+      { category: 'FABRIC', label: 'Shell and lining fabric', defaultUnit: 'kg', isRequired: true },
+      { category: 'TRIMS', label: 'Zips, snaps and trims', defaultUnit: 'set', isRequired: true },
+      { category: 'CM', label: 'CM / CMT', defaultUnit: 'pcs', isRequired: true },
+      { category: 'PRINTING', label: 'Printing and logo', defaultUnit: 'pcs', isRequired: false },
+      { category: 'EMBROIDERY', label: 'Embroidery', defaultUnit: 'pcs', isRequired: false },
+      { category: 'TESTING', label: 'Testing', defaultUnit: 'pcs', isRequired: false },
+      { category: 'COMMERCIAL', label: 'Commercial expenses', defaultUnit: 'pcs', isRequired: false },
+      { category: 'TRANSPORT', label: 'Transport', defaultUnit: 'pcs', isRequired: false },
+      { category: 'PACKAGING', label: 'Polybag and carton', defaultUnit: 'pcs', isRequired: false },
+      { category: 'OTHER', label: 'Other expenses', defaultUnit: 'pcs', isRequired: false }
+    ]
+  }
+];

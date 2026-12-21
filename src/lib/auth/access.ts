@@ -1,5 +1,5 @@
 import type { MembershipStatus, OperatingMode, WorkspaceStatus, WorkspaceType } from '@prisma/client';
-import { systemPrisma } from '../prisma';
+import { getSystemPrisma } from '../prisma';
 import { getEntitlementSnapshot, type EntitlementSnapshot } from '../subscriptions/entitlements';
 import { AppError, NotFoundError, PermissionError, SubscriptionAccessError } from '../errors';
 
@@ -49,7 +49,7 @@ export async function getWorkspaceAccess(
   userId: string,
   workspaceId: string
 ): Promise<WorkspaceAccess | null> {
-  const membership = await systemPrisma.workspaceMembership.findUnique({
+  const membership = await getSystemPrisma().workspaceMembership.findUnique({
     where: { workspaceId_userId: { workspaceId, userId } },
     include: {
       user: true,
@@ -76,7 +76,7 @@ export async function getWorkspaceAccess(
       permissions.add(rolePermission.permissionKey);
     }
   }
-  const entitlement = await getEntitlementSnapshot(systemPrisma, workspaceId);
+  const entitlement = await getEntitlementSnapshot(getSystemPrisma(), workspaceId);
   return {
     userId,
     membershipId: membership.id,
@@ -173,7 +173,7 @@ export type UserWorkspaceSummary = {
 };
 
 export async function getUserWorkspaces(userId: string): Promise<UserWorkspaceSummary[]> {
-  const memberships = await systemPrisma.workspaceMembership.findMany({
+  const memberships = await getSystemPrisma().workspaceMembership.findMany({
     where: { userId, status: 'ACTIVE' },
     orderBy: { createdAt: 'asc' },
     include: {

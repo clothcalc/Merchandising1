@@ -288,6 +288,7 @@ model Workspace {
   invoiceLines       InvoiceLine[]
   payments           Payment[]
   buyers             Buyer[]
+  buyerCategories    BuyerCategory[]
   buyerContacts      BuyerContact[]
   factories          Factory[]
   factoryContacts    FactoryContact[]
@@ -298,6 +299,28 @@ model Workspace {
   numberSequences    NumberSequence[]
   auditLogs          AuditLog[]
   supportGrants      SupportAccessGrant[]
+  productCategories  ProductCategory[]
+  styles             Style[]
+  inquiries          Inquiry[]
+  inquiryRfqs        InquiryRfq[]
+  costingTemplates   CostingTemplate[]
+  costingTemplateLines CostingTemplateLine[]
+  costingSheets      CostingSheet[]
+  costingVersions    CostingVersion[]
+  costingLines       CostingLine[]
+  quotations         Quotation[]
+  quotationVersions  QuotationVersion[]
+  quotationNegotiations QuotationNegotiation[]
+  factoryQuotations  FactoryQuotation[]
+  factoryQuotationVersions FactoryQuotationVersion[]
+  orders             Order[]
+  orderRevisions     OrderRevision[]
+  orderBreakdowns    OrderBreakdown[]
+  productionOrders   ProductionOrder[]
+  documents          Document[]
+  documentVersions   DocumentVersion[]
+  documentLinks      DocumentLink[]
+  timelineEvents     TimelineEvent[]
 
   @@index([type, status])
   @@index([ownerUserId])
@@ -768,6 +791,11 @@ model Buyer {
   updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   workspace    Workspace      @relation(fields: [workspaceId], references: [id])
   contacts     BuyerContact[]
+  buyerCategories BuyerCategory[]
+  styles       Style[]
+  inquiries    Inquiry[]
+  quotations   Quotation[]
+  orders       Order[]
 
   @@unique([workspaceId, code])
   @@index([workspaceId, name])
@@ -816,6 +844,9 @@ model Factory {
   updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
   workspace        Workspace        @relation(fields: [workspaceId], references: [id])
   contacts         FactoryContact[]
+  inquiryRfqs      InquiryRfq[]
+  factoryQuotations FactoryQuotation[]
+  productionOrders ProductionOrder[]
 
   @@unique([workspaceId, code])
   @@index([workspaceId, name])
@@ -960,4 +991,573 @@ model NumberSequence {
 
   @@unique([workspaceId, key])
   @@map("number_sequences")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 — product categories, styles, inquiries, costing, quotations, orders
+// ---------------------------------------------------------------------------
+
+model ProductCategory {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  code        String    @db.VarChar(40)
+  name        String    @db.VarChar(120)
+  description String?   @db.Text
+  isSystem    Boolean   @default(false) @map("is_system")
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  templates   CostingTemplate[]
+  styles      Style[]
+  inquiries   Inquiry[]
+  orders      Order[]
+  buyerCategories BuyerCategory[]
+
+  @@unique([workspaceId, code])
+  @@index([workspaceId, isActive])
+  @@map("product_categories")
+}
+
+model BuyerCategory {
+  id          String         @id @default(uuid()) @db.Uuid
+  workspaceId String         @map("workspace_id") @db.Uuid
+  buyerId     String         @map("buyer_id") @db.Uuid
+  categoryId  String         @map("category_id") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id])
+  buyer       Buyer          @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  category    ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([buyerId, categoryId])
+  @@index([workspaceId, categoryId])
+  @@map("buyer_categories")
+}
+
+model Style {
+  id          String         @id @default(uuid()) @db.Uuid
+  workspaceId String         @map("workspace_id") @db.Uuid
+  buyerId     String         @map("buyer_id") @db.Uuid
+  styleNo     String         @map("style_no") @db.VarChar(80)
+  name        String?        @db.VarChar(200)
+  description String?        @db.Text
+  categoryId  String?        @map("category_id") @db.Uuid
+  isActive    Boolean        @default(true) @map("is_active")
+  createdBy   String?        @map("created_by") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id])
+  buyer       Buyer          @relation(fields: [buyerId], references: [id])
+  category    ProductCategory? @relation(fields: [categoryId], references: [id])
+  inquiries   Inquiry[]
+  orders      Order[]
+
+  @@unique([workspaceId, buyerId, styleNo])
+  @@index([workspaceId, buyerId])
+  @@map("styles")
+}
+
+model Inquiry {
+  id                     String             @id @default(uuid()) @db.Uuid
+  workspaceId            String             @map("workspace_id") @db.Uuid
+  reference              String             @db.VarChar(80)
+  buyerId                String             @map("buyer_id") @db.Uuid
+  buyerContactId         String?            @map("buyer_contact_id") @db.Uuid
+  styleId                String?            @map("style_id") @db.Uuid
+  styleNo                String?            @map("style_no") @db.VarChar(80)
+  description            String             @db.Text
+  categoryId             String?            @map("category_id") @db.Uuid
+  fabricComposition      String?            @map("fabric_composition") @db.VarChar(240)
+  fabricConstruction     String?            @map("fabric_construction") @db.VarChar(240)
+  gsm                    Decimal?           @db.Decimal(10, 2)
+  colorsJson             Json?              @map("colors_json") @db.JsonB
+  sizeRange              String?            @map("size_range") @db.VarChar(160)
+  quantity               Decimal            @db.Decimal(18, 4)
+  targetFob              Decimal?           @map("target_fob") @db.Decimal(18, 4)
+  currency               String             @db.Char(3)
+  targetDeliveryDate     DateTime?          @map("target_delivery_date") @db.Date
+  sampleRequirements     String?            @map("sample_requirements") @db.Text
+  receivedAt             DateTime?          @map("received_at") @db.Date
+  quotationDeadline      DateTime?          @map("quotation_deadline") @db.Date
+  assignedMerchandiserId String             @map("assigned_merchandiser_id") @db.Uuid
+  status                 String             @default("NEW") @db.VarChar(40)
+  priority               String             @default("MEDIUM") @db.VarChar(20)
+  buyerInstructions      String?            @map("buyer_instructions") @db.Text
+  createdBy              String?            @map("created_by") @db.Uuid
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace              Workspace          @relation(fields: [workspaceId], references: [id])
+  buyer                  Buyer              @relation(fields: [buyerId], references: [id])
+  category               ProductCategory?   @relation(fields: [categoryId], references: [id])
+  style                  Style?             @relation(fields: [styleId], references: [id])
+  rfqs                   InquiryRfq[]
+  costingSheets          CostingSheet[]
+  quotations             Quotation[]
+  factoryQuotations      FactoryQuotation[]
+
+  @@unique([workspaceId, reference])
+  @@index([workspaceId, status])
+  @@index([workspaceId, buyerId])
+  @@map("inquiries")
+}
+
+model InquiryRfq {
+  id                 String             @id @default(uuid()) @db.Uuid
+  workspaceId        String             @map("workspace_id") @db.Uuid
+  inquiryId          String             @map("inquiry_id") @db.Uuid
+  factoryId          String             @map("factory_id") @db.Uuid
+  reference          String             @db.VarChar(80)
+  sentAt             DateTime?          @map("sent_at") @db.Timestamptz(6)
+  dueAt              DateTime?          @map("due_at") @db.Timestamptz(6)
+  status             String             @default("DRAFT") @db.VarChar(40)
+  notes              String?            @db.Text
+  createdBy          String?            @map("created_by") @db.Uuid
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace          Workspace          @relation(fields: [workspaceId], references: [id])
+  inquiry            Inquiry            @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  factory            Factory            @relation(fields: [factoryId], references: [id])
+  factoryQuotations  FactoryQuotation[]
+
+  @@unique([workspaceId, reference])
+  @@index([inquiryId, factoryId])
+  @@map("inquiry_rfqs")
+}
+
+model CostingTemplate {
+  id          String                  @id @default(uuid()) @db.Uuid
+  workspaceId String                  @map("workspace_id") @db.Uuid
+  categoryId  String?                 @map("category_id") @db.Uuid
+  name        String                  @db.VarChar(160)
+  description String?                 @db.Text
+  version     Int                     @default(1)
+  isSystem    Boolean                 @default(false) @map("is_system")
+  isActive    Boolean                 @default(true) @map("is_active")
+  createdBy   String?                 @map("created_by") @db.Uuid
+  createdAt   DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace   Workspace               @relation(fields: [workspaceId], references: [id])
+  category    ProductCategory?        @relation(fields: [categoryId], references: [id])
+  lines       CostingTemplateLine[]
+  sheets      CostingSheet[]
+
+  @@index([workspaceId, isActive])
+  @@map("costing_templates")
+}
+
+model CostingTemplateLine {
+  id           String           @id @default(uuid()) @db.Uuid
+  workspaceId  String           @map("workspace_id") @db.Uuid
+  templateId   String           @map("template_id") @db.Uuid
+  category     String           @db.VarChar(60)
+  label        String           @db.VarChar(160)
+  defaultUnit  String?          @map("default_unit") @db.VarChar(40)
+  isRequired   Boolean          @default(false) @map("is_required")
+  sortOrder    Int              @default(0) @map("sort_order")
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace    Workspace        @relation(fields: [workspaceId], references: [id])
+  template     CostingTemplate  @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId, sortOrder])
+  @@map("costing_template_lines")
+}
+
+model CostingSheet {
+  id              String             @id @default(uuid()) @db.Uuid
+  workspaceId     String             @map("workspace_id") @db.Uuid
+  inquiryId       String             @map("inquiry_id") @db.Uuid
+  title           String?            @db.VarChar(200)
+  type            String             @default("INQUIRY") @db.VarChar(40)
+  templateId      String?            @map("template_id") @db.Uuid
+  currentVersionNo Int               @default(1) @map("current_version_no")
+  createdBy       String?            @map("created_by") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace       Workspace          @relation(fields: [workspaceId], references: [id])
+  inquiry         Inquiry            @relation(fields: [inquiryId], references: [id])
+  template        CostingTemplate?   @relation(fields: [templateId], references: [id])
+  versions        CostingVersion[]
+
+  @@index([workspaceId, inquiryId])
+  @@map("costing_sheets")
+}
+
+model CostingVersion {
+  id                   String              @id @default(uuid()) @db.Uuid
+  workspaceId          String              @map("workspace_id") @db.Uuid
+  costingSheetId       String              @map("costing_sheet_id") @db.Uuid
+  versionNo            Int                 @map("version_no")
+  currency             String              @db.Char(3)
+  quantity             Decimal?            @db.Decimal(18, 4)
+  buyerTargetPrice     Decimal?            @map("buyer_target_price") @db.Decimal(18, 4)
+  factoryTargetPrice   Decimal?            @map("factory_target_price") @db.Decimal(18, 4)
+  subtotal             Decimal             @default(0) @db.Decimal(18, 4)
+  profitMarginPercent  Decimal?            @map("profit_margin_percent") @db.Decimal(7, 3)
+  finalFob             Decimal?            @map("final_fob") @db.Decimal(18, 4)
+  commissionPercent    Decimal?            @map("commission_percent") @db.Decimal(7, 3)
+  serviceCharge        Decimal?            @map("service_charge") @db.Decimal(18, 4)
+  status               String              @default("DRAFT") @db.VarChar(40)
+  remarks              String?             @db.Text
+  decisionNote         String?             @map("decision_note") @db.Text
+  createdBy            String?             @map("created_by") @db.Uuid
+  submittedAt          DateTime?           @map("submitted_at") @db.Timestamptz(6)
+  approvedBy           String?             @map("approved_by") @db.Uuid
+  approvedAt           DateTime?           @map("approved_at") @db.Timestamptz(6)
+  rejectedBy           String?             @map("rejected_by") @db.Uuid
+  rejectedAt           DateTime?           @map("rejected_at") @db.Timestamptz(6)
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace            Workspace           @relation(fields: [workspaceId], references: [id])
+  sheet                CostingSheet        @relation(fields: [costingSheetId], references: [id], onDelete: Cascade)
+  lines                CostingLine[]
+  quotationVersions    QuotationVersion[]
+
+  @@unique([costingSheetId, versionNo])
+  @@index([workspaceId, status])
+  @@map("costing_versions")
+}
+
+model CostingLine {
+  id               String        @id @default(uuid()) @db.Uuid
+  workspaceId      String        @map("workspace_id") @db.Uuid
+  costingVersionId String        @map("costing_version_id") @db.Uuid
+  category         String        @db.VarChar(60)
+  label            String        @db.VarChar(160)
+  consumption      Decimal?      @db.Decimal(18, 4)
+  unit             String?       @db.VarChar(40)
+  unitCost         Decimal?      @map("unit_cost") @db.Decimal(18, 4)
+  amount           Decimal       @default(0) @db.Decimal(18, 4)
+  isIncluded       Boolean       @default(true) @map("is_included")
+  sortOrder        Int           @default(0) @map("sort_order")
+  notes            String?       @db.Text
+  supplierId       String?       @map("supplier_id") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace        Workspace     @relation(fields: [workspaceId], references: [id])
+  version          CostingVersion @relation(fields: [costingVersionId], references: [id], onDelete: Cascade)
+
+  @@index([costingVersionId, sortOrder])
+  @@map("costing_lines")
+}
+
+model Quotation {
+  id              String                   @id @default(uuid()) @db.Uuid
+  workspaceId     String                   @map("workspace_id") @db.Uuid
+  reference       String                   @db.VarChar(80)
+  inquiryId       String                   @map("inquiry_id") @db.Uuid
+  buyerId         String                   @map("buyer_id") @db.Uuid
+  currentVersionNo Int                     @default(1) @map("current_version_no")
+  createdBy       String?                  @map("created_by") @db.Uuid
+  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace       Workspace                @relation(fields: [workspaceId], references: [id])
+  inquiry         Inquiry                  @relation(fields: [inquiryId], references: [id])
+  buyer           Buyer                    @relation(fields: [buyerId], references: [id])
+  versions        QuotationVersion[]
+  negotiations    QuotationNegotiation[]
+
+  @@unique([workspaceId, reference])
+  @@index([workspaceId, inquiryId])
+  @@map("quotations")
+}
+
+model QuotationVersion {
+  id                   String              @id @default(uuid()) @db.Uuid
+  workspaceId          String              @map("workspace_id") @db.Uuid
+  quotationId          String              @map("quotation_id") @db.Uuid
+  versionNo            Int                 @map("version_no")
+  quantity             Decimal?            @db.Decimal(18, 4)
+  unitPrice            Decimal?            @map("unit_price") @db.Decimal(18, 4)
+  currency             String?             @db.Char(3)
+  incoterms            String?             @db.VarChar(80)
+  validityDate         DateTime?           @map("validity_date") @db.Date
+  submittedAt          DateTime?           @map("submitted_at") @db.Timestamptz(6)
+  status               String              @default("DRAFT") @db.VarChar(40)
+  buyerResponse        String?             @map("buyer_response") @db.Text
+  notes                String?             @db.Text
+  sourceCostingVersionId String?           @map("source_costing_version_id") @db.Uuid
+  commissionPercent    Decimal?            @map("commission_percent") @db.Decimal(7, 3)
+  serviceCharge        Decimal?            @map("service_charge") @db.Decimal(18, 4)
+  marginPercent        Decimal?            @map("margin_percent") @db.Decimal(7, 3)
+  approvedBy           String?             @map("approved_by") @db.Uuid
+  approvedAt           DateTime?           @map("approved_at") @db.Timestamptz(6)
+  decidedBy            String?             @map("decided_by") @db.Uuid
+  decidedAt            DateTime?           @map("decided_at") @db.Timestamptz(6)
+  createdBy            String?             @map("created_by") @db.Uuid
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace            Workspace           @relation(fields: [workspaceId], references: [id])
+  quotation            Quotation           @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  sourceCostingVersion CostingVersion?     @relation(fields: [sourceCostingVersionId], references: [id])
+  order                Order?
+
+  @@unique([quotationId, versionNo])
+  @@index([workspaceId, status])
+  @@map("quotation_versions")
+}
+
+model QuotationNegotiation {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  quotationId String    @map("quotation_id") @db.Uuid
+  versionNo   Int?      @map("version_no")
+  stage       String?   @db.VarChar(60)
+  buyerTargetPrice Decimal? @map("buyer_target_price") @db.Decimal(18, 4)
+  quotedPrice Decimal?  @map("quoted_price") @db.Decimal(18, 4)
+  proposedPrice Decimal? @map("proposed_price") @db.Decimal(18, 4)
+  outcome     String?   @db.VarChar(60)
+  notes       String?   @db.Text
+  occurredAt  DateTime  @map("occurred_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+
+  @@index([quotationId, occurredAt])
+  @@map("quotation_negotiations")
+}
+
+model FactoryQuotation {
+  id              String                    @id @default(uuid()) @db.Uuid
+  workspaceId     String                    @map("workspace_id") @db.Uuid
+  inquiryId       String                    @map("inquiry_id") @db.Uuid
+  rfqId           String?                   @map("rfq_id") @db.Uuid
+  factoryId       String                    @map("factory_id") @db.Uuid
+  reference       String                    @db.VarChar(80)
+  currentVersionNo Int                      @default(1) @map("current_version_no")
+  createdBy       String?                   @map("created_by") @db.Uuid
+  createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace       Workspace                 @relation(fields: [workspaceId], references: [id])
+  inquiry         Inquiry                   @relation(fields: [inquiryId], references: [id])
+  rfq             InquiryRfq?               @relation(fields: [rfqId], references: [id])
+  factory         Factory                   @relation(fields: [factoryId], references: [id])
+  versions        FactoryQuotationVersion[]
+
+  @@unique([workspaceId, reference])
+  @@index([inquiryId, factoryId])
+  @@map("factory_quotations")
+}
+
+model FactoryQuotationVersion {
+  id                 String           @id @default(uuid()) @db.Uuid
+  workspaceId        String           @map("workspace_id") @db.Uuid
+  factoryQuotationId String           @map("factory_quotation_id") @db.Uuid
+  versionNo          Int              @map("version_no")
+  fobPrice           Decimal          @map("fob_price") @db.Decimal(18, 4)
+  currency           String           @map("currency") @db.Char(3)
+  moq                Decimal?         @db.Decimal(18, 4)
+  leadTimeDays       Int?             @map("lead_time_days")
+  capacityNotes      String?          @map("capacity_notes") @db.Text
+  validUntil         DateTime?        @map("valid_until") @db.Date
+  status             String           @default("RECEIVED") @db.VarChar(40)
+  notes              String?          @db.Text
+  receivedAt         DateTime?        @map("received_at") @db.Timestamptz(6)
+  documentId         String?          @map("document_id") @db.Uuid
+  createdBy          String?          @map("created_by") @db.Uuid
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace          Workspace        @relation(fields: [workspaceId], references: [id])
+  factoryQuotation   FactoryQuotation @relation(fields: [factoryQuotationId], references: [id], onDelete: Cascade)
+  productionOrders   ProductionOrder[]
+
+  @@unique([factoryQuotationId, versionNo])
+  @@map("factory_quotation_versions")
+}
+
+model Order {
+  id                        String              @id @default(uuid()) @db.Uuid
+  workspaceId               String              @map("workspace_id") @db.Uuid
+  orderNo                   String              @map("order_no") @db.VarChar(80)
+  buyerId                   String              @map("buyer_id") @db.Uuid
+  buyerPoNo                 String?             @map("buyer_po_no") @db.VarChar(120)
+  styleId                   String?             @map("style_id") @db.Uuid
+  styleNo                   String?             @map("style_no") @db.VarChar(80)
+  styleName                 String?             @map("style_name") @db.VarChar(200)
+  description               String?             @db.Text
+  categoryId                String?             @map("category_id") @db.Uuid
+  quantity                  Decimal             @db.Decimal(18, 4)
+  unitPrice                 Decimal?            @map("unit_price") @db.Decimal(18, 4)
+  currency                  String              @db.Char(3)
+  orderValue                Decimal?            @map("order_value") @db.Decimal(18, 4)
+  deliveryDate              DateTime?           @map("delivery_date") @db.Date
+  shipmentDate              DateTime?           @map("shipment_date") @db.Date
+  paymentTerms              String?             @map("payment_terms") @db.VarChar(200)
+  incoterms                 String?             @db.VarChar(80)
+  orderConfirmationDate     DateTime?           @map("order_confirmation_date") @db.Date
+  status                    String              @default("DRAFT") @db.VarChar(40)
+  sourceInquiryId           String?             @map("source_inquiry_id") @db.Uuid
+  sourceQuotationVersionId  String?             @unique @map("source_quotation_version_id") @db.Uuid
+  assignedMerchandiserId    String              @map("assigned_merchandiser_id") @db.Uuid
+  createdBy                 String?             @map("created_by") @db.Uuid
+  createdAt                 DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace                 Workspace           @relation(fields: [workspaceId], references: [id])
+  buyer                     Buyer               @relation(fields: [buyerId], references: [id])
+  style                     Style?              @relation(fields: [styleId], references: [id])
+  category                  ProductCategory?    @relation(fields: [categoryId], references: [id])
+  sourceQuotationVersion    QuotationVersion?   @relation(fields: [sourceQuotationVersionId], references: [id])
+  revisions                 OrderRevision[]
+  breakdowns                OrderBreakdown[]
+  productionOrders          ProductionOrder[]
+
+  @@unique([workspaceId, orderNo])
+  @@index([workspaceId, buyerPoNo])
+  @@index([workspaceId, status])
+  @@index([workspaceId, deliveryDate])
+  @@map("orders")
+}
+
+model OrderRevision {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  orderId     String    @map("order_id") @db.Uuid
+  revisionNo  Int       @map("revision_no")
+  changeType  String    @map("change_type") @db.VarChar(60)
+  fieldName   String?   @map("field_name") @db.VarChar(80)
+  previousValue String? @map("previous_value") @db.Text
+  newValue    String?   @map("new_value") @db.Text
+  reason      String?   @db.Text
+  effectiveAt DateTime? @map("effective_at") @db.Date
+  createdBy   String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, revisionNo, fieldName])
+  @@map("order_revisions")
+}
+
+model OrderBreakdown {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  orderId     String    @map("order_id") @db.Uuid
+  color       String    @default("") @db.VarChar(80)
+  size        String    @default("") @db.VarChar(80)
+  quantity    Decimal   @db.Decimal(18, 4)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, color, size])
+  @@map("order_breakdowns")
+}
+
+model ProductionOrder {
+  id                             String                    @id @default(uuid()) @db.Uuid
+  workspaceId                    String                    @map("workspace_id") @db.Uuid
+  orderId                        String                    @map("order_id") @db.Uuid
+  productionOrderNo              String                    @map("production_order_no") @db.VarChar(80)
+  factoryId                      String                    @map("factory_id") @db.Uuid
+  factoryPoNo                    String?                   @map("factory_po_no") @db.VarChar(120)
+  factoryStyleNo                 String?                   @map("factory_style_no") @db.VarChar(80)
+  quantity                       Decimal                   @db.Decimal(18, 4)
+  unitPrice                      Decimal?                  @map("unit_price") @db.Decimal(18, 4)
+  currency                       String?                   @db.Char(3)
+  deliveryDate                   DateTime?                 @map("delivery_date") @db.Date
+  shipmentDate                   DateTime?                 @map("shipment_date") @db.Date
+  status                         String                    @default("PLANNED") @db.VarChar(40)
+  sourceFactoryQuotationVersionId String?                  @map("source_factory_quotation_version_id") @db.Uuid
+  assignedMerchandiserId         String?                   @map("assigned_merchandiser_id") @db.Uuid
+  createdBy                      String?                   @map("created_by") @db.Uuid
+  createdAt                      DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                      DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace                      Workspace                 @relation(fields: [workspaceId], references: [id])
+  order                          Order                     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  factory                        Factory                   @relation(fields: [factoryId], references: [id])
+  sourceFactoryQuotationVersion  FactoryQuotationVersion?  @relation(fields: [sourceFactoryQuotationVersionId], references: [id])
+
+  @@unique([workspaceId, productionOrderNo])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, factoryId])
+  @@index([workspaceId, status])
+  @@map("production_orders")
+}
+
+// ---------------------------------------------------------------------------
+// Documents and timeline
+// ---------------------------------------------------------------------------
+
+model Document {
+  id             String            @id @default(uuid()) @db.Uuid
+  workspaceId    String            @map("workspace_id") @db.Uuid
+  category       String            @db.VarChar(60)
+  title          String            @db.VarChar(200)
+  description    String?           @db.Text
+  isConfidential Boolean           @default(false) @map("is_confidential")
+  createdBy      String?           @map("created_by") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace      Workspace         @relation(fields: [workspaceId], references: [id])
+  versions       DocumentVersion[]
+  links          DocumentLink[]
+
+  @@index([workspaceId, category])
+  @@index([workspaceId, title])
+  @@map("documents")
+}
+
+model DocumentVersion {
+  id               String   @id @default(uuid()) @db.Uuid
+  workspaceId      String   @map("workspace_id") @db.Uuid
+  documentId       String   @map("document_id") @db.Uuid
+  versionNo        Int      @map("version_no")
+  fileName         String   @map("file_name") @db.VarChar(255)
+  originalFileName String?  @map("original_file_name") @db.VarChar(255)
+  mimeType         String   @map("mime_type") @db.VarChar(160)
+  sizeBytes        BigInt   @map("size_bytes")
+  storageKey       String   @map("storage_key") @db.VarChar(500)
+  checksumSha256   String?  @map("checksum_sha256") @db.VarChar(64)
+  content          Bytes?
+  uploadedBy       String?  @map("uploaded_by") @db.Uuid
+  uploadedAt       DateTime @default(now()) @map("uploaded_at") @db.Timestamptz(6)
+  changeNote       String?  @map("change_note") @db.Text
+  scanStatus       String   @default("PENDING") @map("scan_status") @db.VarChar(40)
+  workspace        Workspace @relation(fields: [workspaceId], references: [id])
+  document         Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, versionNo])
+  @@index([workspaceId, documentId])
+  @@map("document_versions")
+}
+
+model DocumentLink {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  documentId  String    @map("document_id") @db.Uuid
+  targetType  String    @map("target_type") @db.VarChar(60)
+  targetId    String    @map("target_id") @db.Uuid
+  linkedBy    String?   @map("linked_by") @db.Uuid
+  linkedAt    DateTime  @default(now()) @map("linked_at") @db.Timestamptz(6)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  document    Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, targetType, targetId])
+  @@index([targetType, targetId])
+  @@index([documentId])
+  @@map("document_links")
+}
+
+model TimelineEvent {
+  id               String    @id @default(uuid()) @db.Uuid
+  workspaceId      String    @map("workspace_id") @db.Uuid
+  inquiryId        String?   @map("inquiry_id") @db.Uuid
+  orderId          String?   @map("order_id") @db.Uuid
+  productionOrderId String?  @map("production_order_id") @db.Uuid
+  eventType        String    @map("event_type") @db.VarChar(80)
+  title            String    @db.VarChar(200)
+  summary          String?   @db.Text
+  entityType       String?   @map("entity_type") @db.VarChar(80)
+  entityId         String?   @map("entity_id") @db.Uuid
+  occurredAt       DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorUserId      String?   @map("actor_user_id") @db.Uuid
+  metadata         Json?     @db.JsonB
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace        Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@index([orderId, occurredAt])
+  @@index([productionOrderId, occurredAt])
+  @@index([inquiryId, occurredAt])
+  @@map("timeline_events")
 }

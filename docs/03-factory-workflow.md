@@ -3,6 +3,8 @@
 **Workspace mode:** FACTORY  
 **Purpose:** Run buyer-facing merchandising and in-house production execution in one workspace.
 
+> **Implementation status (2026-12-21):** Phase 2 implements the core commercial path of this workflow — buyer/inquiry intake, documents, costing versions/revisions/approvals, quotation negotiation/approval/acceptance, order confirmation, revisions/breakdowns and automatic factory `ProductionOrder` creation — in a `FACTORY` workspace, with subscription/permission checks, audit/timeline records and PDF/XLSX/CSV exports. T&A generation and the later execution steps (samples, materials, production monitoring, quality, shipment, payments) remain planned for later phases. Factory-only restrictions are enforced in services (RFQ/factory-allocation operations are buying-house-only). See [phase-2-report.md](phase-2-report.md).
+
 ## 1. End-to-end flow
 
 ~~~mermaid

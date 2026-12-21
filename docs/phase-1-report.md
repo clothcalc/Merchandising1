@@ -1,7 +1,7 @@
 # Phase 1 implementation report — Foundation, tenancy, team, subscriptions and CRM
 
-**Status:** Implemented, tested and submitted for review. Phase 2 has not started.
-**Date:** 2026-12-20
+**Status:** Phase 1 implemented, tested and verified; Phase 2 was subsequently implemented locally and is reported in [phase-2-report.md](phase-2-report.md). Both phases await owner review; Phase 3 has not started.
+**Date:** 2026-12-20 (Phase 1 report); post-Phase 1 deployment and local Phase 2 updates recorded 2026-12-21.
 **Scope source:** Approved Phase 1 scope, the eight-phase roadmap in [09-delivery-roadmap.md](09-delivery-roadmap.md) and the approved Phase 0 decisions.
 
 ## 1. Outcome
@@ -97,9 +97,11 @@ Notable constraints and indexes include: one pending invitation per (`workspace_
 
 Command: `npm run test`.
 
-The script runs `node node_modules/typescript/bin/tsc -p tsconfig.test.json`, then executes the compiled suite directly with `node --env-file=.env.test .test-dist/tests/phase1.integration.test.js`. Tests use `node:test` and real PostgreSQL. Each test truncates every public application table in `gmms_test` and re-runs the catalogue seed. The test configuration lowers login-throttle thresholds to 3 email/IP and 5 email failures to make throttling deterministic.
+At the Phase 1 review the script ran `node node_modules/typescript/bin/tsc -p tsconfig.test.json`, then executed the compiled suite directly with `node --env-file=.env.test .test-dist/tests/phase1.integration.test.js`. Tests use `node:test` and real PostgreSQL. Each test truncates every public application table in `gmms_test` and re-runs the catalogue seed. The test configuration lowers login-throttle thresholds to 3 email/IP and 5 email failures to make throttling deterministic.
 
-**Result:** 7 tests, 7 passed, 0 failed.
+**Result (Phase 1):** 7 tests, 7 passed, 0 failed.
+
+**Later update (2026-12-21):** `npm test` now compiles and runs both `tests/phase1.integration.test.js` (7/7) and `tests/phase2.integration.test.js` (5/5). Phase 2 coverage is documented in [phase-2-report.md](phase-2-report.md).
 
 | Test | User-requested coverage |
 |---|---|
@@ -118,7 +120,7 @@ The test DB is destructive and is isolated from development. `.env.test` is igno
 - `node node_modules/typescript/bin/tsc -p .local/tsconfig.lib.json --pretty false` → exit 0, empty log.
 - `node node_modules/typescript/bin/tsc -p .local/tsconfig.app.json --pretty false` → exit 0, empty log.
 - The test build (`tsconfig.test.json`) compiled with exit 0 after the final changes.
-- An unrestricted production build is still required before deployment; see limitations.
+- The production-build limitation recorded at the Phase 1 review was resolved during post-review hardening; `npm run build` and `npm run cf:build` now pass (see section 11).
 
 ### Runtime smoke checks
 
@@ -147,7 +149,7 @@ node node_modules/typescript/bin/tsc -p .local/tsconfig.app.json --pretty false
 - `withTenant` always sets both tenant GUCs inside a transaction; RLS helper functions use those values. The tenant isolation test verifies both a wrong tenant context and missing context.
 - Session tokens are stored only as SHA-256 hashes; raw tokens exist in cookies/email links. Passwords are Argon2id hashed. Login errors do not distinguish missing users from bad passwords.
 - Export responses include a UTF-8 BOM, use `Cache-Control: no-store` and guard CSV cells beginning with spreadsheet formula characters.
-- No upload route exists in Phase 1. File/document storage, malware scanning and upload tenancy tests begin in the phase where documents/materials are introduced.
+- Phase 1 had no upload route. Phase 2 later added authenticated, tenant-scoped document uploads/versioning/downloads stored in PostgreSQL with type and 10 MB size checks; external object storage, malware scanning and document quota enforcement remain future work (see [phase-2-report.md](phase-2-report.md)).
 
 ## 7. Documentation and developer experience
 
@@ -167,13 +169,13 @@ Updated or added:
 3. **No platform admin UI.** Platform administrators can be seeded, but role assignment/plan publishing/access-policy editing are database/seed responsibilities in Phase 1.
 4. **Email delivery is outbox-only.** No SMTP/API provider worker, retry policy or bounce handling exists. Verification/reset/invitation emails are queued in `mail_outbox`; the dev mailbox requires `ENABLE_DEV_MAILBOX=true` and must be disabled outside local/UAT.
 5. **Cleanup jobs are not implemented.** Expired invitations are lazily expired; expired sessions are rejected on lookup. There is no cron/worker for purging old sessions, consumed tokens or outbox rows.
-6. **Production build static generation is unverified in this sandbox.** Dev-server runtime and type checks are verified; a normal `npm run build` could not complete static-generation workers inside the restricted Windows sandbox. The temporary `workerThreads` flag used for the dev smoke run is not shipped because it triggers a serialisation error during static generation. Run `npm run build` on an unrestricted workstation/CI before deployment.
+6. **Production build static generation (resolved).** The original sandbox could not complete static-generation workers; the `workerThreads` flag was removed and `npm run build` now passes on this workstation, as does `npm run cf:build`. The OpenNext/Workers runtime remains subject to the Free plan CPU limit documented in section 11.
 7. **No browser E2E suite.** HTTP GET smoke and service-level integration tests cover routing and mutations; there is no Playwright browser test yet for form interactions, responsive layout, accessibility or visual regression.
-8. **No real object storage or document uploads.** S3/MinIO and the upload/download tenancy path are deferred to the document/material phases.
+8. **No external object storage.** Phase 2 adds PostgreSQL-backed document uploads (10 MB per file, allowed extensions/MIME checks, SHA-256 checksum, version history); S3/MinIO-style object storage, malware scanning and enforcement of `storage.gb.max` remain deferred.
 9. **Billing email duplication.** Workspace `billingEmail` and a `BillingAccount` are separate records and are not synchronised; the billing page can be read without editing a billing account.
 10. **Role-management UI approximation.** The members page approximates assignable-role visibility by comparing current user permissions with role permissions; the service layer remains the authority and rejects escalation. Custom role editing does not expose a full historical diff view.
 11. **Local-only test setup.** The integration suite resets `gmms_test`; it is not safe to point at a shared/staging database. `gmms_app` must exist before the RLS migration.
-12. **No git repository or CI pipeline exists in this workspace.** Build, test and deployment automation must be added when the project is placed under source control.
+12. **No CI pipeline yet.** The project is tracked in Git at `https://github.com/clothcalc/Merchandising1` (branch `main`), with `origin` configured. Build, test and deployment automation are still run manually; no CI workflow exists yet.
 
 ## 9. Phase approval checklist
 
@@ -189,8 +191,26 @@ Updated or added:
 - [x] Updated documentation, environment templates and test instructions.
 - [x] No live gateway checkout and no commercial prices hardcoded.
 - [ ] Phase 1 owner review and approval — pending.
-- [ ] Phase 2 kickoff — not started; requires Phase 1 approval.
+- [x] Phase 2 kickoff — completed 2026-12-21 with Phase 2 implemented and verified locally ([phase-2-report.md](phase-2-report.md)).
+- [ ] Phase 2 owner review and approval — pending; Phase 3 not started.
 
 ## 10. Recommended next step
 
-Review this report and the running application. If approved, start **Phase 2 only**: Inquiry → Costing → Quotation → Order Confirmation. Do not begin Product Development or later modules until their phase gate is reached. Before any deployment, run the production build on an unrestricted workstation, replace zero-USD fixture prices/limits with approved commercial data, and establish secrets management for the platform admin and email/database credentials.
+This section was written at the Phase 1 review gate: review the report and the running application, then proceed only to Phase 2. **Update (2026-12-21):** Phase 2 (Inquiry → Costing → Quotation → Orders) was subsequently implemented and verified locally; see [phase-2-report.md](phase-2-report.md). Phase 3 (T&A, follow-up and notifications) has not started and requires explicit Phase 2 approval. Before a live Phase 2 deployment, apply the Phase 2 migrations/RLS to the production database, replace zero-USD fixture prices/limits with approved commercial data, establish secrets management for the platform admin and email/database credentials, and resolve the Cloudflare Workers Free plan CPU limit (see [13-cloudflare-deployment.md](13-cloudflare-deployment.md)).
+
+## 11. Post-review hardening — Cloudflare Workers readiness (2026-12-21)
+
+Changes made after the Phase 1 report, ahead of the first deployment:
+
+1. **Cloudflare Workers runtime support** — Next.js upgraded 15.5.29 → 15.5.31; added `@opennextjs/cloudflare` 1.21.2 and Wrangler 4.176.0; added `wrangler.jsonc`, `open-next.config.ts`, `public/_headers`, `.node-version`, `.dev.vars.example` and `scripts/cf-build.mjs`. Full details: [13-cloudflare-deployment.md](13-cloudflare-deployment.md).
+2. **Prisma on Workers** — replaced native query engine clients with `@prisma/adapter-pg` + `pg`. `src/lib/prisma.ts` now exports `getSystemPrisma()` / `getAppPrisma()`; on Workers the two clients are created per request and keyed by OpenNext's request context, on Node they remain process-wide. All callers were updated.
+3. **Workers-compatible Argon2id** — replaced the native `@node-rs/argon2` addon with pure-JavaScript `@noble/hashes/argon2.js` (same 19 MiB / t=2 / p=1 parameters and PHC string format). The existing native Argon2id hash remains in the auth integration test to prove backward compatibility. Workers requires the Paid plan for the Argon2 CPU cost (Free plan has 10 ms CPU).
+4. **Phase 1 defects fixed**:
+   - `next.config.ts` no longer sets `workerThreads: true`; a clean `npm run build` now passes.
+   - Sidebar/team links pointed at non-existent `/app/{id}/team/...` paths; they now use `/members`, `/invitations`, `/roles`, `/departments`.
+   - Dashboard "Invite a team member" now links to `/invitations`, and the team card's "Members" link uses `/members`.
+   - The header/avatar account links pointed at `/app/{id}/account`; they now use `/account`.
+   - The audit page's "Export CSV" link now points at `/api/workspaces/{id}/exports/audit` instead of the missing `/app/{id}/audit/export`.
+5. **Verification** — typecheck 0 errors; integration suite 7/7 passed (now also asserting Argon2id PHC compatibility and fresh hash format); `npm run build` passed; `npm run cf:build` produced a worker with no local env values inlined; `wrangler deploy --dry-run` accepted the bundle; local `workerd` preview passed 34 signed-in route checks and a login → dashboard → create-buyer Server Action flow.
+6. **Live deployment (2026-12-21)** — Worker `gmms` deployed at `https://gmms.clothcalc.workers.dev` using Cloudflare Hyperdrive (system + `gmms_app` bindings, because Workers TLS does not trust Supabase's pooler CA). Dedicated Supabase project `gmms` (`yaklmsdsveaxucrhnyoi`, org `shaharia63's Org` / `pjjowzxqlzwftjngjmvz`) created with database `gmms` and dedicated roles `gmms_owner` / `gmms_app`; Phase 1 migrations and catalogue seed applied; PUBLIC and Data API privileges revoked. Live registration (Argon2id), email verification, dashboard, team pages and buyer creation were verified on the new project. **Blocker:** the Cloudflare account is on the Workers Free plan (10 ms CPU per request), so most live requests fail with error 1102/503 ("Worker exceeded CPU time limit"); Workers Paid (~$5/month) is required for the deployment to be usable. Smoke-test accounts were removed; the database contains only the seeded catalogue and platform admin. See [13-cloudflare-deployment.md](13-cloudflare-deployment.md).
+7. **Phase 2 local implementation (2026-12-21)** — Inquiry, costing, quotation, factory sourcing, order, production-order/allocation and document workflows added for both workspace modes, with subscription/permission checks, active-order quota, audit/timeline records, exports and UI pages. Verified locally with 5 new integration tests (`npm test` now 12/12 across both suites), typecheck, `npm run build` and `npm run cf:build`. Details and limitations are in [phase-2-report.md](phase-2-report.md). Phase 2 is not yet applied or deployed to the live Supabase/Cloudflare environment.

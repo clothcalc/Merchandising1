@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { env } from '@/lib/env';
-import { systemPrisma } from '@/lib/prisma';
+import { getSystemPrisma } from '@/lib/prisma';
 import { formatDateTime } from '@/lib/dates';
 
 export const metadata = { title: 'Local development mailbox' };
@@ -14,7 +14,7 @@ function extractLinks(body: string): string[] {
 
 export default async function DevMailboxPage() {
   if (!env.ENABLE_DEV_MAILBOX) notFound();
-  const emails = await systemPrisma.mailOutbox.findMany({ orderBy: { createdAt: 'desc' }, take: 100 });
+  const emails = await getSystemPrisma().mailOutbox.findMany({ orderBy: { createdAt: 'desc' }, take: 100 });
   return (
     <div className="min-h-screen px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-4xl">

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { systemPrisma, withTenant } from '../prisma';
+import type { PrismaClient } from '@prisma/client';
+import { getSystemPrisma, withTenant } from '../prisma';
 import { requireWorkspaceAccess } from '../auth/access';
 import { writeAudit } from '../audit';
 import { env } from '../env';
@@ -160,7 +161,7 @@ function isUniqueViolationOn(error: unknown, field: string): boolean {
 export async function expireOverdueInvitationsForWorkspace(workspaceId: string): Promise<number> {
   requireUuid(workspaceId);
   const now = new Date();
-  return systemPrisma.$transaction(async (tx) => {
+  return getSystemPrisma().$transaction(async (tx) => {
     const overdue = await tx.$queryRawUnsafe<Array<{ id: string; seat_id: string | null }>>(
       'SELECT "id", "seat_id" FROM "workspace_invitations" WHERE "workspace_id" = $1::uuid AND "status" = \'PENDING\' AND "expires_at" <= $2::timestamptz FOR UPDATE SKIP LOCKED',
       workspaceId,
@@ -223,7 +224,7 @@ export async function listInvitations(userId: string, workspaceId: string): Prom
   });
   const inviterIds = Array.from(new Set(invitations.map((invitation) => invitation.invitedById)));
   const inviters = inviterIds.length
-    ? await systemPrisma.user.findMany({ where: { id: { in: inviterIds } }, select: { id: true, name: true } })
+    ? await getSystemPrisma().user.findMany({ where: { id: { in: inviterIds } }, select: { id: true, name: true } })
     : [];
   const inviterNames = new Map(inviters.map((inviter) => [inviter.id, inviter.name]));
   const now = new Date();
@@ -374,7 +375,7 @@ export async function inviteMember(
         roles: created.roleNames,
         note: data.note
       },
-      systemPrisma
+      getSystemPrisma()
     );
   } catch (error) {
     emailQueued = false;
@@ -515,7 +516,7 @@ export async function resendInvitation(
         roles: prepared.roleNames,
         note: prepared.note
       },
-      systemPrisma
+      getSystemPrisma()
     );
   } catch (error) {
     emailQueued = false;
@@ -596,7 +597,7 @@ export async function getInvitationByToken(token: string): Promise<PublicInvitat
   const parsed = z.string().trim().min(20).max(1000).safeParse(token);
   if (!parsed.success) return null;
   const now = new Date();
-  const invitation = await systemPrisma.workspaceInvitation.findUnique({
+  const invitation = await getSystemPrisma().workspaceInvitation.findUnique({
     where: { tokenHash: hashOpaqueToken(parsed.data) },
     include: {
       workspace: true,
@@ -605,15 +606,15 @@ export async function getInvitationByToken(token: string): Promise<PublicInvitat
     }
   });
   if (!invitation) return null;
-  const inviter = await systemPrisma.user.findUnique({ where: { id: invitation.invitedById }, select: { name: true } });
-  const account = await systemPrisma.user.findUnique({ where: { email: invitation.email }, select: { id: true } });
+  const inviter = await getSystemPrisma().user.findUnique({ where: { id: invitation.invitedById }, select: { name: true } });
+  const account = await getSystemPrisma().user.findUnique({ where: { email: invitation.email }, select: { id: true } });
   let effectiveStatus: InvitationStatus = invitation.status;
   if (invitation.status === 'PENDING' && invitation.expiresAt.getTime() <= now.getTime()) {
     effectiveStatus = 'EXPIRED';
   }
   let acceptanceAllowed = false;
   if (effectiveStatus === 'PENDING' && invitation.workspace.type === 'COMPANY') {
-    const snapshot = await getEntitlementSnapshot(systemPrisma, invitation.workspaceId, now);
+    const snapshot = await getEntitlementSnapshot(getSystemPrisma(), invitation.workspaceId, now);
     acceptanceAllowed =
       snapshot.access.invites &&
       snapshot.features['module.team']?.enabled === true &&
@@ -643,7 +644,7 @@ export async function getInvitationByToken(token: string): Promise<PublicInvitat
 
 export async function acceptInvitation(
   input: AcceptInvitationInput,
-  db: typeof systemPrisma = systemPrisma
+  db: PrismaClient = getSystemPrisma()
 ): Promise<AcceptInvitationResult> {
   const tokenParsed = z.string().trim().min(20).max(1000).safeParse(input.token);
   if (!tokenParsed.success) {

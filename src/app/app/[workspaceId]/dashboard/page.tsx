@@ -36,6 +36,10 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
     canAccess(access, { permission, feature, mode });
   const crm = features['module.crm']?.enabled;
   const team = features['module.team']?.enabled && workspace.type === 'COMPANY';
+  const inquiries = features['module.inquiry']?.enabled;
+  const costing = features['module.costing']?.enabled;
+  const quotations = features['module.quotation']?.enabled;
+  const orders = features['module.orders']?.enabled;
   const subscription = access.entitlement.subscription;
   const plan = access.entitlement.plan;
   const seats = access.entitlement.seats;
@@ -56,11 +60,14 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
   ].filter((card): card is { label: string; value: number; href: string; hint: string } => card !== null);
 
   const quickActions = [
+    inquiries && can('inquiry.create', 'module.inquiry', 'write') ? { label: 'New inquiry', href: base + '/inquiries/new' } : null,
+    quotations && can('quotation.create', 'module.quotation', 'write') ? { label: 'New quotation', href: base + '/quotations/new' } : null,
+    orders && can('order.read', 'module.orders') ? { label: 'Open orders', href: base + '/orders' } : null,
     crm && can('buyer.create', 'module.crm', 'write') ? { label: 'Add a buyer', href: base + '/crm/buyers/new' } : null,
     crm && can('factory.create', 'module.crm', 'write') ? { label: 'Add a factory', href: base + '/crm/factories/new' } : null,
     crm && can('supplier.create', 'module.crm', 'write') ? { label: 'Add a supplier', href: base + '/crm/suppliers/new' } : null,
     crm && can('communication.create', 'module.crm', 'write') ? { label: 'Log a communication', href: base + '/communications/new' } : null,
-    team && can('team.manage', 'module.team', 'write') ? { label: 'Invite a team member', href: base + '/team/invitations/new' } : null
+    team && can('team.manage', 'module.team', 'write') ? { label: 'Invite a team member', href: base + '/invitations' } : null
   ].filter((action): action is { label: string; href: string } => action !== null);
 
   const periodText = subscription
@@ -79,7 +86,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Workspace overview</p>
           <h1 className="mt-2 font-display text-[2.35rem] font-semibold leading-tight tracking-[-0.025em] text-ink">Welcome back, {session.user.name.split(' ')[0]}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">Keep the customer, supplier and decision record current. New modules arrive in later phases, on top of this same workspace.</p>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">Keep inquiries, costing, quotations, orders and the customer record current. Phase 2 merchandising workflow is enabled on top of this workspace.</p>
         </div>
         {quickActions.length > 0 ? (
           <div className="flex flex-wrap gap-2">
@@ -180,23 +187,31 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-display text-xl tracking-tight text-ink">What comes next</h2>
-                <p className="mt-1 text-sm text-muted">Phase 1 delivers the workspace, people, subscriptions and customer records. These workflow screens are placeholders only and are not enabled yet.</p>
+                <p className="mt-1 text-sm text-muted">Phase 2 buyer inquiry, costing, quotation and order workflow is implemented. Later phases remain on the roadmap.</p>
               </div>
               <span className="gmms-chip">Roadmap</span>
             </div>
+            {inquiries || costing || quotations || orders ? (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {inquiries && can('inquiry.read', 'module.inquiry') ? <Link href={base + '/inquiries'} className="gmms-button-secondary gmms-button-small">Inquiries</Link> : null}
+                {costing && can('costing.read', 'module.costing') ? <Link href={base + '/costing'} className="gmms-button-secondary gmms-button-small">Costing</Link> : null}
+                {quotations && can('quotation.read', 'module.quotation') ? <Link href={base + '/quotations'} className="gmms-button-secondary gmms-button-small">Quotations</Link> : null}
+                {orders && can('order.read', 'module.orders') ? <Link href={base + '/orders'} className="gmms-button-secondary gmms-button-small">Orders</Link> : null}
+              </div>
+            ) : null}
             <ol className="mt-5 space-y-3 text-sm">
               {[
-                ['Phase 2', 'Buyer inquiry, costing, quotation and order confirmation'],
-                ['Phase 3', 'T&A calendars, daily follow-up and notifications'],
-                ['Phase 4', 'Sampling and material sourcing'],
-                ['Phase 5', 'Production and quality control'],
-                ['Phase 6', 'Shipment, documents and payment follow-up'],
-                ['Phase 7', 'Reports and command dashboards'],
-                ['Phase 8', 'Email delivery, advanced notifications and optimization']
-              ].map(([phase, label]) => (
-                <li key={phase} className="flex gap-3">
+                ['Phase 2', 'Buyer inquiry, costing, quotation and order confirmation', false],
+                ['Phase 3', 'T&A calendars, daily follow-up and notifications', true],
+                ['Phase 4', 'Sampling and material sourcing', true],
+                ['Phase 5', 'Production and quality control', true],
+                ['Phase 6', 'Shipment, documents and payment follow-up', true],
+                ['Phase 7', 'Reports and command dashboards', true],
+                ['Phase 8', 'Email delivery, advanced notifications and optimization', true]
+              ].map(([phase, label, later]) => (
+                <li key={phase as string} className="flex gap-3">
                   <span className="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.08em] text-faint">{phase}</span>
-                  <span className="text-ink2">{label} <span className="text-faint">· later phase</span></span>
+                  <span className="text-ink2">{label} <span className="text-faint">{later ? '· later phase' : '· implemented'}</span></span>
                 </li>
               ))}
             </ol>
@@ -245,7 +260,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
                   <h2 className="font-display text-xl tracking-tight text-ink">Your team</h2>
                   <p className="mt-1 text-xs text-faint">People and seats in this workspace</p>
                 </div>
-                {can('team.read', 'module.team') ? <Link href={base + '/team/members'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Members</Link> : null}
+                {can('team.read', 'module.team') ? <Link href={base + '/members'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Members</Link> : null}
               </div>
               <dl className="mt-5 grid grid-cols-2 gap-4">
                 <div>

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { systemPrisma } from '../prisma';
+import { getSystemPrisma } from '../prisma';
 import { writeAudit } from '../audit';
 import { AppError, ValidationError } from '../errors';
 import { isValidTimeZone, zodFieldErrors } from '../validation';
@@ -59,7 +59,7 @@ function mapUser(user: {
 }
 
 export async function getAccountProfile(userId: string): Promise<AccountProfileView> {
-  const user = await systemPrisma.user.findUnique({
+  const user = await getSystemPrisma().user.findUnique({
     where: { id: userId },
     select: {
       id: true,
@@ -90,7 +90,7 @@ export async function updateAccountProfile(userId: string, input: AccountProfile
     throw new ValidationError('Please check the highlighted fields.', zodFieldErrors(parsed.error));
   }
   const data = parsed.data;
-  await systemPrisma.$transaction(async (tx) => {
+  await getSystemPrisma().$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user || !user.isActive) {
       throw new AppError('ACCOUNT_UNAVAILABLE', 'Your account is not available.', { httpStatus: 403 });

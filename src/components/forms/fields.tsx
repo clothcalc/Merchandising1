@@ -28,7 +28,8 @@ export function TextField({
   disabled = false,
   step,
   min,
-  max
+  max,
+  maxLength
 }: {
   name: string;
   label: string;
@@ -43,6 +44,7 @@ export function TextField({
   step?: string | number;
   min?: string | number;
   max?: string | number;
+  maxLength?: number;
 }) {
   const { state } = useActionForm();
   const error = errorFor(state.fieldErrors, name);
@@ -66,6 +68,7 @@ export function TextField({
         step={step}
         min={min}
         max={max}
+        maxLength={maxLength}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? id + '-error' : hint ? id + '-hint' : undefined}
         className={clsx('gmms-input', error && 'border-red-400 focus:border-red-500 focus:ring-red-200', readOnly && 'bg-surface2 text-muted')}

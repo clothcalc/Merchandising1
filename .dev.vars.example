@@ -1,0 +1,11 @@
+# Local Cloudflare Workers preview settings.
+# Copy this file to .dev.vars for `npm run preview`; .dev.vars is gitignored.
+# These values are for local development against the local PostgreSQL only.
+# DATABASE_DRIVER=direct makes the local Worker use these URLs instead of the
+# Cloudflare Hyperdrive bindings that production uses.
+NEXTJS_ENV=development
+DATABASE_DRIVER=direct
+DATABASE_URL="postgresql://gmms_app:gmms_local_dev@127.0.0.1:55432/gmms?schema=public"
+DIRECT_URL="postgresql://postgres:gmms_local_dev@127.0.0.1:55432/gmms?schema=public"
+APP_URL="http://localhost:8787"
+ENABLE_DEV_MAILBOX="true"

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerAccount, verifyEmail, login, requestPasswordReset, resetPassword, changePassword } from '../src/lib/auth/auth-service';
 import { getSessionByToken } from '../src/lib/auth/session';
 import { requireWorkspaceAccess } from '../src/lib/auth/access';
-import { appPrisma, disconnectPrisma, systemPrisma, withTenant } from '../src/lib/prisma';
+import { disconnectPrisma, getAppPrisma, getSystemPrisma, withTenant } from '../src/lib/prisma';
 import { seedAll } from '../prisma/seed-runtime';
 import { permissionSeeds } from '../prisma/seed-data';
 import { acceptInvitation, inviteMember, revokeInvitation } from '../src/lib/team/invitations';
@@ -14,6 +14,7 @@ import { archiveContact, createContact, getContact } from '../src/lib/crm/contac
 import { archiveCommunication, createCommunication, getCommunication, listCommunications } from '../src/lib/crm/communications';
 import { getEntitlementSnapshot } from '../src/lib/subscriptions/entitlements';
 import { adjustSeatQuantity } from '../src/lib/subscriptions/service';
+import { hashPassword, verifyPassword } from '../src/lib/crypto';
 
 const PASSWORD = 'CorrectHorse!1';
 const MEMBER_PASSWORD = 'MemberPass!2026';
@@ -23,10 +24,10 @@ function daysFromNow(days: number): Date {
 }
 
 async function resetDatabase(): Promise<void> {
-  await systemPrisma.$executeRawUnsafe(
+  await getSystemPrisma().$executeRawUnsafe(
     "DO $$ DECLARE r record; BEGIN FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '\\_prisma%') LOOP EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE'; END LOOP; END $$;"
   );
-  await seedAll(systemPrisma);
+  await seedAll(getSystemPrisma());
 }
 
 async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<void> {
@@ -66,12 +67,12 @@ async function registerVerified(input: {
 }
 
 async function invitationToken(invitationId: string): Promise<string> {
-  const invitation = await systemPrisma.workspaceInvitation.findUnique({
+  const invitation = await getSystemPrisma().workspaceInvitation.findUnique({
     where: { id: invitationId },
     select: { email: true }
   });
   assert.ok(invitation);
-  const mail = await systemPrisma.mailOutbox.findFirst({
+  const mail = await getSystemPrisma().mailOutbox.findFirst({
     where: { toEmail: invitation.email, category: 'TEAM_INVITATION' },
     orderBy: { createdAt: 'desc' }
   });
@@ -85,7 +86,7 @@ async function acceptNewMember(invitationId: string, name: string) {
 }
 
 async function roleMap(workspaceId: string) {
-  const roles = await systemPrisma.role.findMany({
+  const roles = await getSystemPrisma().role.findMany({
     where: { workspaceId },
     select: { id: true, key: true, name: true }
   });
@@ -119,7 +120,7 @@ test('auth: verification, password reset and session revocation work end to end'
   assert.equal(reg.companyWorkspaceId, null);
   assert.ok(reg.personalWorkspaceId);
 
-  const personal = await systemPrisma.workspace.findUnique({
+  const personal = await getSystemPrisma().workspace.findUnique({
     where: { id: reg.personalWorkspaceId },
     include: { memberships: { include: { membershipRoles: { include: { role: true } } } } }
   });
@@ -138,7 +139,7 @@ test('auth: verification, password reset and session revocation work end to end'
   assert.ok(await getSessionByToken(second.token));
 
   await requestPasswordReset(email);
-  const resetMail = await systemPrisma.mailOutbox.findFirst({
+  const resetMail = await getSystemPrisma().mailOutbox.findFirst({
     where: { toEmail: email, category: 'AUTH_PASSWORD_RESET' },
     orderBy: { createdAt: 'desc' }
   });
@@ -160,6 +161,17 @@ test('auth: verification, password reset and session revocation work end to end'
   assert.equal(changed.revokedSessions, 1);
   assert.ok(await getSessionByToken(third.token));
   assert.equal(await getSessionByToken(fourth.token), null);
+
+  // Password hashes use Argon2id in PHC format and remain compatible with
+  // hashes created by the previous native @node-rs/argon2 implementation.
+  const legacyHash = '$argon2id$v=19$m=19456,t=2,p=1$77ko+ULJYdlTqz/yj77xug$7PxtLPxAP3c0utjAt5cwHPb7JzjxveZLK/nR6gRWhsQ';
+  assert.equal(await verifyPassword(legacyHash, 'LegacyArgon2!2026'), true);
+  assert.equal(await verifyPassword(legacyHash, 'WrongLegacy!2026'), false);
+  const freshHash = await hashPassword('FreshPassword!2026');
+  assert.match(freshHash, /^\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$/);
+  assert.equal(await verifyPassword(freshHash, 'FreshPassword!2026'), true);
+  assert.equal(await verifyPassword(freshHash, 'AnotherPassword!2026'), false);
+  assert.equal(await verifyPassword('not-a-valid-hash', 'FreshPassword!2026'), false);
 });
 
 test('auth: repeated failures from one email and IP are throttled without blocking another IP', async () => {
@@ -188,7 +200,7 @@ test('team: invitations reserve, assign and release seats; last owner is protect
   const managerRoleId = roleId(roles, 'manager');
   const viewerRoleId = roleId(roles, 'viewer');
 
-  const ownerMembership = await systemPrisma.workspaceMembership.findUnique({
+  const ownerMembership = await getSystemPrisma().workspaceMembership.findUnique({
     where: { workspaceId_userId: { workspaceId: ws, userId: company.userId } },
     include: { membershipRoles: { include: { role: true } }, assignedSeats: true }
   });
@@ -197,7 +209,7 @@ test('team: invitations reserve, assign and release seats; last owner is protect
   assert.ok(ownerMembership.assignedSeats.some((seat) => seat.status === 'ASSIGNED'));
 
   const inviteA = await inviteMember(company.userId, ws, { email: 'a@corp.test', roleIds: [managerRoleId] });
-  const invitationA = await systemPrisma.workspaceInvitation.findUnique({
+  const invitationA = await getSystemPrisma().workspaceInvitation.findUnique({
     where: { id: inviteA.invitationId },
     include: { seat: true }
   });
@@ -211,7 +223,7 @@ test('team: invitations reserve, assign and release seats; last owner is protect
   const acceptedA = await acceptNewMember(inviteA.invitationId, 'Member A');
   assert.equal(acceptedA.accountCreated, true);
   assert.ok(acceptedA.session?.token);
-  const membershipA = await systemPrisma.workspaceMembership.findUnique({
+  const membershipA = await getSystemPrisma().workspaceMembership.findUnique({
     where: { workspaceId_userId: { workspaceId: ws, userId: acceptedA.userId } },
     include: { assignedSeats: true }
   });
@@ -225,7 +237,7 @@ test('team: invitations reserve, assign and release seats; last owner is protect
   await rejectsWithCode(removeMember(company.userId, ws, ownerMembership.id), 'LAST_OWNER');
 
   const inviteB = await inviteMember(company.userId, ws, { email: 'b@corp.test', roleIds: [viewerRoleId] });
-  const invitationB = await systemPrisma.workspaceInvitation.findUnique({
+  const invitationB = await getSystemPrisma().workspaceInvitation.findUnique({
     where: { id: inviteB.invitationId },
     include: { seat: true }
   });
@@ -233,7 +245,7 @@ test('team: invitations reserve, assign and release seats; last owner is protect
   const revokedB = await revokeInvitation(company.userId, ws, inviteB.invitationId);
   assert.equal(revokedB.status, 'REVOKED');
   assert.equal(revokedB.releasedSeat, true);
-  const invitationBAfter = await systemPrisma.workspaceInvitation.findUnique({
+  const invitationBAfter = await getSystemPrisma().workspaceInvitation.findUnique({
     where: { id: inviteB.invitationId },
     include: { seat: true }
   });
@@ -242,7 +254,7 @@ test('team: invitations reserve, assign and release seats; last owner is protect
 
   const inviteC = await inviteMember(company.userId, ws, { email: 'c@corp.test', roleIds: [viewerRoleId] });
   const acceptedC = await acceptNewMember(inviteC.invitationId, 'Member C');
-  const membershipC = await systemPrisma.workspaceMembership.findUnique({
+  const membershipC = await getSystemPrisma().workspaceMembership.findUnique({
     where: { workspaceId_userId: { workspaceId: ws, userId: acceptedC.userId } },
     include: { assignedSeats: true }
   });
@@ -252,7 +264,7 @@ test('team: invitations reserve, assign and release seats; last owner is protect
   assert.equal(suspendedC.status, 'SUSPENDED');
   assert.equal(suspendedC.seatReleased, true);
   assert.equal(await getSessionByToken(acceptedC.session.token), null);
-  const membershipCAfterSuspend = await systemPrisma.workspaceMembership.findUnique({
+  const membershipCAfterSuspend = await getSystemPrisma().workspaceMembership.findUnique({
     where: { id: membershipC.id },
     include: { assignedSeats: true }
   });
@@ -262,7 +274,7 @@ test('team: invitations reserve, assign and release seats; last owner is protect
   const inviteD = await inviteMember(company.userId, ws, { email: 'd@corp.test', roleIds: [viewerRoleId] });
   const acceptedD = await acceptNewMember(inviteD.invitationId, 'Member D');
   assert.ok(acceptedD.session?.token);
-  const membershipD = await systemPrisma.workspaceMembership.findUnique({
+  const membershipD = await getSystemPrisma().workspaceMembership.findUnique({
     where: { workspaceId_userId: { workspaceId: ws, userId: acceptedD.userId } },
     include: { assignedSeats: true }
   });
@@ -277,11 +289,11 @@ test('team: invitations reserve, assign and release seats; last owner is protect
   assert.equal(transfer.seatId, sourceSeatId);
   assert.ok(transfer.sourceRevokedSessions >= 1);
   assert.equal(await getSessionByToken(acceptedA.session!.token), null);
-  const membershipAAfter = await systemPrisma.workspaceMembership.findUnique({
+  const membershipAAfter = await getSystemPrisma().workspaceMembership.findUnique({
     where: { id: membershipA.id },
     include: { assignedSeats: true }
   });
-  const membershipCAfter = await systemPrisma.workspaceMembership.findUnique({
+  const membershipCAfter = await getSystemPrisma().workspaceMembership.findUnique({
     where: { id: membershipC.id },
     include: { assignedSeats: true }
   });
@@ -316,7 +328,7 @@ test('rbac: seeded role matrix, custom roles, immutability and privilege escalat
 
   const allKeys = permissionSeeds.map((permission) => permission.key);
   const rolePermissions = async (id: string) =>
-    (await systemPrisma.rolePermission.findMany({ where: { roleId: id }, select: { permissionKey: true } })).map(
+    (await getSystemPrisma().rolePermission.findMany({ where: { roleId: id }, select: { permissionKey: true } })).map(
       (row) => row.permissionKey
     );
   const ownerKeys = await rolePermissions(ownerRoleId);
@@ -328,7 +340,7 @@ test('rbac: seeded role matrix, custom roles, immutability and privilege escalat
     assert.ok(!managerKeys.includes(denied), 'Manager should not hold ' + denied);
   }
 
-  const personal = await systemPrisma.workspace.findUnique({
+  const personal = await getSystemPrisma().workspace.findUnique({
     where: { id: company.personalWorkspaceId },
     include: { roles: { include: { rolePermissions: true } } }
   });
@@ -354,7 +366,7 @@ test('rbac: seeded role matrix, custom roles, immutability and privilege escalat
   await rejectsWithCode(archiveRole(company.userId, ws, hrRole.id), 'ROLE_IN_USE');
   const acceptedHr = await acceptNewMember(inviteHr.invitationId, 'HR Admin');
   assert.ok(acceptedHr.session?.token);
-  const hrMembership = await systemPrisma.workspaceMembership.findUnique({
+  const hrMembership = await getSystemPrisma().workspaceMembership.findUnique({
     where: { workspaceId_userId: { workspaceId: ws, userId: acceptedHr.userId } }
   });
   assert.ok(hrMembership);
@@ -375,7 +387,7 @@ test('rbac: seeded role matrix, custom roles, immutability and privilege escalat
 
   await changeMemberRoles(company.userId, ws, hrMembership.id, [viewerRoleId]);
   await archiveRole(company.userId, ws, hrRole.id);
-  const archived = await systemPrisma.role.findUnique({ where: { id: hrRole.id }, select: { archivedAt: true } });
+  const archived = await getSystemPrisma().role.findUnique({ where: { id: hrRole.id }, select: { archivedAt: true } });
   assert.ok(archived?.archivedAt);
 });
 
@@ -409,7 +421,7 @@ test('tenant isolation: direct workspace/ID access, search, create and RLS all s
     tx.buyer.findUnique({ where: { id: buyerA.id } })
   );
   assert.equal(viaWrongTenant, null);
-  const withoutContext = await appPrisma.buyer.findMany({ where: { id: buyerA.id } });
+  const withoutContext = await getAppPrisma().buyer.findMany({ where: { id: buyerA.id } });
   assert.equal(withoutContext.length, 0);
 });
 
@@ -480,7 +492,7 @@ test('CRM: duplicate detection, archive/restore, primary contact rules and commu
   const allComms = await listCommunications(company.userId, ws, { status: 'ALL' });
   assert.equal(allComms.items.some((item) => item.id === communication.id), true);
 
-  const allAudit = await systemPrisma.auditLog.findMany({ where: { workspaceId: ws }, select: { action: true } });
+  const allAudit = await getSystemPrisma().auditLog.findMany({ where: { workspaceId: ws }, select: { action: true } });
   assert.ok(allAudit.some((row) => row.action === 'crm.buyer_archived'));
   assert.ok(allAudit.some((row) => row.action === 'crm.contact_created'));
   assert.ok(allAudit.some((row) => row.action === 'crm.communication_archived'));
@@ -490,11 +502,11 @@ test('entitlements: active, trial, grace and expired states follow the database 
   const company = await registerVerified({ email: 'owner@plans.test', accountType: 'COMPANY', companyName: 'Plans Apparel' });
   const ws = company.companyWorkspaceId;
   assert.ok(ws);
-  const subscription = await systemPrisma.subscription.findFirst({ where: { workspaceId: ws } });
+  const subscription = await getSystemPrisma().subscription.findFirst({ where: { workspaceId: ws } });
   assert.ok(subscription);
 
   const updateSubscription = (data: Record<string, unknown>) =>
-    systemPrisma.subscription.update({ where: { id: subscription.id }, data });
+    getSystemPrisma().subscription.update({ where: { id: subscription.id }, data });
 
   await updateSubscription({
     status: 'ACTIVE',
@@ -502,21 +514,21 @@ test('entitlements: active, trial, grace and expired states follow the database 
     graceEndsAt: null,
     currentPeriodEnd: daysFromNow(30)
   });
-  let snapshot = await getEntitlementSnapshot(systemPrisma, ws);
+  let snapshot = await getEntitlementSnapshot(getSystemPrisma(), ws);
   assert.equal(snapshot.subscription?.effectiveStatus, 'ACTIVE');
   assert.equal(snapshot.access.read, true);
   assert.equal(snapshot.access.writes, true);
   assert.equal(snapshot.access.invites, true);
 
   await updateSubscription({ status: 'TRIALING', trialEnd: daysFromNow(5), graceEndsAt: null });
-  snapshot = await getEntitlementSnapshot(systemPrisma, ws);
+  snapshot = await getEntitlementSnapshot(getSystemPrisma(), ws);
   assert.equal(snapshot.subscription?.effectiveStatus, 'TRIALING');
   assert.equal(snapshot.access.read, true);
   assert.equal(snapshot.access.writes, true);
   assert.equal(snapshot.access.invites, true);
 
   await updateSubscription({ status: 'TRIALING', trialEnd: daysFromNow(-1) });
-  snapshot = await getEntitlementSnapshot(systemPrisma, ws);
+  snapshot = await getEntitlementSnapshot(getSystemPrisma(), ws);
   assert.equal(snapshot.subscription?.effectiveStatus, 'EXPIRED');
   assert.equal(snapshot.access.read, true);
   assert.equal(snapshot.access.writes, false);
@@ -529,7 +541,7 @@ test('entitlements: active, trial, grace and expired states follow the database 
   );
 
   await updateSubscription({ status: 'GRACE', trialEnd: null, graceEndsAt: daysFromNow(2) });
-  snapshot = await getEntitlementSnapshot(systemPrisma, ws);
+  snapshot = await getEntitlementSnapshot(getSystemPrisma(), ws);
   assert.equal(snapshot.subscription?.effectiveStatus, 'GRACE');
   assert.equal(snapshot.access.read, true);
   assert.equal(snapshot.access.writes, true);
@@ -538,12 +550,12 @@ test('entitlements: active, trial, grace and expired states follow the database 
   assert.equal(snapshot.access.automation, false);
 
   await updateSubscription({ status: 'ACTIVE', trialEnd: null, graceEndsAt: null, currentPeriodEnd: daysFromNow(30) });
-  snapshot = await getEntitlementSnapshot(systemPrisma, ws);
+  snapshot = await getEntitlementSnapshot(getSystemPrisma(), ws);
   assert.equal(snapshot.subscription?.effectiveStatus, 'ACTIVE');
   assert.equal(snapshot.access.writes, true);
 
   await updateSubscription({ status: 'CANCELLED', currentPeriodEnd: daysFromNow(-1) });
-  snapshot = await getEntitlementSnapshot(systemPrisma, ws);
+  snapshot = await getEntitlementSnapshot(getSystemPrisma(), ws);
   assert.equal(snapshot.subscription?.effectiveStatus, 'EXPIRED');
   assert.equal(snapshot.access.read, true);
   assert.equal(snapshot.access.writes, false);

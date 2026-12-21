@@ -3,6 +3,8 @@
 **Workspace mode:** BUYING_HOUSE  
 **Purpose:** Coordinate multiple international buyers, multiple garment factories, and suppliers, while keeping the buyer commitment and factory execution separate.
 
+> **Implementation status (2026-12-21):** Phase 2 implements the core commercial path through step 6 — buyer/factory CRM (from Phase 1), multiple RFQs per inquiry, factory quotations with revision versions and lowest-FOB/fastest-lead-time comparison, costing with commission/service-charge/margin fields, buyer quotation negotiation/approval/acceptance, order confirmation and factory allocations with factory PO numbers and over-allocation guards — in a `BUYING_HOUSE` workspace. Factory follow-up, approvals, inspection, shipment and payment steps (7–10) remain planned for later phases. See [phase-2-report.md](phase-2-report.md).
+
 ## 1. End-to-end flow
 
 ~~~mermaid

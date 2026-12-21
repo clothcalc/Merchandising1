@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { env } from '../env';
-import { systemPrisma } from '../prisma';
+import { getSystemPrisma } from '../prisma';
 import { addHours } from '../dates';
 import { generateOpaqueToken, hashOpaqueToken, hashPassword, verifyPassword } from '../crypto';
 import { AppError, ConflictError, ValidationError } from '../errors';
@@ -119,7 +119,7 @@ export async function registerAccount(input: RegisterAccountInput): Promise<Regi
     throw new ValidationError('Please check the highlighted fields.', zodFieldErrors(parsed.error));
   }
   const data = parsed.data;
-  const existing = await systemPrisma.user.findUnique({ where: { email: data.email }, select: { id: true } });
+  const existing = await getSystemPrisma().user.findUnique({ where: { email: data.email }, select: { id: true } });
   if (existing) {
     throw new ConflictError('An account with this email already exists. Sign in or reset your password.', 'EMAIL_TAKEN', {
       email: 'This email is already registered.'
@@ -136,7 +136,7 @@ export async function registerAccount(input: RegisterAccountInput): Promise<Regi
   const companyName = (data.companyName ?? '').trim();
 
   try {
-    const created = await systemPrisma.$transaction(
+    const created = await getSystemPrisma().$transaction(
       async (tx) => {
         const user = await tx.user.create({
           data: {
@@ -244,7 +244,7 @@ async function recordLoginFailure(
   userId: string | null,
   context: RequestContext | undefined
 ): Promise<void> {
-  await systemPrisma.$transaction(async (tx) => {
+  await getSystemPrisma().$transaction(async (tx) => {
     await tx.loginAttempt.create({
       data: { emailNormalized, ipAddress, succeeded: false }
     });
@@ -280,13 +280,13 @@ export async function login(
     createdAt: { gte: windowStart }
   };
   const [emailIpAttempts, emailAttempts] = await Promise.all([
-    systemPrisma.loginAttempt.findMany({
+    getSystemPrisma().loginAttempt.findMany({
       where: { ...failureBase, ipAddress },
       orderBy: { createdAt: 'desc' },
       take: env.LOGIN_MAX_FAILURES_EMAIL_IP,
       select: { createdAt: true }
     }),
-    systemPrisma.loginAttempt.findMany({
+    getSystemPrisma().loginAttempt.findMany({
       where: failureBase,
       orderBy: { createdAt: 'desc' },
       take: env.LOGIN_MAX_FAILURES_EMAIL,
@@ -307,7 +307,7 @@ export async function login(
     );
   }
 
-  const user = await systemPrisma.user.findUnique({ where: { email } });
+  const user = await getSystemPrisma().user.findUnique({ where: { email } });
   const hashForVerification = user?.passwordHash ?? (await getDummyPasswordHash());
   const passwordValid = await verifyPassword(hashForVerification, password);
   if (!user || !passwordValid || !user.isActive) {
@@ -318,7 +318,7 @@ export async function login(
     throw new AppError('EMAIL_NOT_VERIFIED', 'Verify your email address before signing in.', { httpStatus: 403 });
   }
 
-  const session = await systemPrisma.$transaction(
+  const session = await getSystemPrisma().$transaction(
     async (tx) => {
       await tx.loginAttempt.create({
         data: { emailNormalized: email, ipAddress, succeeded: true }
@@ -361,7 +361,7 @@ export async function verifyEmail(
   }
   const tokenHash = hashOpaqueToken(rawToken);
   const now = new Date();
-  return systemPrisma.$transaction(
+  return getSystemPrisma().$transaction(
     async (tx) => {
       const token = await tx.authToken.findUnique({ where: { tokenHash }, include: { user: true } });
       if (
@@ -418,13 +418,13 @@ export async function resendVerificationEmail(
     throw new ValidationError('Enter a valid email address.', zodFieldErrors(parsed.error));
   }
   const email = parsed.data.email;
-  const user = await systemPrisma.user.findUnique({ where: { email } });
+  const user = await getSystemPrisma().user.findUnique({ where: { email } });
   if (!user || !user.isActive || user.emailVerifiedAt) return;
 
   const token = generateOpaqueToken();
   const now = new Date();
   const expiresAt = addHours(now, env.EMAIL_TOKEN_TTL_HOURS);
-  await systemPrisma.$transaction(
+  await getSystemPrisma().$transaction(
     async (tx) => {
       await tx.authToken.updateMany({
         where: { userId: user.id, purpose: 'EMAIL_VERIFICATION', consumedAt: null },
@@ -463,13 +463,13 @@ export async function requestPasswordReset(
     throw new ValidationError('Enter a valid email address.', zodFieldErrors(parsed.error));
   }
   const email = parsed.data.email;
-  const user = await systemPrisma.user.findUnique({ where: { email } });
+  const user = await getSystemPrisma().user.findUnique({ where: { email } });
   if (!user || !user.isActive) return;
 
   const token = generateOpaqueToken();
   const now = new Date();
   const expiresAt = addHours(now, env.EMAIL_TOKEN_TTL_HOURS);
-  await systemPrisma.$transaction(
+  await getSystemPrisma().$transaction(
     async (tx) => {
       await tx.authToken.updateMany({
         where: { userId: user.id, purpose: 'PASSWORD_RESET', consumedAt: null },
@@ -517,7 +517,7 @@ export async function resetPassword(
   const passwordHash = await hashPassword(parsed.data.newPassword);
   const now = new Date();
 
-  await systemPrisma.$transaction(
+  await getSystemPrisma().$transaction(
     async (tx) => {
       const token = await tx.authToken.findUnique({ where: { tokenHash }, include: { user: true } });
       if (
@@ -582,7 +582,7 @@ export async function changePassword(
   if (!currentPassword) {
     throw new ValidationError('Enter your current password.', { currentPassword: 'Enter your current password.' });
   }
-  const user = await systemPrisma.user.findUnique({ where: { id: userId } });
+  const user = await getSystemPrisma().user.findUnique({ where: { id: userId } });
   if (!user || !user.isActive) {
     throw new AppError('ACCOUNT_UNAVAILABLE', 'Your account is not available.', { httpStatus: 403 });
   }
@@ -599,7 +599,7 @@ export async function changePassword(
   }
 
   const passwordHash = await hashPassword(parsed.data.newPassword);
-  return systemPrisma.$transaction(
+  return getSystemPrisma().$transaction(
     async (tx) => {
       await tx.user.update({ where: { id: userId }, data: { passwordHash } });
       const revokedSessions = await revokeAllSessionsForUser(tx, userId, currentSessionId);

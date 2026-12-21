@@ -1,5 +1,5 @@
 import type { AuditActorType, Prisma } from '@prisma/client';
-import { systemPrisma, withTenant } from './prisma';
+import { getSystemPrisma, withTenant } from './prisma';
 import { requireWorkspaceAccess } from './auth/access';
 import { requireUuid } from './team/shared';
 
@@ -57,7 +57,7 @@ export async function listAuditLogs(
   const filters = normalizeAuditListInput(input);
   const matchingActorIds = filters.search
     ? (
-        await systemPrisma.user.findMany({
+        await getSystemPrisma().user.findMany({
           where: {
             OR: [
               { name: { contains: filters.search, mode: 'insensitive' } },
@@ -96,7 +96,7 @@ export async function listAuditLogs(
   });
   const actorIds = Array.from(new Set(result.logs.map((log) => log.actorUserId).filter((id): id is string => Boolean(id))));
   const actors = actorIds.length
-    ? await systemPrisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } })
+    ? await getSystemPrisma().user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } })
     : [];
   const actorNames = new Map(actors.map((actor) => [actor.id, actor.name]));
   const fallbackNames: Record<string, string> = {

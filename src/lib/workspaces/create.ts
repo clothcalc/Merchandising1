@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { systemPrisma } from '../prisma';
+import { getSystemPrisma } from '../prisma';
 import { writeAudit } from '../audit';
 import { AppError, ValidationError } from '../errors';
 import { isValidTimeZone, zodFieldErrors } from '../validation';
@@ -42,7 +42,7 @@ export async function createCompanyWorkspace(
     throw new ValidationError('Please check the highlighted fields.', zodFieldErrors(parsed.error));
   }
   const data = parsed.data;
-  const user = await systemPrisma.user.findUnique({
+  const user = await getSystemPrisma().user.findUnique({
     where: { id: userId },
     select: { id: true, email: true, name: true, isActive: true, emailVerifiedAt: true }
   });
@@ -54,7 +54,7 @@ export async function createCompanyWorkspace(
       httpStatus: 403
     });
   }
-  return systemPrisma.$transaction(
+  return getSystemPrisma().$transaction(
     async (tx) => {
       const provisioned = await provisionWorkspace(tx, {
         type: 'COMPANY',

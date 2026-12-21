@@ -1,0 +1,46 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gmms",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "gmms"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE_SYSTEM",
+      "id": "2230b8f873134896b977f4f1551dce5f",
+      "localConnectionString": "postgresql://postgres:gmms_local_dev@127.0.0.1:55432/gmms?schema=public"
+    },
+    {
+      "binding": "HYPERDRIVE_APP",
+      "id": "013f7fb6a57e47189d54c2a46a7cfe4a",
+      "localConnectionString": "postgresql://gmms_app:gmms_local_dev@127.0.0.1:55432/gmms?schema=public"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "keep_vars": true,
+  "vars": {
+    "DATABASE_DRIVER": "hyperdrive",
+    "SESSION_TTL_DAYS": "30",
+    "INVITATION_TTL_HOURS": "168",
+    "EMAIL_TOKEN_TTL_HOURS": "24",
+    "LOGIN_MAX_FAILURES_EMAIL_IP": "10",
+    "LOGIN_MAX_FAILURES_EMAIL": "25",
+    "LOGIN_WINDOW_MINUTES": "15",
+    "PASSWORD_MIN_LENGTH": "10",
+    "ENABLE_DEV_MAILBOX": "false"
+  }
+}

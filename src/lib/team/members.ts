@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { systemPrisma, withTenant } from '../prisma';
+import { getSystemPrisma, withTenant } from '../prisma';
 import { requireWorkspaceAccess } from '../auth/access';
 import { writeAudit } from '../audit';
 import { revokeAllSessionsForUser } from '../auth/session';
@@ -237,7 +237,7 @@ export async function suspendMember(
   });
   // Sessions are stored outside the least-privilege tenant grants, so they are
   // revoked immediately after the membership change commits.
-  const revokedSessions = await revokeAllSessionsForUser(systemPrisma, outcome.targetUserId);
+  const revokedSessions = await revokeAllSessionsForUser(getSystemPrisma(), outcome.targetUserId);
   return {
     status: outcome.status,
     seatReleased: outcome.seatReleased,
@@ -376,7 +376,7 @@ export async function removeMember(
       targetUserId: membership.userId
     };
   });
-  const revokedSessions = await revokeAllSessionsForUser(systemPrisma, outcome.targetUserId);
+  const revokedSessions = await revokeAllSessionsForUser(getSystemPrisma(), outcome.targetUserId);
   return {
     status: outcome.status,
     seatReleased: outcome.seatReleased,
@@ -486,8 +486,8 @@ export async function transferSeat(
     });
     return { seatId: sourceSeat.id, sourceUserId: source.userId, targetUserId: target.userId };
   });
-  const sourceRevokedSessions = await revokeAllSessionsForUser(systemPrisma, outcome.sourceUserId);
-  const targetRevokedSessions = await revokeAllSessionsForUser(systemPrisma, outcome.targetUserId);
+  const sourceRevokedSessions = await revokeAllSessionsForUser(getSystemPrisma(), outcome.sourceUserId);
+  const targetRevokedSessions = await revokeAllSessionsForUser(getSystemPrisma(), outcome.targetUserId);
   return {
     seatId: outcome.seatId,
     sourceRevokedSessions,

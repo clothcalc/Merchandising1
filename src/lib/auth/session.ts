@@ -1,5 +1,5 @@
 import type { Session, User } from '@prisma/client';
-import { systemPrisma, type DbClient } from '../prisma';
+import { getSystemPrisma, type DbClient } from '../prisma';
 import { env } from '../env';
 import { addDays } from '../dates';
 import { generateOpaqueToken, hashOpaqueToken } from '../crypto';
@@ -37,7 +37,7 @@ export async function createSessionRecord(
 
 export async function getSessionByToken(token: string): Promise<SessionWithUser | null> {
   if (!token) return null;
-  const session = await systemPrisma.session.findUnique({
+  const session = await getSystemPrisma().session.findUnique({
     where: { tokenHash: hashOpaqueToken(token) },
     include: { user: true }
   });
@@ -53,7 +53,7 @@ export async function touchSessionIfStale(session: Pick<Session, 'id' | 'lastSee
   const now = new Date();
   if (session.lastSeenAt && now.getTime() - session.lastSeenAt.getTime() < 5 * 60 * 1000) return;
   try {
-    await systemPrisma.session.updateMany({
+    await getSystemPrisma().session.updateMany({
       where: { id: session.id, revokedAt: null },
       data: { lastSeenAt: now }
     });
@@ -64,14 +64,14 @@ export async function touchSessionIfStale(session: Pick<Session, 'id' | 'lastSee
 
 export async function revokeSessionByToken(token: string): Promise<void> {
   if (!token) return;
-  await systemPrisma.session.updateMany({
+  await getSystemPrisma().session.updateMany({
     where: { tokenHash: hashOpaqueToken(token), revokedAt: null },
     data: { revokedAt: new Date() }
   });
 }
 
 export async function revokeSessionForUser(userId: string, sessionId: string): Promise<boolean> {
-  const result = await systemPrisma.session.updateMany({
+  const result = await getSystemPrisma().session.updateMany({
     where: { id: sessionId, userId, revokedAt: null },
     data: { revokedAt: new Date() }
   });
@@ -79,7 +79,7 @@ export async function revokeSessionForUser(userId: string, sessionId: string): P
 }
 
 export async function revokeOtherSessionsForUser(userId: string, keepSessionId: string): Promise<number> {
-  const result = await systemPrisma.session.updateMany({
+  const result = await getSystemPrisma().session.updateMany({
     where: { userId, revokedAt: null, id: { not: keepSessionId } },
     data: { revokedAt: new Date() }
   });
@@ -113,7 +113,7 @@ export type SessionSummary = {
 };
 
 export async function listSessionsForUser(userId: string): Promise<SessionSummary[]> {
-  const sessions = await systemPrisma.session.findMany({
+  const sessions = await getSystemPrisma().session.findMany({
     where: { userId },
     orderBy: { createdAt: 'desc' },
     select: {

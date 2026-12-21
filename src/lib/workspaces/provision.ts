@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { addDays } from '../dates';
 import { AppError } from '../errors';
 import { writeAudit } from '../audit';
+import { seedWorkspaceWorkflowDefaults } from '../workflow/defaults';
 import { roleSeeds } from '../../../prisma/seed-data';
 
 type Tx = Prisma.TransactionClient;
@@ -224,6 +225,8 @@ export async function provisionWorkspace(
       currency: baseCurrency
     }
   });
+
+  await seedWorkspaceWorkflowDefaults(tx, workspace.id, input.ownerUserId);
 
   await tx.subscriptionEvent.create({
     data: {

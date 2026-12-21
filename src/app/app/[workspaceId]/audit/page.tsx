@@ -61,7 +61,7 @@ export default async function AuditPage({
         overline="Administration"
         title="Audit log"
         description="A workspace-scoped record of security-relevant and business changes. Platform-only entries and other workspaces are never included."
-        actions={canExport ? <a href={basePath + '/export' + (exportParams.toString() ? '?' + exportParams.toString() : '')} className="gmms-button-secondary">Export CSV</a> : undefined}
+        actions={canExport ? <a href={'/api/workspaces/' + workspaceId + '/exports/audit' + (exportParams.toString() ? '?' + exportParams.toString() : '')} className="gmms-button-secondary">Export CSV</a> : undefined}
       />
       <section className="gmms-card overflow-hidden">
         <form method="get" action={basePath} className="flex flex-wrap items-end gap-3 border-b border-line px-4 py-4 sm:px-5">

@@ -6,15 +6,20 @@ import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   Building2,
+  Calculator,
   ChevronDown,
+  ClipboardList,
   CreditCard,
   Factory,
+  FileText,
   LayoutDashboard,
+  Library,
   LogOut,
   MailPlus,
   MessageSquare,
   Network,
   ScrollText,
+  Send,
   Settings,
   ShieldCheck,
   Truck,
@@ -28,6 +33,12 @@ import { SubmitButton } from '@/components/forms/submit-button';
 
 const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
+  inquiries: FileText,
+  costing: Calculator,
+  quotations: Send,
+  orders: ClipboardList,
+  production: Factory,
+  catalog: Library,
   buyers: Building2,
   factories: Factory,
   suppliers: Truck,
@@ -141,7 +152,7 @@ export function AppShell({
         </nav>
         <div className="mb-4 mt-auto flex flex-col items-center gap-3">
           <span className="h-2 w-2 rounded-full bg-[#7FA187] shadow-[0_0_0_4px_rgba(127,161,135,0.12)]" aria-hidden="true" />
-          <Link href={base + '/account'} title="Account" aria-label="Account" className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EEE9DE] text-[10px] font-bold text-ink">
+          <Link href="/account" title="Account" aria-label="Account" className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EEE9DE] text-[10px] font-bold text-ink">
             {initials(userName)}
           </Link>
         </div>
@@ -193,7 +204,7 @@ export function AppShell({
             </span>
 
             <div className="ml-auto flex items-center gap-2 sm:gap-3">
-              <Link href={base + '/account'} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-surface2/70">
+              <Link href="/account" className="flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-surface2/70">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-ink text-[10px] font-bold text-paper">{initials(userName)}</span>
                 <span className="hidden text-left sm:block">
                   <span className="block max-w-[150px] truncate text-xs font-semibold leading-4 text-ink">{userName}</span>

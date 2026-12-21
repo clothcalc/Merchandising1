@@ -110,7 +110,7 @@ export const optionalText = (max: number, label: string) =>
     .max(max, label + ' is too long.')
     .optional()
     .nullable()
-    .transform((value) => (value ? value : null));
+    .transform((value) => (value === undefined ? undefined : value ? value : null));
 
 export const optionalEmail = z
   .string()

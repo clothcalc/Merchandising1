@@ -1,5 +1,5 @@
-import { hash } from '@node-rs/argon2';
 import type { PrismaClient } from '@prisma/client';
+import { hashPassword } from '../src/lib/crypto';
 import {
   accessPolicySeeds,
   featureSeeds,
@@ -8,20 +8,11 @@ import {
   planSeeds
 } from './seed-data';
 
-const PASSWORD_HASH_OPTIONS = {
-  algorithm: 2,
-  memoryCost: 19456,
-  timeCost: 2,
-  parallelism: 1
-};
-
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  return hash(password, PASSWORD_HASH_OPTIONS);
-}
+export { hashPassword };
 
 export async function seedCatalog(prisma: PrismaClient): Promise<void> {
   for (const permission of permissionSeeds) {

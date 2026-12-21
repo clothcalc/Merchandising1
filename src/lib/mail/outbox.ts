@@ -1,4 +1,4 @@
-import { systemPrisma, type DbClient } from '../prisma';
+import { getSystemPrisma, type DbClient } from '../prisma';
 import { env } from '../env';
 import { formatDateTime } from '../dates';
 
@@ -10,7 +10,7 @@ export type MailInput = {
   category: string;
 };
 
-export async function enqueueMail(input: MailInput, db: DbClient = systemPrisma): Promise<void> {
+export async function enqueueMail(input: MailInput, db: DbClient = getSystemPrisma()): Promise<void> {
   await db.mailOutbox.create({
     data: {
       toEmail: input.to.trim().toLowerCase(),
@@ -26,7 +26,7 @@ function footer(): string {
   return '\n\n— GMMS\nThis message was sent by the Garments Merchandising Management System.';
 }
 
-export async function sendVerificationEmail(input: { to: string; name: string; token: string }, db: DbClient = systemPrisma): Promise<void> {
+export async function sendVerificationEmail(input: { to: string; name: string; token: string }, db: DbClient = getSystemPrisma()): Promise<void> {
   const link = env.APP_URL + '/verify-email?token=' + encodeURIComponent(input.token);
   await enqueueMail({
     to: input.to,
@@ -40,7 +40,7 @@ export async function sendVerificationEmail(input: { to: string; name: string; t
   }, db);
 }
 
-export async function sendPasswordResetEmail(input: { to: string; name: string; token: string }, db: DbClient = systemPrisma): Promise<void> {
+export async function sendPasswordResetEmail(input: { to: string; name: string; token: string }, db: DbClient = getSystemPrisma()): Promise<void> {
   const link = env.APP_URL + '/reset-password?token=' + encodeURIComponent(input.token);
   await enqueueMail({
     to: input.to,
@@ -62,7 +62,7 @@ export async function sendInvitationEmail(input: {
   expiresAt: Date;
   roles: string[];
   note?: string | null;
-}, db: DbClient = systemPrisma): Promise<void> {
+}, db: DbClient = getSystemPrisma()): Promise<void> {
   const link = env.APP_URL + '/invite/' + encodeURIComponent(input.token);
   await enqueueMail({
     to: input.to,

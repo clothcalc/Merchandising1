@@ -2,6 +2,12 @@ import type { WorkspaceAccess } from '@/lib/auth/access';
 
 export type NavIcon =
   | 'dashboard'
+  | 'inquiries'
+  | 'costing'
+  | 'quotations'
+  | 'orders'
+  | 'production'
+  | 'catalog'
   | 'buyers'
   | 'factories'
   | 'suppliers'
@@ -23,6 +29,30 @@ export function buildNavigation(workspaceId: string, access: WorkspaceAccess): N
   const features = access.entitlement.features;
   const groups: NavGroup[] = [{ label: 'Workspace', items: [{ href: base + '/dashboard', label: 'Dashboard', icon: 'dashboard' }] }];
 
+  const merchandising: NavItem[] = [];
+  if (features['module.inquiry']?.enabled && permissions.has('inquiry.read')) {
+    merchandising.push({ href: base + '/inquiries', label: 'Inquiries', icon: 'inquiries' });
+  }
+  if (features['module.costing']?.enabled && permissions.has('costing.read')) {
+    merchandising.push({ href: base + '/costing', label: 'Costing', icon: 'costing' });
+  }
+  if (features['module.quotation']?.enabled && permissions.has('quotation.read')) {
+    merchandising.push({ href: base + '/quotations', label: 'Quotations', icon: 'quotations' });
+  }
+  if (features['module.orders']?.enabled && permissions.has('order.read')) {
+    merchandising.push({ href: base + '/orders', label: 'Orders', icon: 'orders' });
+  }
+  if (features['module.orders']?.enabled && permissions.has('production_order.read')) {
+    merchandising.push({ href: base + '/production-orders', label: 'Production orders', icon: 'production' });
+  }
+  if (
+    (features['module.inquiry']?.enabled && permissions.has('inquiry.read')) ||
+    (features['module.costing']?.enabled && permissions.has('costing.read'))
+  ) {
+    merchandising.push({ href: base + '/catalog', label: 'Catalog & templates', icon: 'catalog' });
+  }
+  if (merchandising.length > 0) groups.push({ label: 'Merchandising', items: merchandising });
+
   const crm: NavItem[] = [];
   if (features['module.crm']?.enabled) {
     if (permissions.has('buyer.read')) crm.push({ href: base + '/crm/buyers', label: 'Buyers', icon: 'buyers' });
@@ -35,11 +65,11 @@ export function buildNavigation(workspaceId: string, access: WorkspaceAccess): N
   if (access.workspace.type === 'COMPANY' && features['module.team']?.enabled) {
     const team: NavItem[] = [];
     if (permissions.has('team.read')) {
-      team.push({ href: base + '/team/members', label: 'Members', icon: 'members' });
-      team.push({ href: base + '/team/invitations', label: 'Invitations', icon: 'invitations' });
+      team.push({ href: base + '/members', label: 'Members', icon: 'members' });
+      team.push({ href: base + '/invitations', label: 'Invitations', icon: 'invitations' });
     }
-    if (permissions.has('role.read')) team.push({ href: base + '/team/roles', label: 'Roles', icon: 'roles' });
-    if (permissions.has('department.read')) team.push({ href: base + '/team/departments', label: 'Departments', icon: 'departments' });
+    if (permissions.has('role.read')) team.push({ href: base + '/roles', label: 'Roles', icon: 'roles' });
+    if (permissions.has('department.read')) team.push({ href: base + '/departments', label: 'Departments', icon: 'departments' });
     if (team.length > 0) groups.push({ label: 'Team', items: team });
   }
 
