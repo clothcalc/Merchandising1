@@ -60,6 +60,8 @@ No phase begins with production code until the preceding phase has been accepted
 
 ## Phase 3 — T&A, daily follow-up, and notifications
 
+> **Implementation status (2026-12-22):** Implemented and verified locally against local PostgreSQL (Phase 3 integration suite 7/7; Phase 1 7/7 and Phase 2 5/5 regression suites still pass; typecheck, Next.js production build and OpenNext Cloudflare build pass). Not yet applied/deployed to the live Supabase/Cloudflare environment. See [phase-3-report.md](phase-3-report.md).
+
 ### Outcomes
 - T&A templates by product category; 29 standard seeded activities; configurable offset basis and dependencies.
 - Order-wise T&A generation per production order with planned/revised/actual dates, responsible person, department, status, priority, delay reason, remarks, attachments, buyer approval state.

@@ -5,7 +5,9 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
+  Bell,
   Building2,
+  CalendarClock,
   Calculator,
   ChevronDown,
   ClipboardList,
@@ -13,7 +15,9 @@ import {
   Factory,
   FileText,
   LayoutDashboard,
+  LayoutTemplate,
   Library,
+  ListChecks,
   LogOut,
   MailPlus,
   MessageSquare,
@@ -38,6 +42,9 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   quotations: Send,
   orders: ClipboardList,
   production: Factory,
+  tna: CalendarClock,
+  followups: ListChecks,
+  templates: LayoutTemplate,
   catalog: Library,
   buyers: Building2,
   factories: Factory,
@@ -49,7 +56,8 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   departments: Network,
   billing: CreditCard,
   audit: ScrollText,
-  settings: Settings
+  settings: Settings,
+  notifications: Bell
 };
 
 const MODE_LABEL: Record<string, string> = {

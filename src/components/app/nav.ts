@@ -7,6 +7,9 @@ export type NavIcon =
   | 'quotations'
   | 'orders'
   | 'production'
+  | 'tna'
+  | 'followups'
+  | 'templates'
   | 'catalog'
   | 'buyers'
   | 'factories'
@@ -18,7 +21,8 @@ export type NavIcon =
   | 'departments'
   | 'billing'
   | 'audit'
-  | 'settings';
+  | 'settings'
+  | 'notifications';
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavGroup = { label: string; items: NavItem[] };
@@ -28,6 +32,10 @@ export function buildNavigation(workspaceId: string, access: WorkspaceAccess): N
   const permissions = access.permissions;
   const features = access.entitlement.features;
   const groups: NavGroup[] = [{ label: 'Workspace', items: [{ href: base + '/dashboard', label: 'Dashboard', icon: 'dashboard' }] }];
+
+  if (features['module.notifications']?.enabled && permissions.has('notification.read')) {
+    groups[0].items.push({ href: base + '/notifications', label: 'Notifications', icon: 'notifications' });
+  }
 
   const merchandising: NavItem[] = [];
   if (features['module.inquiry']?.enabled && permissions.has('inquiry.read')) {
@@ -44,6 +52,15 @@ export function buildNavigation(workspaceId: string, access: WorkspaceAccess): N
   }
   if (features['module.orders']?.enabled && permissions.has('production_order.read')) {
     merchandising.push({ href: base + '/production-orders', label: 'Production orders', icon: 'production' });
+  }
+  if (features['module.tna']?.enabled && permissions.has('tna.read')) {
+    merchandising.push({ href: base + '/tna', label: 'T&A board', icon: 'tna' });
+  }
+  if (features['module.tna']?.enabled && permissions.has('followup.read')) {
+    merchandising.push({ href: base + '/follow-ups', label: 'Daily follow-up', icon: 'followups' });
+  }
+  if (features['module.tna']?.enabled && permissions.has('tna.read')) {
+    merchandising.push({ href: base + '/templates', label: 'T&A templates', icon: 'templates' });
   }
   if (
     (features['module.inquiry']?.enabled && permissions.has('inquiry.read')) ||

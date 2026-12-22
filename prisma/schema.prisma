@@ -158,6 +158,65 @@ enum AuditActorType {
 }
 
 // ---------------------------------------------------------------------------
+// Phase 3 - T&A, daily follow-ups and notifications
+// ---------------------------------------------------------------------------
+
+enum TnaOffsetBasis {
+  ORDER_CONFIRMATION
+  SHIPMENT_DATE
+  DELIVERY_DATE
+}
+
+enum TnaActivityStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+enum TnaPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TnaApprovalState {
+  NOT_REQUIRED
+  PENDING
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum NotificationSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum ReminderRuleType {
+  TNA_DUE
+  TNA_OVERDUE
+  FOLLOWUP_DUE
+  APPROVAL_DUE
+  ESCALATION
+  DAILY_DIGEST
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+// ---------------------------------------------------------------------------
 // Identity and sessions
 // ---------------------------------------------------------------------------
 
@@ -321,6 +380,17 @@ model Workspace {
   documentVersions   DocumentVersion[]
   documentLinks      DocumentLink[]
   timelineEvents     TimelineEvent[]
+  tnaTemplates       TnaTemplate[]
+  tnaTemplateLines   TnaTemplateLine[]
+  tnaPlans           TnaPlan[]
+  tnaActivities      TnaActivity[]
+  tnaActivityChanges TnaActivityChange[]
+  followUpEntries    FollowUpEntry[]
+  notifications      Notification[]
+  notificationPreferences NotificationPreference[]
+  reminderRules      ReminderRule[]
+  notificationDeliveries NotificationDelivery[]
+  notificationDigests NotificationDigest[]
 
   @@index([type, status])
   @@index([ownerUserId])
@@ -1013,6 +1083,7 @@ model ProductCategory {
   inquiries   Inquiry[]
   orders      Order[]
   buyerCategories BuyerCategory[]
+  tnaTemplates TnaTemplate[]
 
   @@unique([workspaceId, code])
   @@index([workspaceId, isActive])
@@ -1400,6 +1471,9 @@ model Order {
   revisions                 OrderRevision[]
   breakdowns                OrderBreakdown[]
   productionOrders          ProductionOrder[]
+  tnaPlans                  TnaPlan[]
+  tnaActivities             TnaActivity[]
+  followUpEntries           FollowUpEntry[]
 
   @@unique([workspaceId, orderNo])
   @@index([workspaceId, buyerPoNo])
@@ -1467,6 +1541,9 @@ model ProductionOrder {
   order                          Order                     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   factory                        Factory                   @relation(fields: [factoryId], references: [id])
   sourceFactoryQuotationVersion  FactoryQuotationVersion?  @relation(fields: [sourceFactoryQuotationVersionId], references: [id])
+  tnaPlan                        TnaPlan?
+  tnaActivities                  TnaActivity[]
+  followUpEntries                FollowUpEntry[]
 
   @@unique([workspaceId, productionOrderNo])
   @@index([workspaceId, orderId])
@@ -1560,4 +1637,273 @@ model TimelineEvent {
   @@index([productionOrderId, occurredAt])
   @@index([inquiryId, occurredAt])
   @@map("timeline_events")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 - T&A templates, plans, activities, daily follow-ups
+// ---------------------------------------------------------------------------
+
+model TnaTemplate {
+  id          String            @id @default(uuid()) @db.Uuid
+  workspaceId String            @map("workspace_id") @db.Uuid
+  categoryId  String?           @map("category_id") @db.Uuid
+  name        String            @db.VarChar(160)
+  description String?           @db.Text
+  isSystem    Boolean           @default(false) @map("is_system")
+  isActive    Boolean           @default(true) @map("is_active")
+  createdBy   String?           @map("created_by") @db.Uuid
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id])
+  category    ProductCategory?  @relation(fields: [categoryId], references: [id])
+  lines       TnaTemplateLine[]
+  plans       TnaPlan[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, categoryId, isActive])
+  @@map("tna_templates")
+}
+
+model TnaTemplateLine {
+  id                    String         @id @default(uuid()) @db.Uuid
+  workspaceId           String         @map("workspace_id") @db.Uuid
+  templateId            String         @map("template_id") @db.Uuid
+  code                  String         @db.VarChar(80)
+  name                  String         @db.VarChar(200)
+  section               String         @db.VarChar(60)
+  department            String         @default("MERCHANDISING") @db.VarChar(80)
+  offsetDays            Int            @default(0) @map("offset_days")
+  offsetBasis           TnaOffsetBasis @default(SHIPMENT_DATE) @map("offset_basis")
+  durationDays          Int            @default(1) @map("duration_days")
+  isCritical            Boolean        @default(false) @map("is_critical")
+  requiresBuyerApproval Boolean        @default(false) @map("requires_buyer_approval")
+  defaultPriority       TnaPriority    @default(MEDIUM) @map("default_priority")
+  dependsOnCodes        String[]       @default([]) @map("depends_on_codes")
+  sortOrder             Int            @default(1) @map("sort_order")
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace             Workspace      @relation(fields: [workspaceId], references: [id])
+  template              TnaTemplate    @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, code])
+  @@index([workspaceId, templateId])
+  @@map("tna_template_lines")
+}
+
+model TnaPlan {
+  id                String         @id @default(uuid()) @db.Uuid
+  workspaceId       String         @map("workspace_id") @db.Uuid
+  productionOrderId String         @unique @map("production_order_id") @db.Uuid
+  orderId           String         @map("order_id") @db.Uuid
+  templateId        String?        @map("template_id") @db.Uuid
+  templateName      String         @map("template_name") @db.VarChar(160)
+  anchorDate        DateTime       @map("anchor_date") @db.Date
+  shipmentDate      DateTime?      @map("shipment_date") @db.Date
+  deliveryDate      DateTime?      @map("delivery_date") @db.Date
+  generatedBy       String?        @map("generated_by") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace         Workspace      @relation(fields: [workspaceId], references: [id])
+  productionOrder   ProductionOrder @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  template          TnaTemplate?   @relation(fields: [templateId], references: [id])
+  activities        TnaActivity[]
+
+  @@index([workspaceId, orderId])
+  @@map("tna_plans")
+}
+
+model TnaActivity {
+  id                    String            @id @default(uuid()) @db.Uuid
+  workspaceId           String            @map("workspace_id") @db.Uuid
+  planId                String            @map("plan_id") @db.Uuid
+  productionOrderId     String            @map("production_order_id") @db.Uuid
+  orderId               String            @map("order_id") @db.Uuid
+  templateLineId        String?           @map("template_line_id") @db.Uuid
+  code                  String            @db.VarChar(80)
+  name                  String            @db.VarChar(200)
+  section               String            @db.VarChar(60)
+  department            String            @default("MERCHANDISING") @db.VarChar(80)
+  sortOrder             Int               @default(1) @map("sort_order")
+  plannedDate           DateTime?         @map("planned_date") @db.Date
+  revisedDate           DateTime?         @map("revised_date") @db.Date
+  actualDate            DateTime?         @map("actual_date") @db.Date
+  responsibleUserId     String?           @map("responsible_user_id") @db.Uuid
+  status                TnaActivityStatus @default(NOT_STARTED)
+  priority              TnaPriority       @default(MEDIUM)
+  isCritical            Boolean           @default(false) @map("is_critical")
+  delayReason           String?           @map("delay_reason") @db.Text
+  remarks               String?           @db.Text
+  attachmentDocumentId  String?           @map("attachment_document_id") @db.Uuid
+  buyerApprovalState    TnaApprovalState  @default(NOT_REQUIRED) @map("buyer_approval_state")
+  dependsOnCodes        String[]          @default([]) @map("depends_on_codes")
+  durationDays          Int               @default(1) @map("duration_days")
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace             Workspace         @relation(fields: [workspaceId], references: [id])
+  plan                  TnaPlan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  productionOrder       ProductionOrder   @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  order                 Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changes               TnaActivityChange[]
+
+  @@unique([planId, code])
+  @@index([workspaceId, orderId, sortOrder])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, plannedDate])
+  @@map("tna_activities")
+}
+
+model TnaActivityChange {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  activityId  String    @map("activity_id") @db.Uuid
+  changedBy   String?   @map("changed_by") @db.Uuid
+  changeType  String    @map("change_type") @db.VarChar(60)
+  beforeData  Json?     @map("before_data") @db.JsonB
+  afterData   Json?     @map("after_data") @db.JsonB
+  note        String?   @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  activity    TnaActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, activityId, createdAt])
+  @@map("tna_activity_changes")
+}
+
+model FollowUpEntry {
+  id                   String         @id @default(uuid()) @db.Uuid
+  workspaceId          String         @map("workspace_id") @db.Uuid
+  orderId              String         @map("order_id") @db.Uuid
+  productionOrderId    String?        @map("production_order_id") @db.Uuid
+  buyerId              String?        @map("buyer_id") @db.Uuid
+  factoryId            String?        @map("factory_id") @db.Uuid
+  category             String         @db.VarChar(60)
+  subject              String         @db.VarChar(200)
+  discussion           String         @db.Text
+  personContacted      String?        @map("person_contacted") @db.VarChar(200)
+  nextAction           String?        @map("next_action") @db.Text
+  nextFollowUpDate     DateTime?      @map("next_follow_up_date") @db.Date
+  responsibleUserId    String?        @map("responsible_user_id") @db.Uuid
+  attachmentDocumentId String?        @map("attachment_document_id") @db.Uuid
+  occurredAt           DateTime       @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  createdBy            String?        @map("created_by") @db.Uuid
+  createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  supersedesId         String?        @unique @map("supersedes_id") @db.Uuid
+  workspace            Workspace      @relation(fields: [workspaceId], references: [id])
+  order                Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder      ProductionOrder? @relation(fields: [productionOrderId], references: [id])
+  supersedes           FollowUpEntry? @relation("FollowUpSupersession", fields: [supersedesId], references: [id])
+  supersededBy         FollowUpEntry? @relation("FollowUpSupersession")
+
+  @@index([workspaceId, orderId, occurredAt])
+  @@index([workspaceId, nextFollowUpDate])
+  @@map("follow_up_entries")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 - Notifications, preferences, reminder rules and jobs
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id                String               @id @default(uuid()) @db.Uuid
+  workspaceId       String               @map("workspace_id") @db.Uuid
+  userId            String               @map("user_id") @db.Uuid
+  type              String               @db.VarChar(80)
+  severity          NotificationSeverity @default(INFO)
+  title             String               @db.VarChar(200)
+  body              String               @db.Text
+  entityType        String?              @map("entity_type") @db.VarChar(80)
+  entityId          String?              @map("entity_id") @db.Uuid
+  orderId           String?              @map("order_id") @db.Uuid
+  productionOrderId String?              @map("production_order_id") @db.Uuid
+  actionUrl         String?              @map("action_url") @db.Text
+  dedupeKey         String               @map("dedupe_key") @db.VarChar(255)
+  readAt            DateTime?            @map("read_at") @db.Timestamptz(6)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace         Workspace            @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, userId, dedupeKey])
+  @@index([workspaceId, userId, readAt])
+  @@index([workspaceId, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id                 String    @id @default(uuid()) @db.Uuid
+  workspaceId        String    @map("workspace_id") @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  inAppEnabled       Boolean   @default(true) @map("in_app_enabled")
+  emailEnabled       Boolean   @default(false) @map("email_enabled")
+  remindersEnabled   Boolean   @default(true) @map("reminders_enabled")
+  escalationsEnabled Boolean   @default(true) @map("escalations_enabled")
+  dailyDigestEnabled Boolean   @default(false) @map("daily_digest_enabled")
+  digestHour         Int       @default(8) @map("digest_hour")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace          Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, userId])
+  @@map("notification_preferences")
+}
+
+model ReminderRule {
+  id                 String          @id @default(uuid()) @db.Uuid
+  workspaceId        String          @map("workspace_id") @db.Uuid
+  name               String          @db.VarChar(160)
+  ruleType           ReminderRuleType @map("rule_type")
+  offsetDays         Int             @default(0) @map("offset_days")
+  inAppEnabled       Boolean         @default(true) @map("in_app_enabled")
+  emailEnabled       Boolean         @default(false) @map("email_enabled")
+  escalateToManagers Boolean         @default(false) @map("escalate_to_managers")
+  isActive           Boolean         @default(true) @map("is_active")
+  isSystem           Boolean         @default(false) @map("is_system")
+  createdBy          String?         @map("created_by") @db.Uuid
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace          Workspace       @relation(fields: [workspaceId], references: [id])
+  deliveries         NotificationDelivery[]
+
+  @@unique([workspaceId, ruleType, offsetDays, name])
+  @@index([workspaceId, isActive])
+  @@map("reminder_rules")
+}
+
+model NotificationDelivery {
+  id            String                     @id @default(uuid()) @db.Uuid
+  workspaceId   String                     @map("workspace_id") @db.Uuid
+  ruleId        String?                    @map("rule_id") @db.Uuid
+  channel       NotificationChannel        @default(IN_APP)
+  status        NotificationDeliveryStatus @default(PENDING)
+  entityType    String                     @map("entity_type") @db.VarChar(80)
+  entityId      String                     @map("entity_id") @db.Uuid
+  recipientUserId String                   @map("recipient_user_id") @db.Uuid
+  bucketKey     String                     @map("bucket_key") @db.VarChar(60)
+  dedupeKey     String                     @unique @map("dedupe_key") @db.VarChar(320)
+  notificationId String?                   @unique @map("notification_id") @db.Uuid
+  attempts      Int                        @default(0)
+  error         String?                    @db.Text
+  processedAt   DateTime?                  @map("processed_at") @db.Timestamptz(6)
+  createdAt     DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace     Workspace                  @relation(fields: [workspaceId], references: [id])
+  rule          ReminderRule?              @relation(fields: [ruleId], references: [id])
+
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, entityType, entityId])
+  @@map("notification_deliveries")
+}
+
+model NotificationDigest {
+  id              String    @id @default(uuid()) @db.Uuid
+  workspaceId     String    @map("workspace_id") @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  digestDate      DateTime  @map("digest_date") @db.Date
+  notificationCount Int     @default(0) @map("notification_count")
+  status          String    @default("SENT") @db.VarChar(40)
+  sentAt          DateTime? @map("sent_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace       Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, userId, digestDate])
+  @@map("notification_digests")
 }

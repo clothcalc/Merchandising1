@@ -19,6 +19,7 @@ import {
   toDecimal,
   type WorkspaceMode
 } from './shared';
+import { generateTnaPlanInTx, regenerateTnaPlanInTx } from './tna';
 
 export const ORDER_STATUSES = [
   'DRAFT',
@@ -616,6 +617,13 @@ export async function confirmOrder(
           automatic: true
         }
       });
+      await generateTnaPlanInTx(tx, {
+        workspaceId,
+        orderId: order.id,
+        productionOrderId: productionOrder.id,
+        actorUserId: userId,
+        timeZone: access.workspace.timezone
+      });
     }
 
     await logWorkflowEvent(tx, {
@@ -918,6 +926,13 @@ export async function allocateProductionOrder(
           mode: access.workspace.mode as WorkspaceMode
         }
       });
+      await generateTnaPlanInTx(tx, {
+        workspaceId,
+        orderId: order.id,
+        productionOrderId: productionOrder.id,
+        actorUserId: userId,
+        timeZone: access.workspace.timezone
+      });
       return productionOrder;
     });
   } catch (error) {
@@ -988,6 +1003,17 @@ export async function updateProductionOrder(
       statusChanged = true;
     }
     const updated = await tx.productionOrder.update({ where: { id: productionOrder.id }, data: update });
+    const scheduleChanged =
+      updated.shipmentDate?.getTime() !== productionOrder.shipmentDate?.getTime() ||
+      updated.deliveryDate?.getTime() !== productionOrder.deliveryDate?.getTime();
+    if (scheduleChanged) {
+      await regenerateTnaPlanInTx(tx, {
+        workspaceId,
+        productionOrderId: productionOrder.id,
+        actorUserId: userId,
+        timeZone: access.workspace.timezone
+      });
+    }
     await logWorkflowEvent(tx, {
       workspaceId,
       actorUserId: userId,

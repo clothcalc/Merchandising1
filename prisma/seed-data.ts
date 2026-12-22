@@ -70,6 +70,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
   payment_receipt: { label: 'Payment receipts', actions: ['read', 'create', 'update', 'confirm', 'cancel', 'export'] },
   document: { label: 'Documents', actions: ['read', 'upload', 'update', 'archive', 'download', 'manage_access'] },
   report: { label: 'Reports', actions: ['read', 'export'] },
+  notification: { label: 'Notifications', actions: ['read', 'manage'] },
   team: { label: 'Team', actions: ['read', 'manage'] },
   role: { label: 'Roles', actions: ['read', 'manage'] },
   department: { label: 'Departments', actions: ['read', 'manage'] },
@@ -150,7 +151,8 @@ const baseRead = merge(
   read('commercial_invoice'),
   read('payment_receipt'),
   read('document'),
-  keys('report', ['read', 'export'])
+  keys('report', ['read', 'export']),
+  read('notification')
 );
 
 const departmentUpdate = merge(
@@ -198,7 +200,8 @@ const senior = grantMap(
     keys('commercial_invoice', ['read', 'export']),
     keys('payment_receipt', ['read', 'export']),
     keys('document', ['read', 'upload', 'update', 'download']),
-    keys('report', ['read', 'export'])
+    keys('report', ['read', 'export']),
+    keys('notification', ['read', 'manage'])
   )
 );
 
@@ -226,7 +229,8 @@ const merchandiser = grantMap(
     keys('commercial_invoice', ['read']),
     keys('payment_receipt', ['read']),
     keys('document', ['read', 'upload', 'update', 'download']),
-    keys('report', ['read', 'export'])
+    keys('report', ['read', 'export']),
+    keys('notification', ['read', 'manage'])
   )
 );
 
@@ -249,7 +253,8 @@ const sampleCoordinator = grantMap(
     keys('defect', ['read']),
     keys('shipment', ['read']),
     keys('document', ['read', 'upload', 'update', 'download']),
-    keys('report', ['read', 'export'])
+    keys('report', ['read', 'export']),
+    keys('notification', ['read', 'manage'])
   )
 );
 
@@ -272,7 +277,8 @@ const production = grantMap(
     read('defect'),
     keys('shipment', ['read']),
     keys('document', ['read', 'upload', 'update', 'download']),
-    keys('report', ['read', 'export'])
+    keys('report', ['read', 'export']),
+    keys('notification', ['read', 'manage'])
   )
 );
 
@@ -295,7 +301,8 @@ const quality = grantMap(
     keys('defect', ['read', 'create', 'update', 'close', 'export']),
     keys('shipment', ['read']),
     keys('document', ['read', 'upload', 'update', 'download']),
-    keys('report', ['read', 'export'])
+    keys('report', ['read', 'export']),
+    keys('notification', ['read', 'manage'])
   )
 );
 
@@ -323,7 +330,8 @@ const commercial = grantMap(
     keys('commercial_invoice', ['read', 'create', 'update', 'confirm', 'cancel', 'export']),
     keys('payment_receipt', ['read', 'create', 'update', 'confirm', 'cancel', 'export']),
     keys('document', ['read', 'upload', 'update', 'download']),
-    keys('report', ['read', 'export'])
+    keys('report', ['read', 'export']),
+    keys('notification', ['read', 'manage'])
   )
 );
 
@@ -760,4 +768,113 @@ export const costingTemplateSeeds: CostingTemplateSeed[] = [
       { category: 'OTHER', label: 'Other expenses', defaultUnit: 'pcs', isRequired: false }
     ]
   }
+];
+
+// ---------------------------------------------------------------------------
+// Phase 3 workspace reference fixtures: 29 standard T&A activities, category
+// templates, offset bases and dependencies. These are labels/schedule defaults
+// only; no commercial prices or plan limits are stored here.
+// ---------------------------------------------------------------------------
+
+export type TnaLineSeed = {
+  code: string;
+  name: string;
+  section: string;
+  department: string;
+  offsetDays: number;
+  offsetBasis: 'ORDER_CONFIRMATION' | 'SHIPMENT_DATE' | 'DELIVERY_DATE';
+  durationDays: number;
+  isCritical: boolean;
+  requiresBuyerApproval: boolean;
+  defaultPriority: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  dependsOnCodes: string[];
+};
+
+export const TNA_STANDARD_ACTIVITIES: TnaLineSeed[] = [
+  { code: 'ORDER_CONFIRMATION', name: 'Order Confirmation', section: 'CONFIRMATION', department: 'MERCHANDISING', offsetDays: 0, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: [] },
+  { code: 'TECH_PACK_RECEIVED', name: 'Tech Pack Received', section: 'CONFIRMATION', department: 'MERCHANDISING', offsetDays: 1, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['ORDER_CONFIRMATION'] },
+  { code: 'BOM_PREPARATION', name: 'BOM Preparation', section: 'DEVELOPMENT', department: 'MERCHANDISING', offsetDays: 3, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 2, isCritical: false, requiresBuyerApproval: false, defaultPriority: 'MEDIUM', dependsOnCodes: ['TECH_PACK_RECEIVED'] },
+  { code: 'FABRIC_BOOKING', name: 'Fabric Booking', section: 'MATERIALS', department: 'SOURCING', offsetDays: 5, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['BOM_PREPARATION'] },
+  { code: 'TRIMS_BOOKING', name: 'Trims Booking', section: 'MATERIALS', department: 'SOURCING', offsetDays: 5, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: false, requiresBuyerApproval: false, defaultPriority: 'MEDIUM', dependsOnCodes: ['BOM_PREPARATION'] },
+  { code: 'LAB_DIP_SUBMISSION', name: 'Lab Dip Submission', section: 'DEVELOPMENT', department: 'MERCHANDISING', offsetDays: 6, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: false, requiresBuyerApproval: false, defaultPriority: 'MEDIUM', dependsOnCodes: ['FABRIC_BOOKING'] },
+  { code: 'LAB_DIP_APPROVAL', name: 'Lab Dip Approval', section: 'DEVELOPMENT', department: 'MERCHANDISING', offsetDays: 10, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: false, requiresBuyerApproval: true, defaultPriority: 'MEDIUM', dependsOnCodes: ['LAB_DIP_SUBMISSION'] },
+  { code: 'FABRIC_DEVELOPMENT', name: 'Fabric Development', section: 'MATERIALS', department: 'SOURCING', offsetDays: 8, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 3, isCritical: false, requiresBuyerApproval: false, defaultPriority: 'MEDIUM', dependsOnCodes: ['FABRIC_BOOKING'] },
+  { code: 'FABRIC_TESTING', name: 'Fabric Testing', section: 'MATERIALS', department: 'QUALITY', offsetDays: 12, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 2, isCritical: false, requiresBuyerApproval: false, defaultPriority: 'MEDIUM', dependsOnCodes: ['FABRIC_DEVELOPMENT'] },
+  { code: 'FIT_SAMPLE', name: 'Fit Sample', section: 'SAMPLING', department: 'SAMPLE_ROOM', offsetDays: 10, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 3, isCritical: false, requiresBuyerApproval: false, defaultPriority: 'MEDIUM', dependsOnCodes: ['TECH_PACK_RECEIVED'] },
+  { code: 'FIT_SAMPLE_SUBMISSION', name: 'Fit Sample Submission', section: 'SAMPLING', department: 'MERCHANDISING', offsetDays: 12, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: false, requiresBuyerApproval: false, defaultPriority: 'MEDIUM', dependsOnCodes: ['FIT_SAMPLE'] },
+  { code: 'FIT_SAMPLE_APPROVAL', name: 'Fit Sample Approval', section: 'SAMPLING', department: 'MERCHANDISING', offsetDays: 15, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: true, requiresBuyerApproval: true, defaultPriority: 'HIGH', dependsOnCodes: ['FIT_SAMPLE_SUBMISSION'] },
+  { code: 'SIZE_SET_SAMPLE', name: 'Size Set Sample', section: 'SAMPLING', department: 'SAMPLE_ROOM', offsetDays: 16, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 2, isCritical: false, requiresBuyerApproval: false, defaultPriority: 'MEDIUM', dependsOnCodes: ['FIT_SAMPLE_APPROVAL'] },
+  { code: 'SIZE_SET_APPROVAL', name: 'Size Set Approval', section: 'SAMPLING', department: 'MERCHANDISING', offsetDays: 19, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: false, requiresBuyerApproval: true, defaultPriority: 'MEDIUM', dependsOnCodes: ['SIZE_SET_SAMPLE'] },
+  { code: 'PP_SAMPLE', name: 'PP Sample', section: 'SAMPLING', department: 'SAMPLE_ROOM', offsetDays: 23, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 2, isCritical: false, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['SIZE_SET_APPROVAL', 'LAB_DIP_APPROVAL', 'FABRIC_TESTING'] },
+  { code: 'PP_SAMPLE_APPROVAL', name: 'PP Sample Approval', section: 'SAMPLING', department: 'MERCHANDISING', offsetDays: 26, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: true, requiresBuyerApproval: true, defaultPriority: 'HIGH', dependsOnCodes: ['PP_SAMPLE'] },
+  { code: 'BULK_FABRIC_IN_HOUSE', name: 'Bulk Fabric In-house', section: 'MATERIALS', department: 'SOURCING', offsetDays: 25, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['FABRIC_TESTING', 'LAB_DIP_APPROVAL'] },
+  { code: 'BULK_TRIMS_IN_HOUSE', name: 'Bulk Trims In-house', section: 'MATERIALS', department: 'SOURCING', offsetDays: 24, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['TRIMS_BOOKING'] },
+  { code: 'FABRIC_INSPECTION', name: 'Fabric Inspection', section: 'MATERIALS', department: 'QUALITY', offsetDays: 26, offsetBasis: 'ORDER_CONFIRMATION', durationDays: 1, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['BULK_FABRIC_IN_HOUSE'] },
+  { code: 'CUTTING_START', name: 'Cutting Start', section: 'PRODUCTION', department: 'PRODUCTION', offsetDays: -28, offsetBasis: 'SHIPMENT_DATE', durationDays: 3, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['BULK_FABRIC_IN_HOUSE', 'BULK_TRIMS_IN_HOUSE', 'PP_SAMPLE_APPROVAL', 'FABRIC_INSPECTION'] },
+  { code: 'SEWING_START', name: 'Sewing Start', section: 'PRODUCTION', department: 'PRODUCTION', offsetDays: -24, offsetBasis: 'SHIPMENT_DATE', durationDays: 5, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['CUTTING_START'] },
+  { code: 'SEWING_COMPLETION', name: 'Sewing Completion', section: 'PRODUCTION', department: 'PRODUCTION', offsetDays: -12, offsetBasis: 'SHIPMENT_DATE', durationDays: 2, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['SEWING_START'] },
+  { code: 'FINISHING_START', name: 'Finishing Start', section: 'PRODUCTION', department: 'PRODUCTION', offsetDays: -10, offsetBasis: 'SHIPMENT_DATE', durationDays: 3, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['SEWING_COMPLETION'] },
+  { code: 'FINAL_INSPECTION', name: 'Final Inspection', section: 'QUALITY', department: 'QUALITY', offsetDays: -7, offsetBasis: 'SHIPMENT_DATE', durationDays: 1, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['FINISHING_START'] },
+  { code: 'PACKING_COMPLETION', name: 'Packing Completion', section: 'PRODUCTION', department: 'PRODUCTION', offsetDays: -5, offsetBasis: 'SHIPMENT_DATE', durationDays: 1, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['FINAL_INSPECTION'] },
+  { code: 'SHIPMENT_BOOKING', name: 'Shipment Booking', section: 'SHIPMENT', department: 'COMMERCIAL', offsetDays: -10, offsetBasis: 'SHIPMENT_DATE', durationDays: 1, isCritical: false, requiresBuyerApproval: false, defaultPriority: 'MEDIUM', dependsOnCodes: ['ORDER_CONFIRMATION'] },
+  { code: 'CARGO_HANDOVER', name: 'Cargo Handover', section: 'SHIPMENT', department: 'COMMERCIAL', offsetDays: -2, offsetBasis: 'SHIPMENT_DATE', durationDays: 1, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['PACKING_COMPLETION'] },
+  { code: 'SHIPMENT', name: 'Shipment', section: 'SHIPMENT', department: 'COMMERCIAL', offsetDays: 0, offsetBasis: 'SHIPMENT_DATE', durationDays: 0, isCritical: true, requiresBuyerApproval: false, defaultPriority: 'HIGH', dependsOnCodes: ['CARGO_HANDOVER'] },
+  { code: 'DOCUMENT_SUBMISSION', name: 'Document Submission', section: 'DOCUMENTS', department: 'COMMERCIAL', offsetDays: 3, offsetBasis: 'SHIPMENT_DATE', durationDays: 1, isCritical: false, requiresBuyerApproval: false, defaultPriority: 'MEDIUM', dependsOnCodes: ['SHIPMENT'] }
+];
+
+export type TnaTemplateSeed = {
+  name: string;
+  categoryCode: string | null;
+  description: string;
+  lines: TnaLineSeed[];
+};
+
+function adjustedTnaLines(shiftShipmentDays: number): TnaLineSeed[] {
+  return TNA_STANDARD_ACTIVITIES.map((line) => ({
+    ...line,
+    offsetDays: line.offsetBasis === 'SHIPMENT_DATE' ? line.offsetDays + shiftShipmentDays : line.offsetDays,
+    dependsOnCodes: [...line.dependsOnCodes]
+  }));
+}
+
+export const tnaTemplateSeeds: TnaTemplateSeed[] = [
+  {
+    name: 'Standard garment T&A (29 activities)',
+    categoryCode: null,
+    description: 'Global default T&A with 29 standard activities, offset bases, dependencies and critical-path flags.',
+    lines: adjustedTnaLines(0)
+  },
+  ...productCategorySeeds.map((category) => {
+    const shiftByCode: Record<string, number> = {
+      WOVEN: 0,
+      KNIT: 2,
+      SWEATER: -5,
+      OUTERWEAR: -7,
+      WORKWEAR: -3,
+      BAGS_CAPS: 5
+    };
+    return {
+      name: category.name + ' T&A',
+      categoryCode: category.code,
+      description: '29-activity T&A template for ' + category.name.toLowerCase() + ' with category-adjusted shipment offsets.',
+      lines: adjustedTnaLines(shiftByCode[category.code] ?? 0)
+    };
+  })
+];
+
+export const reminderRuleSeeds: {
+  name: string;
+  ruleType: 'TNA_DUE' | 'TNA_OVERDUE' | 'FOLLOWUP_DUE' | 'APPROVAL_DUE' | 'ESCALATION' | 'DAILY_DIGEST';
+  offsetDays: number;
+  inAppEnabled: boolean;
+  emailEnabled: boolean;
+  escalateToManagers: boolean;
+}[] = [
+  { name: 'TNA due in 3 days', ruleType: 'TNA_DUE', offsetDays: 3, inAppEnabled: true, emailEnabled: false, escalateToManagers: false },
+  { name: 'TNA due tomorrow', ruleType: 'TNA_DUE', offsetDays: 1, inAppEnabled: true, emailEnabled: false, escalateToManagers: false },
+  { name: 'TNA due today', ruleType: 'TNA_DUE', offsetDays: 0, inAppEnabled: true, emailEnabled: false, escalateToManagers: false },
+  { name: 'TNA overdue reminder', ruleType: 'TNA_OVERDUE', offsetDays: 1, inAppEnabled: true, emailEnabled: false, escalateToManagers: false },
+  { name: 'TNA overdue escalation to managers', ruleType: 'ESCALATION', offsetDays: 3, inAppEnabled: true, emailEnabled: false, escalateToManagers: true },
+  { name: 'Follow-up due', ruleType: 'FOLLOWUP_DUE', offsetDays: 0, inAppEnabled: true, emailEnabled: false, escalateToManagers: false },
+  { name: 'Buyer approval deadline', ruleType: 'APPROVAL_DUE', offsetDays: 1, inAppEnabled: true, emailEnabled: false, escalateToManagers: false }
 ];

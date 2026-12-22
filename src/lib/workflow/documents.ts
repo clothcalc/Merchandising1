@@ -12,7 +12,7 @@ import {
   type WorkflowAccessMode
 } from './shared';
 
-export type DocumentTargetType = 'INQUIRY' | 'ORDER' | 'QUOTATION' | 'COSTING_VERSION';
+export type DocumentTargetType = 'INQUIRY' | 'ORDER' | 'QUOTATION' | 'COSTING_VERSION' | 'TNA_ACTIVITY' | 'FOLLOW_UP';
 
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
@@ -30,7 +30,7 @@ export type DocumentUploadInput = {
 };
 
 const uploadSchema = z.object({
-  targetType: z.enum(['INQUIRY', 'ORDER', 'QUOTATION', 'COSTING_VERSION']),
+  targetType: z.enum(['INQUIRY', 'ORDER', 'QUOTATION', 'COSTING_VERSION', 'TNA_ACTIVITY', 'FOLLOW_UP']),
   targetId: z.string().uuid('Select a valid linked record.'),
   title: requiredText(200, 'Document title'),
   category: requiredText(60, 'Document category').transform((value) => value.toUpperCase()),
@@ -137,6 +137,32 @@ async function resolveTarget(
     });
     if (!quotation) throw new NotFoundError('The linked quotation could not be found in this workspace.');
     return { feature: 'module.quotation', inquiryId: quotation.inquiryId, orderId: null, entityType: 'QUOTATION' };
+  }
+  if (targetType === 'TNA_ACTIVITY') {
+    const activity = await tx.tnaActivity.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!activity) throw new NotFoundError('The linked T&A activity could not be found in this workspace.');
+    return {
+      feature: 'module.tna',
+      inquiryId: activity.order.sourceInquiryId,
+      orderId: activity.orderId,
+      entityType: 'TNA_ACTIVITY'
+    };
+  }
+  if (targetType === 'FOLLOW_UP') {
+    const entry = await tx.followUpEntry.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!entry) throw new NotFoundError('The linked follow-up entry could not be found in this workspace.');
+    return {
+      feature: 'module.tna',
+      inquiryId: entry.order.sourceInquiryId,
+      orderId: entry.orderId,
+      entityType: 'FOLLOW_UP'
+    };
   }
   const version = await tx.costingVersion.findFirst({
     where: { id: targetId, workspaceId },

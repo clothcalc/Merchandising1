@@ -67,7 +67,9 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
     crm && can('factory.create', 'module.crm', 'write') ? { label: 'Add a factory', href: base + '/crm/factories/new' } : null,
     crm && can('supplier.create', 'module.crm', 'write') ? { label: 'Add a supplier', href: base + '/crm/suppliers/new' } : null,
     crm && can('communication.create', 'module.crm', 'write') ? { label: 'Log a communication', href: base + '/communications/new' } : null,
-    team && can('team.manage', 'module.team', 'write') ? { label: 'Invite a team member', href: base + '/invitations' } : null
+    team && can('team.manage', 'module.team', 'write') ? { label: 'Invite a team member', href: base + '/invitations' } : null,
+    ...(summary.tna?.quickActions ?? []),
+    summary.followUpWorklist ? { label: 'Follow-up worklist', href: base + '/follow-ups' } : null
   ].filter((action): action is { label: string; href: string } => action !== null);
 
   const periodText = subscription
@@ -86,7 +88,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Workspace overview</p>
           <h1 className="mt-2 font-display text-[2.35rem] font-semibold leading-tight tracking-[-0.025em] text-ink">Welcome back, {session.user.name.split(' ')[0]}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">Keep inquiries, costing, quotations, orders and the customer record current. Phase 2 merchandising workflow is enabled on top of this workspace.</p>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">Keep inquiries, costing, quotations, orders, T&A and daily follow-ups current. Phase 3 adds T&A calendars, follow-ups and notifications to the workspace.</p>
         </div>
         {quickActions.length > 0 ? (
           <div className="flex flex-wrap gap-2">
@@ -107,6 +109,160 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
               <span className="mt-4 inline-flex text-xs font-semibold text-ink transition group-hover:text-accent">Open records <span aria-hidden="true" className="ml-1">→</span></span>
             </Link>
           ))}
+        </section>
+      ) : null}
+
+      {summary.tna || summary.followUpWorklist || summary.notifications ? (
+        <div className="grid gap-6 xl:grid-cols-3">
+          {summary.tna ? (
+            <section className="gmms-card overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
+                <div>
+                  <h2 className="font-display text-xl tracking-tight text-ink">Today&apos;s T&amp;A worklist</h2>
+                  <p className="mt-1 text-xs text-faint">{summary.tna.today} - assigned to you and exceptions</p>
+                </div>
+                <Link href={base + '/tna?mine=1'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Open board</Link>
+              </div>
+              <div className="grid grid-cols-3 gap-2 border-b border-line px-5 py-3 text-center">
+                <div><p className="gmms-label">Overdue</p><p className="font-display text-2xl font-semibold text-red">{summary.tna.worklist.overdue}</p></div>
+                <div><p className="gmms-label">Due today</p><p className="font-display text-2xl font-semibold text-[#6E4E14]">{summary.tna.worklist.dueToday}</p></div>
+                <div><p className="gmms-label">Upcoming 7d</p><p className="font-display text-2xl font-semibold text-accent">{summary.tna.worklist.upcoming}</p></div>
+              </div>
+              {summary.tna.worklist.items.length === 0 ? (
+                <p className="px-5 py-5 text-sm text-muted">Nothing due or overdue in your name this week.</p>
+              ) : (
+                <ul className="divide-y divide-line/70">
+                  {summary.tna.worklist.items.map((item) => (
+                    <li key={item.id}>
+                      <Link href={base + '/tna/' + item.id} className="block px-5 py-2.5 hover:bg-surface2/70">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-sm font-semibold text-ink">{item.name}</p>
+                          <span className="shrink-0 text-xs font-semibold text-muted">{item.effectiveDate ?? '-'}</span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-faint">
+                          {item.orderNo} / {item.productionOrderNo}
+                          {item.derivedStatus === 'OVERDUE' ? ' - ' + item.overdueDays + 'd overdue' : item.derivedStatus === 'DUE_TODAY' ? ' - due today' : ''}
+                        </p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
+
+          {summary.followUpWorklist ? (
+            <section className="gmms-card overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
+                <div>
+                  <h2 className="font-display text-xl tracking-tight text-ink">Follow-up worklist</h2>
+                  <p className="mt-1 text-xs text-faint">{summary.followUpWorklist.today} - next actions due across orders</p>
+                </div>
+                <Link href={base + '/follow-ups'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Open worklist</Link>
+              </div>
+              <div className="grid grid-cols-3 gap-2 border-b border-line px-5 py-3 text-center">
+                <div><p className="gmms-label">Overdue</p><p className="font-display text-2xl font-semibold text-red">{summary.followUpWorklist.overdue}</p></div>
+                <div><p className="gmms-label">Due today</p><p className="font-display text-2xl font-semibold text-[#6E4E14]">{summary.followUpWorklist.dueToday}</p></div>
+                <div><p className="gmms-label">Upcoming 7d</p><p className="font-display text-2xl font-semibold text-accent">{summary.followUpWorklist.upcoming}</p></div>
+              </div>
+              {summary.followUpWorklist.items.length === 0 ? (
+                <p className="px-5 py-5 text-sm text-muted">No follow-ups due in the next seven days.</p>
+              ) : (
+                <ul className="divide-y divide-line/70">
+                  {summary.followUpWorklist.items.map((item) => (
+                    <li key={item.id}>
+                      <Link href={base + '/follow-ups/' + item.id} className="block px-5 py-2.5 hover:bg-surface2/70">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-sm font-semibold text-ink">{item.subject}</p>
+                          <span className="shrink-0 text-xs font-semibold text-muted">{item.nextFollowUpDate}</span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-faint">
+                          {item.orderNo}{item.productionOrderNo ? ' / ' + item.productionOrderNo : ''}{item.responsibleName ? ' - ' + item.responsibleName : ''}
+                        </p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
+
+          {summary.notifications ? (
+            <section className="gmms-card overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
+                <div>
+                  <h2 className="font-display text-xl tracking-tight text-ink">Notifications</h2>
+                  <p className="mt-1 text-xs text-faint">{summary.notifications.unreadCount} unread - {summary.notifications.quota.remaining === null ? summary.notifications.quota.used + ' used' : summary.notifications.quota.remaining + ' of ' + summary.notifications.quota.limit + ' remaining'}</p>
+                </div>
+                <Link href={base + '/notifications'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Open inbox</Link>
+              </div>
+              {summary.notifications.items.length === 0 ? (
+                <p className="px-5 py-5 text-sm text-muted">No unread notifications.</p>
+              ) : (
+                <ul className="divide-y divide-line/70">
+                  {summary.notifications.items.map((item) => (
+                    <li key={item.id} className="px-5 py-2.5">
+                      <Link href={item.actionUrl ?? base + '/notifications'} className="block hover:opacity-80">
+                        <p className="truncate text-sm font-semibold text-ink">{item.title}</p>
+                        <p className="mt-0.5 line-clamp-2 text-xs text-muted">{item.body}</p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="border-t border-line px-5 py-2.5 text-[11px] text-faint">{summary.notifications.quota.message}</p>
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+
+      {summary.tna ? (
+        <section aria-label="T&amp;A exceptions" className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: 'Approvals waiting', value: summary.tna.approvalsWaiting.count, href: base + '/tna', hint: 'Buyer approvals pending or submitted' },
+              { label: 'Sample deadlines', value: summary.tna.sampleDeadlines.count, href: base + '/tna?section=SAMPLING', hint: 'Sampling activities due in 14 days' },
+              { label: 'Material delays', value: summary.tna.materialDelays.count, href: base + '/tna?section=MATERIALS&status=OVERDUE', hint: 'Overdue material activities' },
+              { label: 'Production delays', value: summary.tna.productionDelays.count, href: base + '/tna?section=PRODUCTION&status=OVERDUE', hint: 'Overdue production and quality activities' },
+              { label: 'Upcoming inspections', value: summary.tna.upcomingInspections.count, href: base + '/tna', hint: 'Inspection activities due in 14 days' },
+              { label: 'Upcoming shipments', value: summary.tna.upcomingShipments.count, href: base + '/orders', hint: 'Orders shipping in 14 days' },
+              { label: 'Orders at risk', value: summary.tna.riskOrders.count, href: base + '/tna', hint: 'Critical-path or shipment risk' },
+              { label: 'Payments due', value: '-', href: base + '/billing', hint: summary.tna.paymentsDue.note }
+            ].map((card) => (
+              <Link key={card.label} href={card.href} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                <p className="gmms-label">{card.label}</p>
+                <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none tracking-[-0.02em] text-ink">{card.value}</p>
+                <p className="mt-2 text-xs text-faint">{card.hint}</p>
+              </Link>
+            ))}
+          </div>
+          {summary.tna.riskOrders.items.length > 0 ? (
+            <div className="gmms-card overflow-hidden">
+              <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+                <div>
+                  <h2 className="font-display text-lg tracking-tight text-ink">Orders and production at risk</h2>
+                  <p className="mt-0.5 text-xs text-faint">Critical-path activities overdue or projected to finish after shipment</p>
+                </div>
+                <Link href={base + '/tna'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">T&amp;A board</Link>
+              </div>
+              <ul className="divide-y divide-line/70">
+                {summary.tna.riskOrders.items.map((risk) => (
+                  <li key={risk.planId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
+                    <div>
+                      <p className="font-semibold text-ink">{risk.orderNo} / {risk.productionOrderNo}</p>
+                      <p className="mt-0.5 text-xs text-faint">
+                        Shipment {risk.shipmentDate ?? '-'} - {risk.blockingCount} blocking activit{risk.blockingCount === 1 ? 'y' : 'ies'}
+                        {risk.blockingActivities[0] ? ': ' + risk.blockingActivities[0].name : ''}
+                      </p>
+                    </div>
+                    <span className={risk.severity === 'CRITICAL' ? 'inline-flex rounded-full border border-red/20 bg-redSoft px-2.5 py-1 text-[11px] font-semibold text-red' : 'inline-flex rounded-full border border-amber/30 bg-amberSoft px-2.5 py-1 text-[11px] font-semibold text-[#6E4E14]'}>
+                      {risk.severity === 'CRITICAL' ? 'Critical' : 'Warning'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -187,7 +343,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-display text-xl tracking-tight text-ink">What comes next</h2>
-                <p className="mt-1 text-sm text-muted">Phase 2 buyer inquiry, costing, quotation and order workflow is implemented. Later phases remain on the roadmap.</p>
+                <p className="mt-1 text-sm text-muted">Phase 2 inquiry, costing, quotation and order workflow plus Phase 3 T&A, follow-ups and notifications are implemented. Later phases remain on the roadmap.</p>
               </div>
               <span className="gmms-chip">Roadmap</span>
             </div>
@@ -202,7 +358,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
             <ol className="mt-5 space-y-3 text-sm">
               {[
                 ['Phase 2', 'Buyer inquiry, costing, quotation and order confirmation', false],
-                ['Phase 3', 'T&A calendars, daily follow-up and notifications', true],
+                ['Phase 3', 'T&A calendars, daily follow-up and notifications', false],
                 ['Phase 4', 'Sampling and material sourcing', true],
                 ['Phase 5', 'Production and quality control', true],
                 ['Phase 6', 'Shipment, documents and payment follow-up', true],
