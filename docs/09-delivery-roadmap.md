@@ -80,6 +80,8 @@ No phase begins with production code until the preceding phase has been accepted
 
 ## Phase 4 — Samples, fabric, trims, and materials
 
+> **Implementation status (2026-12-22):** Implemented and verified locally against local PostgreSQL (Phase 4 integration suite 6/6; Phase 1 7/7, Phase 2 5/5 and Phase 3 7/7 regression suites still pass; typecheck, Next.js production build and OpenNext Cloudflare build pass). Not yet applied/deployed to the live Supabase/Cloudflare environment. See [phase-4-report.md](phase-4-report.md).
+
 ### Outcomes
 - Sample categories and lifecycle: request, due, completion, submission, resubmission, approvals, rejection reasons, revisions, courier/tracking, photos/documents.
 - Lab dip rounds and buyer decision tracking.

@@ -163,6 +163,21 @@ export default async function TnaActivityPage({
         </section>
       ) : null}
 
+      {detail.phase4Alerts.length > 0 ? (
+        <section className="gmms-card space-y-3 p-5 sm:p-6">
+          <h2 className="font-display text-xl tracking-tight text-ink">Sample, approval &amp; material alerts</h2>
+          <p className="text-xs text-faint">Linked buyer approvals, lab dips and material shortages block or warn this T&amp;A activity.</p>
+          <ul className="space-y-2">
+            {detail.phase4Alerts.map((alert) => (
+              <li key={alert.id} className={alert.severity === 'CRITICAL' ? 'rounded-md border border-red/25 bg-redSoft px-3 py-2 text-xs text-red' : 'rounded-md border border-amber/30 bg-amberSoft px-3 py-2 text-xs text-[#6E4E14]'}>
+                <span className="font-semibold uppercase tracking-wide">{alert.severity} {alert.type}</span>
+                {' - '}{alert.sourceLabel}: {alert.message}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {canUpdate ? (
         <section className="gmms-card p-5 sm:p-6">
           <h2 className="font-display text-xl tracking-tight text-ink">Update activity</h2>

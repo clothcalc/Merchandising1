@@ -1,8 +1,8 @@
 # GMMS — Garments Merchandising Management System
 
-**Stage: Phase 1, Phase 2 and Phase 3 implemented and tested locally.** Phase 0 (architecture, workflows, data model, design direction) was approved. Phase 1 is deployed at **https://gmms.clothcalc.workers.dev** (subject to the Cloudflare Workers Free plan CPU limit noted below). Phase 2 and Phase 3 are implemented and verified against the local PostgreSQL database, documented in [docs/phase-2-report.md](docs/phase-2-report.md) and [docs/phase-3-report.md](docs/phase-3-report.md), and have not been deployed live yet. Phase 4 has not started. The eight-phase roadmap is preserved in [docs/09-delivery-roadmap.md](docs/09-delivery-roadmap.md): no phase is skipped, merged or reordered.
+**Stage: Phase 1, Phase 2, Phase 3 and Phase 4 implemented and tested locally.** Phase 0 (architecture, workflows, data model, design direction) was approved. Phase 1 is deployed at **https://gmms.clothcalc.workers.dev** (subject to the Cloudflare Workers Free plan CPU limit noted below). Phases 2, 3 and 4 are implemented and verified against the local PostgreSQL database, documented in [docs/phase-2-report.md](docs/phase-2-report.md), [docs/phase-3-report.md](docs/phase-3-report.md) and [docs/phase-4-report.md](docs/phase-4-report.md), and have not been deployed live yet. Phase 5 has not started. The eight-phase roadmap is preserved in [docs/09-delivery-roadmap.md](docs/09-delivery-roadmap.md): no phase is skipped, merged or reordered.
 
-GMMS is a subscription-based, multi-tenant SaaS ERP for individual apparel merchandisers, garment manufacturers (factory merchandising) and buying houses. The Phase 1 foundation covers the account, workspace, team, RBAC, subscription and CRM base that every later merchandising module depends on. Phase 2 adds the inquiry-to-order merchandising workflow for both factory and buying-house workspaces. Phase 3 adds T&A management, the daily follow-up log and the in-app reminder/notification system.
+GMMS is a subscription-based, multi-tenant SaaS ERP for individual apparel merchandisers, garment manufacturers (factory merchandising) and buying houses. The Phase 1 foundation covers the account, workspace, team, RBAC, subscription and CRM base that every later merchandising module depends on. Phase 2 adds the inquiry-to-order merchandising workflow for both factory and buying-house workspaces. Phase 3 adds T&A management, the daily follow-up log and the in-app reminder/notification system. Phase 4 adds samples, buyer approvals, lab dips, fabric and trims with material delivery reconciliation and storage usage enforcement.
 
 ## Phase 1 delivered
 
@@ -44,6 +44,19 @@ The detailed Phase 2 review package is [docs/phase-2-report.md](docs/phase-2-rep
 
 The detailed Phase 3 review package is [docs/phase-3-report.md](docs/phase-3-report.md).
 
+## Phase 4 delivered
+
+- **Samples and revisions** — sample requests per order or production order with category (`DEVELOPMENT`, `PROTO`, `FIT`, `SIZE_SET`, `SALESMAN`, `PHOTO`, `PP`, `TOP`, `SHIPMENT`, `REFERENCE`), due/completion/submission/resubmission dates, size, quantity, sample room, courier/tracking, notes and attached photos/documents. Rejections preserve old revisions and create a new revision; locked revisions cannot be overwritten; cancelling expires open approvals while keeping history.
+- **Unified buyer approvals** — one approval record for fit, size set, PP/shipment samples, lab dips, fabric, trims, artwork, print, embroidery, price and other decisions, with deadlines, responsible owner, append-only submission/decision history (`CREATED`, `SUBMITTED`, `RESUBMITTED`, `APPROVED`, `REJECTED`, `WAIVED`, `EXPIRED`, `REVISION_REQUESTED`, `CANCELLED`), evidence documents and overdue tracking. Owner/manager `approval.decide`/`approval.waive` permissions are enforced separately from creation/submission.
+- **Lab dips** — colour lab dip records linked to production orders and optionally fabric bookings, submitted in rounds with per-round buyer approval requests and round-by-round decision history.
+- **Fabric bookings and deliveries** — supplier/mill, composition, construction, GSM, colour, consumption, required quantity/unit, dates, lab dip requirement, bulk dyeing/testing/inspection statuses and in-house tracking. Partial deliveries are append-only records; accepted + rejected must equal received; received/accepted/rejected/shortage/progress and delivery status are calculated, including `SHORT` when a past-due booking still has a shortage.
+- **Trim bookings and deliveries** — 14 trim categories with item details, quantities/units, supplier, dates, production/inspection statuses and the same immutable partial-delivery reconciliation and shortage tracking.
+- **T&A blocking/warnings** — sample approvals, lab dips, rejected/pending buyer approvals and fabric/trim shortages synchronise with linked T&A activities and appear as warning/critical alerts on the T&A board, T&A activity detail and dashboard; approvals complete the activity and shortages clear when resolved.
+- **Dashboards and exports** — sample worklist and due states, pending/overdue buyer approvals, material/trims/lab dip dashboard (`/materials`), combined material exceptions, storage usage panel and CSV/XLSX/PDF export routes for samples, approvals, fabric, trims and lab dips.
+- **Storage and subscription controls** — storage enforcement for all uploads and new versions using the database `storage.gb.max` plan feature with remaining-limit/upgrade messaging (`STORAGE_LIMIT_REACHED`), reconciled workspace storage/document/version counters (`/materials` panel), `module.samples`/`module.materials` gates, sample coordinator seat consumption through the existing licence-seat system, and no automatic deletion on quota exhaustion or expiry.
+
+The detailed Phase 4 review package is [docs/phase-4-report.md](docs/phase-4-report.md).
+
 ## Stack as built
 
 | Layer | Phase 1 implementation |
@@ -54,7 +67,7 @@ The detailed Phase 3 review package is [docs/phase-3-report.md](docs/phase-3-rep
 | Forms | React Server Actions and `useActionState`, Zod 3.25.76 |
 | Database | PostgreSQL 17.6 locally; Supabase PostgreSQL 17 in production; Prisma 6.19.3 with the `@prisma/adapter-pg` driver adapter (per-request clients on Workers, Cloudflare Hyperdrive in production) |
 | Auth | Custom database sessions and opaque tokens; Argon2id via pure-JavaScript `@noble/hashes` (Workers-compatible, PHC-format hashes compatible with earlier `@node-rs/argon2` hashes) |
-| Tests | `node:test` integration suites (Phase 1, Phase 2 and Phase 3) compiled with TypeScript and run against a real PostgreSQL database |
+| Tests | `node:test` integration suites (Phase 1, Phase 2, Phase 3 and Phase 4) compiled with TypeScript and run against a real PostgreSQL database |
 | Deployment | OpenNext Cloudflare adapter + Wrangler 4.176.0 (`wrangler.jsonc`, `open-next.config.ts`, `scripts/cf-build.mjs`); live Worker `gmms` at `https://gmms.clothcalc.workers.dev` with Hyperdrive bindings; Workers Paid plan required for CPU limits |
 | Email/payments | Database outbox and billing skeletons only; no live provider |
 
@@ -74,7 +87,7 @@ The existing workspace uses a native PostgreSQL 17.6 instance on port **55432**.
    Copy-Item .env.example .env
    ```
 
-3. Ensure the `gmms` and `gmms_test` databases exist, with the `gmms_app` role created before migrations. Apply the Phase 1, Phase 2 and Phase 3 migrations (including the RLS migrations) with `npm run db:deploy` (or the repository's `.local/setup-db.sql` and `psql` workflow on Windows when Prisma CLI process spawning is restricted).
+3. Ensure the `gmms` and `gmms_test` databases exist, with the `gmms_app` role created before migrations. Apply the Phase 1, Phase 2, Phase 3 and Phase 4 migrations (including the RLS migrations) with `npm run db:deploy` (or the repository's `.local/setup-db.sql` and `psql` workflow on Windows when Prisma CLI process spawning is restricted).
 
 4. Seed the permission/feature/plan/access-policy catalogue and the local platform admin. The seed reads account values from environment variables:
 
@@ -112,7 +125,7 @@ Copy-Item .env.test.example .env.test
 npm run test
 ```
 
-The script compiles all three integration suites to `.test-dist` and runs `phase1.integration.test.js`, then `phase2.integration.test.js`, then `phase3.integration.test.js` in one process with `--env-file=.env.test`. This avoids test runner child-process isolation in the Windows sandbox. On a normal workstation the same script works with Node 24; use Node 20.6+ for `--env-file`.
+The script compiles all four integration suites to `.test-dist` and runs `phase1.integration.test.js`, then `phase2.integration.test.js`, then `phase3.integration.test.js`, then `phase4.integration.test.js` in one process with `--env-file=.env.test`. This avoids test runner child-process isolation in the Windows sandbox. On a normal workstation the same script works with Node 24; use Node 20.6+ for `--env-file`.
 
 Current verified result (2026-12-22):
 
@@ -121,11 +134,12 @@ Current verified result (2026-12-22):
 | Phase 1 integration suite | 7 tests passed, 0 failed (includes legacy Argon2id hash compatibility) |
 | Phase 2 integration suite | 5 tests passed, 0 failed |
 | Phase 3 integration suite | 7 tests passed, 0 failed |
+| Phase 4 integration suite | 6 tests passed, 0 failed |
 | Application typecheck | 0 errors |
-| Next.js production build (`npm run build`) | Passed; all application routes and `POST /api/jobs/notifications` compiled |
-| OpenNext Cloudflare build (`npm run cf:build`) | Passed after Phase 3; worker saved to `.open-next/worker.js` |
-| Workers runtime preview (`workerd`) | Phase 1: 34 signed-in route checks and login → dashboard → buyer-creation Server Action passed. Phase 2 and Phase 3 have not yet been HTTP-smoke-tested in `workerd` |
-| Live Cloudflare deployment (`https://gmms.clothcalc.workers.dev`) | Phase 1 deployed with dedicated Supabase project `gmms` (`yaklmsdsveaxucrhnyoi`) + Hyperdrive. Live registration, email verification, dashboard, team pages and buyer creation verified; buyer detail, CSV exports and other requests intermittently hit Workers Free plan CPU error 1102/503 (Workers Paid required). Phase 2 and Phase 3 are local only and not deployed |
+| Next.js production build (`npm run build`) | Passed; all application routes, Phase 4 pages and export routes compiled |
+| OpenNext Cloudflare build (`npm run cf:build`) | Passed after Phase 4; worker saved to `.open-next/worker.js` |
+| Workers runtime preview (`workerd`) | Phase 1: 34 signed-in route checks and login → dashboard → buyer-creation Server Action passed. Phases 2-4 have not yet been HTTP-smoke-tested in `workerd` |
+| Live Cloudflare deployment (`https://gmms.clothcalc.workers.dev`) | Phase 1 deployed with dedicated Supabase project `gmms` (`yaklmsdsveaxucrhnyoi`) + Hyperdrive. Live registration, email verification, dashboard, team pages and buyer creation verified; buyer detail, CSV exports and other requests intermittently hit Workers Free plan CPU error 1102/503 (Workers Paid required). Phases 2-4 are local only and not deployed |
 | Wrangler deploy dry-run | Phase 1 bundle accepted (9.5 MB upload / 2.27 MB gzip) |
 
 The seven Phase 1 integration tests cover:
@@ -156,6 +170,15 @@ The seven Phase 3 integration tests cover:
 6. notification scheduler: seeded/custom reminder rules, preference validation, quota-exhaustion skip delivery with remaining-limit/upgrade message, inbox read state, repeated-run idempotency, email outbox adapter, per-user/day digest idempotency and digest-hour gate/force, follow-up reminders, escalation to managers with recipient opt-out and global scheduler aggregation;
 7. Phase 3 guards: feature flags, cross-tenant denials/empty lists, PostgreSQL RLS on all 11 Phase 3 tables, append-only triggers and `gmms_app` privilege denial on `follow_up_entries` and `tna_activity_changes`, with original rows unchanged after denied mutations.
 
+The six Phase 4 integration tests cover:
+
+1. Phase 4 calculations: delivery reconciliation/status projection, sample and approval timeline states, sample/approval-to-TNA mappings, feature mapping and storage quota messages;
+2. samples and buyer approvals: sample request/update/submission auto-approval, Fit sample approval syncing T&A, merchant decision/waiver denials, rejection reason validation, owner approval locking sample/updating TNA, PP sample rejection and new revision/resubmission with preserved old revision, cancellation expiring approvals, timeline/audit;
+3. materials and lab dips: fabric/trim bookings, lab dip round submission/rejection/second round/approval with TNA sync, duplicate pending-round and approved-round guards, dashboard samples/materials/approvals sections, fabric/trim partial deliveries and reconciliation, SHORT/PARTIAL/DELIVERED statuses, T&A material alert add/clear, standalone PRICE approval, timeline/audit;
+4. storage and subscription controls: sample photo/document uploads and versions, counter reconciliation, storage quota enforcement for uploads/versions (`STORAGE_LIMIT_REACHED`), disabled storage feature denial, `module.samples`/`module.materials` gates, sample coordinator seat assignment and permission boundaries;
+5. Phase 4 isolation: cross-tenant denials/empty lists, PostgreSQL RLS on all 11 Phase 4 tables, append-only triggers/privilege denial on `approval_submissions`, `fabric_deliveries` and `trim_deliveries`, linked approval feature gate and buying-house allocation-based sample/material creation;
+6. approval permissions and revisions: draft/submit/decision/waiver boundaries, return-for-changes and resubmission history, sample revision requests and lab dip cancel guards.
+
 The production build and OpenNext Cloudflare build both pass on this workstation without temporary sandbox flags. The live deployment, Supabase database setup, Hyperdrive bindings and the Workers Free plan CPU limitation are documented in [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md).
 
 Other useful checks:
@@ -174,7 +197,7 @@ npm run preview
 - The seed creates permissions, features, plans, access policies and the configured platform admin. It does not create a demo company owner. Register company/individual accounts through the UI or use the auth service in a local script.
 - Individual workspaces use the `individual_owner` role and do not have team/role/department management. Company workspaces receive the seeded company roles.
 - No live payment gateway checkout or self-service subscription upgrade UI exists; billing accounts, invoices and payments are data skeletons, and plan/limit values are managed in the database. CRM/audit exports are CSV; Phase 2 adds PostgreSQL-backed document uploads (10 MB limit, no external object storage or malware scanner) and CSV/XLSX/PDF workflow exports. Phase 3 adds an app scheduler service and HTTP endpoint plus email outbox queueing for reminders/digests, but no managed background cron, live email provider or Redis queue is configured yet.
-- Phase 2/3 workflow defaults (product categories, costing templates, T&A templates with 29 standard activities, reminder rules) are provisioned per workspace, not by the global seed. The `storage.gb.max` feature is seeded for future document storage enforcement but is not currently checked by uploads; the `orders.active.max` quota is enforced on order confirmation; `notifications.monthly.max` is enforced by the notification scheduler (null = unlimited in the seeded fixtures). Dashboard "Payments due" is a placeholder until Phase 6, and sample/material/production/inspection dashboard widgets are derived from T&A sections/dates until their dedicated Phase 4-5 modules exist. Live email delivery remains an outbox skeleton.
+- Phase 2-4 workflow defaults (product categories, costing templates, T&A templates with 29 standard activities, reminder rules) are provisioned per workspace, not by the global seed. The `storage.gb.max` feature is enforced on every document upload/version (its DB precision is 4 decimal GB; null = unlimited in the seeded fixtures), with `workspace_storage_usage` counters reconciled from `document_versions`; the `orders.active.max` quota is enforced on order confirmation; `notifications.monthly.max` is enforced by the notification scheduler (null = unlimited). Phase 4 adds Phase 4 sample/material dashboards and keeps T&A-derived sample/material cards as fallback; production/quality/inspection/shipment/payment modules remain later phases, and dashboard "Payments due" is a placeholder until Phase 6. Live email delivery remains an outbox skeleton.
 
 ## Documentation
 
@@ -197,9 +220,10 @@ npm run preview
 | 15 | Phase 2 implementation report | [docs/phase-2-report.md](docs/phase-2-report.md) |
 | 16 | Cloudflare Workers deployment | [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md) |
 | 17 | Phase 3 implementation report | [docs/phase-3-report.md](docs/phase-3-report.md) |
+| 18 | Phase 4 implementation report | [docs/phase-4-report.md](docs/phase-4-report.md) |
 
 The relational diagram source is [docs/diagrams/gmms.dbml](docs/diagrams/gmms.dbml). The approved visual references live in [design-refs/](design-refs/README.md).
 
 ## What happens next
 
-Review the [Phase 1 report](docs/phase-1-report.md), the [Phase 2 report](docs/phase-2-report.md), the [Phase 3 report](docs/phase-3-report.md) and the delivered application. Phase 4 (samples, fabric, trims and materials) starts only after explicit Phase 3 approval and does not begin automatically from this report. Before a live Phase 2/3 deployment, apply the Phase 2 and Phase 3 migrations/RLS to the production database, address defaults/backfill for existing workspaces and resolve the Cloudflare Workers Free plan CPU limit (see [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md)).
+Review the [Phase 1 report](docs/phase-1-report.md), the [Phase 2 report](docs/phase-2-report.md), the [Phase 3 report](docs/phase-3-report.md), the [Phase 4 report](docs/phase-4-report.md) and the delivered application. Phase 5 (production monitoring and quality management) starts only after explicit Phase 4 approval and does not begin automatically from this report. Before a live Phase 2-4 deployment, apply the Phase 2-4 migrations/RLS to the production database, address defaults/backfill for existing workspaces and resolve the Cloudflare Workers Free plan CPU limit (see [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md)).

@@ -391,6 +391,17 @@ model Workspace {
   reminderRules      ReminderRule[]
   notificationDeliveries NotificationDelivery[]
   notificationDigests NotificationDigest[]
+  approvalRequests   ApprovalRequest[]
+  approvalSubmissions ApprovalSubmission[]
+  samples            Sample[]
+  sampleRevisions    SampleRevision[]
+  labDips            LabDip[]
+  labDipRounds       LabDipRound[]
+  fabricBookings     FabricBooking[]
+  fabricDeliveries   FabricDelivery[]
+  trimBookings       TrimBooking[]
+  trimDeliveries     TrimDelivery[]
+  storageUsage       WorkspaceStorageUsage?
 
   @@index([type, status])
   @@index([ownerUserId])
@@ -961,6 +972,9 @@ model Supplier {
   updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
   workspace    Workspace         @relation(fields: [workspaceId], references: [id])
   contacts     SupplierContact[]
+  labDips      LabDip[]
+  fabricBookings FabricBooking[]
+  trimBookings TrimBooking[]
 
   @@unique([workspaceId, code])
   @@index([workspaceId, name])
@@ -1474,6 +1488,11 @@ model Order {
   tnaPlans                  TnaPlan[]
   tnaActivities             TnaActivity[]
   followUpEntries           FollowUpEntry[]
+  approvalRequests          ApprovalRequest[]
+  samples                   Sample[]
+  labDips                   LabDip[]
+  fabricBookings            FabricBooking[]
+  trimBookings              TrimBooking[]
 
   @@unique([workspaceId, orderNo])
   @@index([workspaceId, buyerPoNo])
@@ -1544,6 +1563,11 @@ model ProductionOrder {
   tnaPlan                        TnaPlan?
   tnaActivities                  TnaActivity[]
   followUpEntries                FollowUpEntry[]
+  approvalRequests               ApprovalRequest[]
+  samples                        Sample[]
+  labDips                        LabDip[]
+  fabricBookings                 FabricBooking[]
+  trimBookings                   TrimBooking[]
 
   @@unique([workspaceId, productionOrderNo])
   @@index([workspaceId, orderId])
@@ -1906,4 +1930,423 @@ model NotificationDigest {
 
   @@unique([workspaceId, userId, digestDate])
   @@map("notification_digests")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4 - Samples, buyer approvals, lab dips, fabric/trims and storage usage
+// ---------------------------------------------------------------------------
+
+enum SampleCategory {
+  DEVELOPMENT
+  PROTO
+  FIT
+  SIZE_SET
+  SALESMAN
+  PHOTO
+  PP
+  TOP
+  SHIPMENT
+  REFERENCE
+}
+
+enum SampleStatus {
+  REQUESTED
+  IN_DEVELOPMENT
+  SUBMITTED
+  APPROVAL_PENDING
+  APPROVED
+  REJECTED
+  REVISION_REQUESTED
+  RESUBMITTED
+  CANCELLED
+}
+
+enum ApprovalType {
+  PRICE
+  FABRIC
+  LAB_DIP
+  TRIM
+  ARTWORK
+  PRINT
+  EMBROIDERY
+  FIT_SAMPLE
+  SIZE_SET
+  PP_SAMPLE
+  SHIPMENT_SAMPLE
+  OTHER
+}
+
+enum ApprovalRequestStatus {
+  DRAFT_REQUEST
+  PENDING
+  APPROVED
+  REJECTED
+  WAIVED
+  EXPIRED
+}
+
+enum LabDipStatus {
+  PENDING
+  SUBMITTED
+  APPROVED
+  REJECTED
+  REVISION_REQUESTED
+  CANCELLED
+}
+
+enum LabDipRoundStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  REVISION_REQUESTED
+}
+
+enum MaterialBookingStatus {
+  PLANNED
+  BOOKED
+  IN_PRODUCTION
+  IN_TRANSIT
+  PARTIAL_DELIVERED
+  DELIVERED
+  SHORT
+  CANCELLED
+}
+
+enum MaterialProcessStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  PASSED
+  FAILED
+  WAIVED
+}
+
+enum TrimCategory {
+  ZIPPER
+  BUTTON
+  ELASTIC
+  LABEL
+  THREAD
+  POLYBAG
+  CARTON
+  HANGTAG
+  DRAWCORD
+  BUCKLE
+  GUM_TAPE
+  PP_BELT
+  ROPE
+  OTHER
+}
+
+model ApprovalRequest {
+  id                 String                @id @default(uuid()) @db.Uuid
+  workspaceId        String                @map("workspace_id") @db.Uuid
+  approvalNo         String                @map("approval_no") @db.VarChar(80)
+  orderId            String                @map("order_id") @db.Uuid
+  productionOrderId  String?               @map("production_order_id") @db.Uuid
+  sampleId           String?               @map("sample_id") @db.Uuid
+  sampleRevisionId   String?               @unique @map("sample_revision_id") @db.Uuid
+  labDipId           String?               @map("lab_dip_id") @db.Uuid
+  labDipRoundId      String?               @unique @map("lab_dip_round_id") @db.Uuid
+  fabricBookingId    String?               @unique @map("fabric_booking_id") @db.Uuid
+  trimBookingId      String?               @unique @map("trim_booking_id") @db.Uuid
+  type               ApprovalType
+  title              String                @db.VarChar(200)
+  description        String?               @db.Text
+  status             ApprovalRequestStatus @default(DRAFT_REQUEST)
+  deadline           DateTime?             @db.Date
+  submittedAt        DateTime?             @map("submitted_at") @db.Timestamptz(6)
+  decidedAt          DateTime?             @map("decided_at") @db.Timestamptz(6)
+  buyerComments      String?               @map("buyer_comments") @db.Text
+  rejectionReason    String?               @map("rejection_reason") @db.Text
+  responsibleUserId  String?               @map("responsible_user_id") @db.Uuid
+  createdBy          String?               @map("created_by") @db.Uuid
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace          Workspace             @relation(fields: [workspaceId], references: [id])
+  order              Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder    ProductionOrder?      @relation(fields: [productionOrderId], references: [id], onDelete: SetNull)
+  sample             Sample?               @relation(fields: [sampleId], references: [id], onDelete: SetNull)
+  sampleRevision     SampleRevision?       @relation("ApprovalSampleRevision", fields: [sampleRevisionId], references: [id], onDelete: SetNull)
+  labDip             LabDip?               @relation(fields: [labDipId], references: [id], onDelete: SetNull)
+  labDipRound        LabDipRound?          @relation("ApprovalLabDipRound", fields: [labDipRoundId], references: [id], onDelete: SetNull)
+  fabricBooking      FabricBooking?        @relation("ApprovalFabricBooking", fields: [fabricBookingId], references: [id], onDelete: SetNull)
+  trimBooking        TrimBooking?          @relation("ApprovalTrimBooking", fields: [trimBookingId], references: [id], onDelete: SetNull)
+  submissions        ApprovalSubmission[]
+
+  @@unique([workspaceId, approvalNo])
+  @@index([workspaceId, status, deadline])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, type])
+  @@map("approval_requests")
+}
+
+model ApprovalSubmission {
+  id                String                @id @default(uuid()) @db.Uuid
+  workspaceId       String                @map("workspace_id") @db.Uuid
+  approvalRequestId String                @map("approval_request_id") @db.Uuid
+  revisionNo        Int                   @map("revision_no")
+  action            String                @db.VarChar(40)
+  status            ApprovalRequestStatus
+  deadline          DateTime?             @db.Date
+  comments          String?               @db.Text
+  reason            String?               @db.Text
+  actorUserId       String?               @map("actor_user_id") @db.Uuid
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace         Workspace             @relation(fields: [workspaceId], references: [id])
+  approvalRequest   ApprovalRequest       @relation(fields: [approvalRequestId], references: [id], onDelete: Cascade)
+
+  @@unique([approvalRequestId, revisionNo])
+  @@index([workspaceId, approvalRequestId, createdAt])
+  @@map("approval_submissions")
+}
+
+model Sample {
+  id                String              @id @default(uuid()) @db.Uuid
+  workspaceId       String              @map("workspace_id") @db.Uuid
+  sampleNo          String              @map("sample_no") @db.VarChar(80)
+  orderId           String              @map("order_id") @db.Uuid
+  productionOrderId String?             @map("production_order_id") @db.Uuid
+  category          SampleCategory
+  title             String              @db.VarChar(200)
+  responsibleUserId String?             @map("responsible_user_id") @db.Uuid
+  status            SampleStatus        @default(REQUESTED)
+  currentRevisionNo Int                 @default(1) @map("current_revision_no")
+  createdBy         String?             @map("created_by") @db.Uuid
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace         Workspace           @relation(fields: [workspaceId], references: [id])
+  order             Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder   ProductionOrder?    @relation(fields: [productionOrderId], references: [id], onDelete: SetNull)
+  revisions         SampleRevision[]
+  approvalRequests  ApprovalRequest[]
+
+  @@unique([workspaceId, sampleNo])
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, category])
+  @@map("samples")
+}
+
+model SampleRevision {
+  id                String             @id @default(uuid()) @db.Uuid
+  workspaceId       String             @map("workspace_id") @db.Uuid
+  sampleId          String             @map("sample_id") @db.Uuid
+  revisionNo        Int                @map("revision_no")
+  status            SampleStatus       @default(REQUESTED)
+  requestDate       DateTime?          @map("request_date") @db.Date
+  dueDate           DateTime?          @map("due_date") @db.Date
+  completionDate    DateTime?          @map("completion_date") @db.Date
+  submissionDate    DateTime?          @map("submission_date") @db.Date
+  resubmissionDate  DateTime?          @map("resubmission_date") @db.Date
+  size              String?            @db.VarChar(120)
+  quantity          Int?
+  sampleRoom        String?            @map("sample_room") @db.VarChar(120)
+  courier           String?            @db.VarChar(120)
+  trackingNo        String?            @map("tracking_no") @db.VarChar(160)
+  buyerComments     String?            @map("buyer_comments") @db.Text
+  rejectionReason   String?            @map("rejection_reason") @db.Text
+  revisionReason    String?            @map("revision_reason") @db.Text
+  createdBy         String?            @map("created_by") @db.Uuid
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace         Workspace          @relation(fields: [workspaceId], references: [id])
+  sample            Sample             @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  approvalRequest   ApprovalRequest?   @relation("ApprovalSampleRevision")
+
+  @@unique([sampleId, revisionNo])
+  @@index([workspaceId, status, dueDate])
+  @@map("sample_revisions")
+}
+
+model LabDip {
+  id                String          @id @default(uuid()) @db.Uuid
+  workspaceId       String          @map("workspace_id") @db.Uuid
+  labDipNo          String          @map("lab_dip_no") @db.VarChar(80)
+  orderId           String          @map("order_id") @db.Uuid
+  productionOrderId String?         @map("production_order_id") @db.Uuid
+  fabricBookingId   String?         @map("fabric_booking_id") @db.Uuid
+  supplierId        String?         @map("supplier_id") @db.Uuid
+  colorName         String          @map("color_name") @db.VarChar(160)
+  colorCode         String?         @map("color_code") @db.VarChar(80)
+  targetDate        DateTime?       @map("target_date") @db.Date
+  status            LabDipStatus    @default(PENDING)
+  currentRoundNo    Int             @default(0) @map("current_round_no")
+  responsibleUserId String?         @map("responsible_user_id") @db.Uuid
+  remarks           String?         @db.Text
+  createdBy         String?         @map("created_by") @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace         Workspace       @relation(fields: [workspaceId], references: [id])
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder   ProductionOrder? @relation(fields: [productionOrderId], references: [id], onDelete: SetNull)
+  fabricBooking     FabricBooking?  @relation(fields: [fabricBookingId], references: [id], onDelete: SetNull)
+  supplier          Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  rounds            LabDipRound[]
+  approvalRequests  ApprovalRequest[]
+
+  @@unique([workspaceId, labDipNo])
+  @@index([workspaceId, status, targetDate])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, fabricBookingId])
+  @@map("lab_dips")
+}
+
+model LabDipRound {
+  id               String            @id @default(uuid()) @db.Uuid
+  workspaceId      String            @map("workspace_id") @db.Uuid
+  labDipId         String            @map("lab_dip_id") @db.Uuid
+  roundNo          Int               @map("round_no")
+  status           LabDipRoundStatus @default(SUBMITTED)
+  submittedDate    DateTime?         @map("submitted_date") @db.Date
+  buyerComments    String?           @map("buyer_comments") @db.Text
+  rejectionReason  String?           @map("rejection_reason") @db.Text
+  createdBy        String?           @map("created_by") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace        Workspace         @relation(fields: [workspaceId], references: [id])
+  labDip           LabDip            @relation(fields: [labDipId], references: [id], onDelete: Cascade)
+  approvalRequest  ApprovalRequest?  @relation("ApprovalLabDipRound")
+
+  @@unique([labDipId, roundNo])
+  @@index([workspaceId, status])
+  @@map("lab_dip_rounds")
+}
+
+model FabricBooking {
+  id                    String                @id @default(uuid()) @db.Uuid
+  workspaceId           String                @map("workspace_id") @db.Uuid
+  fabricBookingNo       String                @map("fabric_booking_no") @db.VarChar(80)
+  orderId               String                @map("order_id") @db.Uuid
+  productionOrderId     String                @map("production_order_id") @db.Uuid
+  supplierId            String?               @map("supplier_id") @db.Uuid
+  fabricName            String                @map("fabric_name") @db.VarChar(200)
+  composition           String?               @db.VarChar(200)
+  construction          String?               @db.VarChar(200)
+  gsm                   Decimal?              @db.Decimal(10, 2)
+  color                 String?               @db.VarChar(160)
+  consumptionPerPiece   Decimal?              @map("consumption_per_piece") @db.Decimal(12, 4)
+  requiredQuantity      Decimal               @map("required_quantity") @db.Decimal(18, 4)
+  unit                  String                @db.VarChar(30)
+  bookingDate           DateTime?             @map("booking_date") @db.Date
+  requiredInHouseDate   DateTime?             @map("required_in_house_date") @db.Date
+  labDipRequired        Boolean               @default(false) @map("lab_dip_required")
+  bulkDyeingStatus      MaterialProcessStatus @default(NOT_STARTED) @map("bulk_dyeing_status")
+  testingStatus         MaterialProcessStatus @default(NOT_STARTED) @map("testing_status")
+  testingDate           DateTime?             @map("testing_date") @db.Date
+  inspectionStatus      MaterialProcessStatus @default(NOT_STARTED) @map("inspection_status")
+  inspectionDate        DateTime?             @map("inspection_date") @db.Date
+  inHouseDate           DateTime?             @map("in_house_date") @db.Date
+  status                MaterialBookingStatus @default(PLANNED)
+  responsibleUserId     String?               @map("responsible_user_id") @db.Uuid
+  remarks               String?               @db.Text
+  createdBy             String?               @map("created_by") @db.Uuid
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id])
+  order                 Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder       ProductionOrder       @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  supplier              Supplier?             @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  deliveries            FabricDelivery[]
+  labDips               LabDip[]
+  approvalRequest       ApprovalRequest?      @relation("ApprovalFabricBooking")
+
+  @@unique([workspaceId, fabricBookingNo])
+  @@index([workspaceId, status])
+  @@index([workspaceId, requiredInHouseDate])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, supplierId])
+  @@map("fabric_bookings")
+}
+
+model FabricDelivery {
+  id               String        @id @default(uuid()) @db.Uuid
+  workspaceId      String        @map("workspace_id") @db.Uuid
+  fabricBookingId  String        @map("fabric_booking_id") @db.Uuid
+  deliveryDate     DateTime      @map("delivery_date") @db.Date
+  receivedQuantity Decimal       @map("received_quantity") @db.Decimal(18, 4)
+  acceptedQuantity Decimal       @map("accepted_quantity") @db.Decimal(18, 4)
+  rejectedQuantity Decimal       @map("rejected_quantity") @db.Decimal(18, 4)
+  referenceNo      String?       @map("reference_no") @db.VarChar(120)
+  rejectedReason   String?       @map("rejected_reason") @db.Text
+  remarks          String?       @db.Text
+  recordedBy       String?       @map("recorded_by") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace        Workspace     @relation(fields: [workspaceId], references: [id])
+  fabricBooking    FabricBooking @relation(fields: [fabricBookingId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, fabricBookingId, deliveryDate])
+  @@map("fabric_deliveries")
+}
+
+model TrimBooking {
+  id                  String                @id @default(uuid()) @db.Uuid
+  workspaceId         String                @map("workspace_id") @db.Uuid
+  trimBookingNo       String                @map("trim_booking_no") @db.VarChar(80)
+  orderId             String                @map("order_id") @db.Uuid
+  productionOrderId   String                @map("production_order_id") @db.Uuid
+  supplierId          String?               @map("supplier_id") @db.Uuid
+  trimCategory        TrimCategory          @map("trim_category")
+  itemName            String                @map("item_name") @db.VarChar(200)
+  description         String?               @db.Text
+  requiredQuantity    Decimal               @map("required_quantity") @db.Decimal(18, 4)
+  unit                String                @db.VarChar(30)
+  bookingDate         DateTime?             @map("booking_date") @db.Date
+  requiredInHouseDate DateTime?             @map("required_in_house_date") @db.Date
+  productionStatus    MaterialProcessStatus @default(NOT_STARTED) @map("production_status")
+  inspectionStatus    MaterialProcessStatus @default(NOT_STARTED) @map("inspection_status")
+  inspectionDate      DateTime?             @map("inspection_date") @db.Date
+  inHouseDate         DateTime?             @map("in_house_date") @db.Date
+  status              MaterialBookingStatus @default(PLANNED)
+  responsibleUserId   String?               @map("responsible_user_id") @db.Uuid
+  remarks             String?               @db.Text
+  createdBy           String?               @map("created_by") @db.Uuid
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace           Workspace             @relation(fields: [workspaceId], references: [id])
+  order               Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder     ProductionOrder       @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  supplier            Supplier?             @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  deliveries          TrimDelivery[]
+  approvalRequest     ApprovalRequest?      @relation("ApprovalTrimBooking")
+
+  @@unique([workspaceId, trimBookingNo])
+  @@index([workspaceId, status])
+  @@index([workspaceId, requiredInHouseDate])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, supplierId])
+  @@map("trim_bookings")
+}
+
+model TrimDelivery {
+  id               String      @id @default(uuid()) @db.Uuid
+  workspaceId      String      @map("workspace_id") @db.Uuid
+  trimBookingId    String      @map("trim_booking_id") @db.Uuid
+  deliveryDate     DateTime    @map("delivery_date") @db.Date
+  receivedQuantity Decimal     @map("received_quantity") @db.Decimal(18, 4)
+  acceptedQuantity Decimal     @map("accepted_quantity") @db.Decimal(18, 4)
+  rejectedQuantity Decimal     @map("rejected_quantity") @db.Decimal(18, 4)
+  referenceNo      String?     @map("reference_no") @db.VarChar(120)
+  rejectedReason   String?     @map("rejected_reason") @db.Text
+  remarks          String?     @db.Text
+  recordedBy       String?     @map("recorded_by") @db.Uuid
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace        Workspace   @relation(fields: [workspaceId], references: [id])
+  trimBooking      TrimBooking @relation(fields: [trimBookingId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, trimBookingId, deliveryDate])
+  @@map("trim_deliveries")
+}
+
+model WorkspaceStorageUsage {
+  workspaceId          String    @id @map("workspace_id") @db.Uuid
+  storageBytes         BigInt    @default(0) @map("storage_bytes")
+  documentCount        Int       @default(0) @map("document_count")
+  documentVersionCount Int       @default(0) @map("document_version_count")
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace            Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("workspace_storage_usage")
 }

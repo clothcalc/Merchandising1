@@ -292,6 +292,11 @@ export default async function TnaBoardPage({
                     {item.isCritical ? <span className="gmms-chip">Critical path</span> : null}
                     {item.criticalAtRisk ? <span className="ml-1 inline-flex rounded-full border border-red/20 bg-redSoft px-2 py-0.5 text-[11px] font-semibold text-red">At risk</span> : null}
                     {item.threatensShipment ? <span className="ml-1 inline-flex rounded-full border border-amber/30 bg-amberSoft px-2 py-0.5 text-[11px] font-semibold text-[#6E4E14]">Shipment risk</span> : null}
+                    {item.phase4Alerts.length > 0 ? (
+                      <span className={item.phase4Alerts.some((alert) => alert.severity === 'CRITICAL') ? 'ml-1 inline-flex rounded-full border border-red/20 bg-redSoft px-2 py-0.5 text-[11px] font-semibold text-red' : 'ml-1 inline-flex rounded-full border border-amber/30 bg-amberSoft px-2 py-0.5 text-[11px] font-semibold text-[#6E4E14]'}>
+                        {item.phase4Alerts.some((alert) => alert.type === 'APPROVAL') ? 'Approval alert' : 'Material alert'}
+                      </span>
+                    ) : null}
                     {item.attachments.length > 0 ? <span className="ml-1 text-faint">Attachment</span> : null}
                   </td>
                 </tr>

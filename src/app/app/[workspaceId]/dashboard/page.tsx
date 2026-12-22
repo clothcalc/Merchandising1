@@ -69,7 +69,10 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
     crm && can('communication.create', 'module.crm', 'write') ? { label: 'Log a communication', href: base + '/communications/new' } : null,
     team && can('team.manage', 'module.team', 'write') ? { label: 'Invite a team member', href: base + '/invitations' } : null,
     ...(summary.tna?.quickActions ?? []),
-    summary.followUpWorklist ? { label: 'Follow-up worklist', href: base + '/follow-ups' } : null
+    summary.followUpWorklist ? { label: 'Follow-up worklist', href: base + '/follow-ups' } : null,
+    summary.samples ? { label: 'Samples', href: base + '/samples' } : null,
+    summary.materials ? { label: 'Materials', href: base + '/materials' } : null,
+    summary.approvals ? { label: 'Buyer approvals', href: base + '/approvals' } : null
   ].filter((action): action is { label: string; href: string } => action !== null);
 
   const periodText = subscription
@@ -88,7 +91,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Workspace overview</p>
           <h1 className="mt-2 font-display text-[2.35rem] font-semibold leading-tight tracking-[-0.025em] text-ink">Welcome back, {session.user.name.split(' ')[0]}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">Keep inquiries, costing, quotations, orders, T&A and daily follow-ups current. Phase 3 adds T&A calendars, follow-ups and notifications to the workspace.</p>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">Keep inquiries, costing, quotations, orders, T&amp;A, daily follow-ups, samples, materials and buyer approvals current. Phase 4 adds sample revisions, lab dip rounds, fabric and trim deliveries and storage usage tracking.</p>
         </div>
         {quickActions.length > 0 ? (
           <div className="flex flex-wrap gap-2">
@@ -216,13 +219,180 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
         </div>
       ) : null}
 
+      {summary.samples || summary.materials || summary.approvals ? (
+        <section aria-label="Samples, materials and buyer approvals" className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+            {summary.samples ? (
+              <>
+                <Link href={base + '/samples?dueState=OVERDUE'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Samples overdue</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-red">{summary.samples.overdue}</p>
+                  <p className="mt-2 text-xs text-faint">Due today {summary.samples.dueToday} - upcoming {summary.samples.upcoming}</p>
+                </Link>
+                <Link href={base + '/samples'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Sample approvals</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-ink">{summary.samples.approvalsWaiting}</p>
+                  <p className="mt-2 text-xs text-faint">Approved {summary.samples.approved} - rejected/revision {summary.samples.rejected}</p>
+                </Link>
+              </>
+            ) : null}
+            {summary.materials ? (
+              <>
+                <Link href={base + '/materials'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Material shortages</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-red">{summary.materials.fabric.shortage + summary.materials.trims.shortage}</p>
+                  <p className="mt-2 text-xs text-faint">Fabric {summary.materials.fabric.shortage} - trims {summary.materials.trims.shortage}</p>
+                </Link>
+                <Link href={base + '/materials'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Lab dips pending</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-ink">{summary.materials.labDips.pending}</p>
+                  <p className="mt-2 text-xs text-faint">Overdue {summary.materials.labDips.overdue} - rejected/revision {summary.materials.labDips.rejected}</p>
+                </Link>
+              </>
+            ) : null}
+            {summary.approvals ? (
+              <>
+                <Link href={base + '/approvals'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Approvals pending</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-ink">{summary.approvals.pending}</p>
+                  <p className="mt-2 text-xs text-faint">Overdue {summary.approvals.overdue} - due in 7d {summary.approvals.dueSoon}</p>
+                </Link>
+                <Link href={base + '/approvals?overdue=1'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Approvals overdue</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-red">{summary.approvals.overdue}</p>
+                  <p className="mt-2 text-xs text-faint">Buyer decisions past deadline</p>
+                </Link>
+              </>
+            ) : null}
+          </div>
+
+          <div className="grid gap-6 xl:grid-cols-3">
+            {summary.samples ? (
+              <article className="gmms-card overflow-hidden">
+                <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
+                  <div>
+                    <h2 className="font-display text-xl tracking-tight text-ink">Sample worklist</h2>
+                    <p className="mt-1 text-xs text-faint">Due, overdue and awaiting approval</p>
+                  </div>
+                  <Link href={base + '/samples'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Open samples</Link>
+                </div>
+                {summary.samples.items.length === 0 ? (
+                  <p className="px-5 py-5 text-sm text-muted">No sample deadlines or pending sample approvals.</p>
+                ) : (
+                  <ul className="divide-y divide-line/70">
+                    {summary.samples.items.map((item) => (
+                      <li key={item.id}>
+                        <Link href={base + '/samples/' + item.id} className="block px-5 py-2.5 hover:bg-surface2/70">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-semibold text-ink">{item.sampleNo} - {item.title}</p>
+                            <span className="shrink-0 text-xs font-semibold text-muted">{item.dueDate ?? '-'}</span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-faint">
+                            {item.orderNo} / {item.buyerName}
+                            {item.derivedStatus === 'OVERDUE' ? ' - ' + item.overdueDays + 'd overdue' : ''}
+                            {' - '}{item.status.replace(/_/g, ' ').toLowerCase()}
+                          </p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            ) : null}
+            {summary.approvals ? (
+              <article className="gmms-card overflow-hidden">
+                <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
+                  <div>
+                    <h2 className="font-display text-xl tracking-tight text-ink">Pending buyer approvals</h2>
+                    <p className="mt-1 text-xs text-faint">Sorted by buyer deadline</p>
+                  </div>
+                  <Link href={base + '/approvals'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Open approvals</Link>
+                </div>
+                {summary.approvals.items.length === 0 ? (
+                  <p className="px-5 py-5 text-sm text-muted">No buyer approvals are pending.</p>
+                ) : (
+                  <ul className="divide-y divide-line/70">
+                    {summary.approvals.items.map((item) => (
+                      <li key={item.id}>
+                        <Link href={base + '/approvals/' + item.id} className="block px-5 py-2.5 hover:bg-surface2/70">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-semibold text-ink">{item.approvalNo} - {item.title}</p>
+                            <span className={item.isOverdue ? 'shrink-0 text-xs font-semibold text-red' : 'shrink-0 text-xs font-semibold text-muted'}>
+                              {item.deadline ?? '-'}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-faint">
+                            {item.orderNo} / {item.buyerName}{item.productionOrderNo ? ' / ' + item.productionOrderNo : ''}
+                            {item.isOverdue ? ' - ' + item.overdueDays + 'd overdue' : ''}
+                          </p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            ) : null}
+            {summary.materials ? (
+              <article className="gmms-card overflow-hidden">
+                <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
+                  <div>
+                    <h2 className="font-display text-xl tracking-tight text-ink">Material exceptions</h2>
+                    <p className="mt-1 text-xs text-faint">Shortages and overdue lab dips</p>
+                  </div>
+                  <Link href={base + '/materials'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Open materials</Link>
+                </div>
+                {summary.materials.items.length === 0 ? (
+                  <p className="px-5 py-5 text-sm text-muted">No shortages or overdue lab dips.</p>
+                ) : (
+                  <ul className="divide-y divide-line/70">
+                    {summary.materials.items.map((item) => (
+                      <li key={item.type + '-' + item.id}>
+                        <Link href={item.href} className="block px-5 py-2.5 hover:bg-surface2/70">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-semibold text-ink">{item.label} - {item.title}</p>
+                            <span className={item.overdue ? 'shrink-0 text-xs font-semibold text-red' : 'shrink-0 text-xs font-semibold text-muted'}>
+                              {item.dueDate ?? '-'}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-faint">
+                            {item.orderNo}{item.productionOrderNo ? ' / ' + item.productionOrderNo : ''}
+                            {item.shortageQuantity !== null ? ' - short ' + item.shortageQuantity + (item.unit ? ' ' + item.unit : '') : ' - overdue lab dip'}
+                          </p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       {summary.tna ? (
         <section aria-label="T&amp;A exceptions" className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { label: 'Approvals waiting', value: summary.tna.approvalsWaiting.count, href: base + '/tna', hint: 'Buyer approvals pending or submitted' },
-              { label: 'Sample deadlines', value: summary.tna.sampleDeadlines.count, href: base + '/tna?section=SAMPLING', hint: 'Sampling activities due in 14 days' },
-              { label: 'Material delays', value: summary.tna.materialDelays.count, href: base + '/tna?section=MATERIALS&status=OVERDUE', hint: 'Overdue material activities' },
+              {
+                label: 'Approvals waiting',
+                value: summary.approvals ? summary.approvals.pending : summary.tna.approvalsWaiting.count,
+                href: summary.approvals ? base + '/approvals' : base + '/tna',
+                hint: summary.approvals ? 'Pending buyer approval requests' : 'Buyer approvals pending or submitted on T&A'
+              },
+              {
+                label: 'Sample deadlines',
+                value: summary.samples ? summary.samples.overdue + summary.samples.dueToday + summary.samples.upcoming : summary.tna.sampleDeadlines.count,
+                href: summary.samples ? base + '/samples' : base + '/tna?section=SAMPLING',
+                hint: summary.samples ? 'Open sample requests by due state' : 'Sampling activities due in 14 days'
+              },
+              {
+                label: 'Material delays',
+                value: summary.materials
+                  ? summary.materials.fabric.delayed + summary.materials.trims.delayed + summary.materials.labDips.overdue
+                  : summary.tna.materialDelays.count,
+                href: summary.materials ? base + '/materials' : base + '/tna?section=MATERIALS&status=OVERDUE',
+                hint: summary.materials ? 'Delayed fabric/trim shortages and overdue lab dips' : 'Overdue material activities'
+              },
               { label: 'Production delays', value: summary.tna.productionDelays.count, href: base + '/tna?section=PRODUCTION&status=OVERDUE', hint: 'Overdue production and quality activities' },
               { label: 'Upcoming inspections', value: summary.tna.upcomingInspections.count, href: base + '/tna', hint: 'Inspection activities due in 14 days' },
               { label: 'Upcoming shipments', value: summary.tna.upcomingShipments.count, href: base + '/orders', hint: 'Orders shipping in 14 days' },

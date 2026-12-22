@@ -11,8 +11,22 @@ import {
   requireWorkflowAccess,
   type WorkflowAccessMode
 } from './shared';
+import { approvalFeatureForType } from './materials-calc';
+import { enforceStorageLimit, syncStorageUsage } from './storage';
 
-export type DocumentTargetType = 'INQUIRY' | 'ORDER' | 'QUOTATION' | 'COSTING_VERSION' | 'TNA_ACTIVITY' | 'FOLLOW_UP';
+export type DocumentTargetType =
+  | 'INQUIRY'
+  | 'ORDER'
+  | 'QUOTATION'
+  | 'COSTING_VERSION'
+  | 'TNA_ACTIVITY'
+  | 'FOLLOW_UP'
+  | 'SAMPLE'
+  | 'LAB_DIP'
+  | 'LAB_DIP_ROUND'
+  | 'FABRIC_BOOKING'
+  | 'TRIM_BOOKING'
+  | 'APPROVAL_REQUEST';
 
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
@@ -30,7 +44,20 @@ export type DocumentUploadInput = {
 };
 
 const uploadSchema = z.object({
-  targetType: z.enum(['INQUIRY', 'ORDER', 'QUOTATION', 'COSTING_VERSION', 'TNA_ACTIVITY', 'FOLLOW_UP']),
+  targetType: z.enum([
+    'INQUIRY',
+    'ORDER',
+    'QUOTATION',
+    'COSTING_VERSION',
+    'TNA_ACTIVITY',
+    'FOLLOW_UP',
+    'SAMPLE',
+    'LAB_DIP',
+    'LAB_DIP_ROUND',
+    'FABRIC_BOOKING',
+    'TRIM_BOOKING',
+    'APPROVAL_REQUEST'
+  ]),
   targetId: z.string().uuid('Select a valid linked record.'),
   title: requiredText(200, 'Document title'),
   category: requiredText(60, 'Document category').transform((value) => value.toUpperCase()),
@@ -164,6 +191,87 @@ async function resolveTarget(
       entityType: 'FOLLOW_UP'
     };
   }
+  if (targetType === 'SAMPLE') {
+    const sample = await tx.sample.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!sample) throw new NotFoundError('The linked sample could not be found in this workspace.');
+    return {
+      feature: 'module.samples',
+      inquiryId: sample.order.sourceInquiryId,
+      orderId: sample.orderId,
+      entityType: 'SAMPLE'
+    };
+  }
+  if (targetType === 'LAB_DIP') {
+    const labDip = await tx.labDip.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!labDip) throw new NotFoundError('The linked lab dip could not be found in this workspace.');
+    return {
+      feature: 'module.materials',
+      inquiryId: labDip.order.sourceInquiryId,
+      orderId: labDip.orderId,
+      entityType: 'LAB_DIP'
+    };
+  }
+  if (targetType === 'LAB_DIP_ROUND') {
+    const round = await tx.labDipRound.findFirst({
+      where: { id: targetId, workspaceId },
+      select: {
+        id: true,
+        labDip: { select: { orderId: true, order: { select: { sourceInquiryId: true } } } }
+      }
+    });
+    if (!round) throw new NotFoundError('The linked lab dip round could not be found in this workspace.');
+    return {
+      feature: 'module.materials',
+      inquiryId: round.labDip.order.sourceInquiryId,
+      orderId: round.labDip.orderId,
+      entityType: 'LAB_DIP_ROUND'
+    };
+  }
+  if (targetType === 'FABRIC_BOOKING') {
+    const booking = await tx.fabricBooking.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!booking) throw new NotFoundError('The linked fabric booking could not be found in this workspace.');
+    return {
+      feature: 'module.materials',
+      inquiryId: booking.order.sourceInquiryId,
+      orderId: booking.orderId,
+      entityType: 'FABRIC_BOOKING'
+    };
+  }
+  if (targetType === 'TRIM_BOOKING') {
+    const booking = await tx.trimBooking.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!booking) throw new NotFoundError('The linked trim booking could not be found in this workspace.');
+    return {
+      feature: 'module.materials',
+      inquiryId: booking.order.sourceInquiryId,
+      orderId: booking.orderId,
+      entityType: 'TRIM_BOOKING'
+    };
+  }
+  if (targetType === 'APPROVAL_REQUEST') {
+    const request = await tx.approvalRequest.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, type: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!request) throw new NotFoundError('The linked approval request could not be found in this workspace.');
+    return {
+      feature: approvalFeatureForType(request.type),
+      inquiryId: request.order.sourceInquiryId,
+      orderId: request.orderId,
+      entityType: 'APPROVAL_REQUEST'
+    };
+  }
   const version = await tx.costingVersion.findFirst({
     where: { id: targetId, workspaceId },
     include: { sheet: { select: { inquiryId: true } } }
@@ -208,11 +316,12 @@ export async function uploadDocument(userId: string, workspaceId: string, input:
 
   return withTenant(workspaceId, userId, async (tx) => {
     const target = await resolveTarget(tx, workspaceId, data.targetType, data.targetId);
-    await requireWorkflowAccess(userId, workspaceId, {
+    const access = await requireWorkflowAccess(userId, workspaceId, {
       permission: 'document.upload',
       feature: target.feature,
       mode: 'write'
     });
+    await enforceStorageLimit(tx, workspaceId, access.entitlement.features, content.byteLength);
     const document = await tx.document.create({
       data: {
         workspaceId,
@@ -248,6 +357,7 @@ export async function uploadDocument(userId: string, workspaceId: string, input:
         linkedBy: userId
       }
     });
+    await syncStorageUsage(tx, workspaceId);
     await logWorkflowEvent(tx, {
       workspaceId,
       actorUserId: userId,
@@ -312,11 +422,12 @@ export async function addDocumentVersion(
       inquiryId = target.inquiryId;
       orderId = target.orderId;
     }
-    await requireWorkflowAccess(userId, workspaceId, {
+    const access = await requireWorkflowAccess(userId, workspaceId, {
       permission: 'document.upload',
       feature,
       mode: 'write'
     });
+    await enforceStorageLimit(tx, workspaceId, access.entitlement.features, content.byteLength);
     const nextVersionNo = (document.versions[0]?.versionNo ?? 0) + 1;
     const version = await tx.documentVersion.create({
       data: {
@@ -335,6 +446,7 @@ export async function addDocumentVersion(
       }
     });
     await tx.document.update({ where: { id: document.id }, data: { updatedAt: new Date() } });
+    await syncStorageUsage(tx, workspaceId);
     await logWorkflowEvent(tx, {
       workspaceId,
       actorUserId: userId,

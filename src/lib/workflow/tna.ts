@@ -14,6 +14,11 @@ import {
 } from './shared';
 import { getWorkspaceMemberNameMap } from './shared';
 import {
+  getPhase4TnaAlerts,
+  phase4AlertMatches,
+  type Phase4TnaAlert
+} from './phase4-tna';
+import {
   addDaysToDateString,
   applyRiskToViews,
   computeActivityView,
@@ -877,6 +882,7 @@ export type TnaBoardItem = TnaActivityView & {
   criticalAtRisk: boolean;
   threatensShipment: boolean;
   attachments: { id: string; title: string }[];
+  phase4Alerts: Phase4TnaAlert[];
 };
 
 export type TnaCalendarGroup = { date: string; items: TnaBoardItem[] };
@@ -931,6 +937,7 @@ export async function getTnaBoard(userId: string, workspaceId: string, filters: 
         })
       : [];
     const documentMap = new Map(documents.map((document) => [document.id, document.title]));
+    const phase4Alerts = await getPhase4TnaAlerts(tx, workspaceId, today);
 
     const items: TnaBoardItem[] = [];
     for (const plan of plans) {
@@ -970,7 +977,14 @@ export async function getTnaBoard(userId: string, workspaceId: string, filters: 
             ? documentMap.has(view.attachmentDocumentId)
               ? [{ id: view.attachmentDocumentId, title: documentMap.get(view.attachmentDocumentId) ?? 'Attachment' }]
               : []
-            : []
+            : [],
+          phase4Alerts: phase4Alerts.filter((alert) =>
+            phase4AlertMatches(alert, {
+              orderId: plan.orderId,
+              productionOrderId: plan.productionOrderId,
+              code: view.code
+            })
+          )
         };
         items.push(item);
       }
@@ -1058,7 +1072,10 @@ export async function getTnaBoard(userId: string, workspaceId: string, filters: 
       (item) =>
         item.buyerApprovalState === 'PENDING' || item.buyerApprovalState === 'SUBMITTED'
     ).length,
-    overdueCritical: items.filter((item) => item.isOverdue && item.isCritical).length
+    overdueCritical: items.filter((item) => item.isOverdue && item.isCritical).length,
+    phase4Alerts: items.filter((item) => item.phase4Alerts.length > 0).length,
+    approvalBlocked: items.filter((item) => item.phase4Alerts.some((alert) => alert.type === 'APPROVAL')).length,
+    materialBlocked: items.filter((item) => item.phase4Alerts.some((alert) => alert.type === 'MATERIAL')).length
   };
 
   return {
@@ -1245,7 +1262,15 @@ export async function getTnaActivity(userId: string, workspaceId: string, activi
       activity.plan.activities.map((row) => ({ ...row, dependsOnCodes: row.dependsOnCodes ?? [] })),
       { today, shipmentDate: activity.plan.shipmentDate }
     );
-    return { activity, risk };
+    const allAlerts = await getPhase4TnaAlerts(tx, workspaceId, today);
+    const alerts = allAlerts.filter((alert) =>
+      phase4AlertMatches(alert, {
+        orderId: activity.orderId,
+        productionOrderId: activity.productionOrderId,
+        code: activity.code
+      })
+    );
+    return { activity, risk, alerts };
   });
   const memberNames = await getWorkspaceMemberNameMap(workspaceId);
   const activity = result.activity;
@@ -1260,6 +1285,7 @@ export async function getTnaActivity(userId: string, workspaceId: string, activi
     projectedFinishDate: riskEntry?.projectedFinishDate ?? null,
     criticalAtRisk: riskEntry?.criticalAtRisk ?? false,
     threatensShipment: riskEntry?.threatensShipment ?? false,
+    phase4Alerts: result.alerts,
     planRisk: result.risk
   };
 }

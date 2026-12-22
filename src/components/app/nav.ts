@@ -9,6 +9,9 @@ export type NavIcon =
   | 'production'
   | 'tna'
   | 'followups'
+  | 'samples'
+  | 'materials'
+  | 'approvals'
   | 'templates'
   | 'catalog'
   | 'buyers'
@@ -58,6 +61,21 @@ export function buildNavigation(workspaceId: string, access: WorkspaceAccess): N
   }
   if (features['module.tna']?.enabled && permissions.has('followup.read')) {
     merchandising.push({ href: base + '/follow-ups', label: 'Daily follow-up', icon: 'followups' });
+  }
+  if (features['module.samples']?.enabled && permissions.has('sample.read')) {
+    merchandising.push({ href: base + '/samples', label: 'Samples', icon: 'samples' });
+  }
+  if (
+    features['module.materials']?.enabled &&
+    (permissions.has('fabric_booking.read') || permissions.has('trim_booking.read') || permissions.has('lab_dip.read'))
+  ) {
+    merchandising.push({ href: base + '/materials', label: 'Materials', icon: 'materials' });
+  }
+  if (
+    permissions.has('approval.read') &&
+    (features['module.samples']?.enabled || features['module.materials']?.enabled || features['module.orders']?.enabled)
+  ) {
+    merchandising.push({ href: base + '/approvals', label: 'Buyer approvals', icon: 'approvals' });
   }
   if (features['module.tna']?.enabled && permissions.has('tna.read')) {
     merchandising.push({ href: base + '/templates', label: 'T&A templates', icon: 'templates' });

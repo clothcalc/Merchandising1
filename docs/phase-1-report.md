@@ -1,6 +1,6 @@
 # Phase 1 implementation report — Foundation, tenancy, team, subscriptions and CRM
 
-**Status:** Phase 1 implemented, tested and verified; Phase 2 and Phase 3 were subsequently implemented locally and are reported in [phase-2-report.md](phase-2-report.md) and [phase-3-report.md](phase-3-report.md). The phases await owner review; Phase 4 has not started.
+**Status:** Phase 1 implemented, tested and verified; Phase 2, Phase 3 and Phase 4 were subsequently implemented locally and are reported in [phase-2-report.md](phase-2-report.md), [phase-3-report.md](phase-3-report.md) and [phase-4-report.md](phase-4-report.md). The phases await owner review; Phase 5 has not started.
 **Date:** 2026-12-20 (Phase 1 report); post-Phase 1 deployment and local Phase 2 updates recorded 2026-12-21.
 **Scope source:** Approved Phase 1 scope, the eight-phase roadmap in [09-delivery-roadmap.md](09-delivery-roadmap.md) and the approved Phase 0 decisions.
 
@@ -194,11 +194,13 @@ Updated or added:
 - [x] Phase 2 kickoff — completed 2026-12-21 with Phase 2 implemented and verified locally ([phase-2-report.md](phase-2-report.md)).
 - [ ] Phase 2 owner review and approval — pending.
 - [x] Phase 3 kickoff — completed 2026-12-22 with Phase 3 implemented and verified locally ([phase-3-report.md](phase-3-report.md)).
-- [ ] Phase 3 owner review and approval — pending; Phase 4 not started.
+- [ ] Phase 3 owner review and approval — pending.
+- [x] Phase 4 kickoff — completed 2026-12-22 with Phase 4 implemented and verified locally ([phase-4-report.md](phase-4-report.md)).
+- [ ] Phase 4 owner review and approval — pending; Phase 5 not started.
 
 ## 10. Recommended next step
 
-This section was written at the Phase 1 review gate: review the report and the running application, then proceed only to Phase 2. **Update (2026-12-21):** Phase 2 (Inquiry → Costing → Quotation → Orders) was subsequently implemented and verified locally; see [phase-2-report.md](phase-2-report.md). **Update (2026-12-22):** Phase 3 (T&A, daily follow-up and notifications) was subsequently implemented and verified locally; see [phase-3-report.md](phase-3-report.md). Phase 4 (samples, fabric, trims and materials) has not started and requires explicit Phase 3 approval. Before a live Phase 2/3 deployment, apply the Phase 2/3 migrations/RLS to the production database, replace zero-USD fixture prices/limits with approved commercial data, establish secrets management for the platform admin, cron secret and email/database credentials, and resolve the Cloudflare Workers Free plan CPU limit (see [13-cloudflare-deployment.md](13-cloudflare-deployment.md)).
+This section was written at the Phase 1 review gate: review the report and the running application, then proceed only to Phase 2. **Update (2026-12-21):** Phase 2 (Inquiry → Costing → Quotation → Orders) was subsequently implemented and verified locally; see [phase-2-report.md](phase-2-report.md). **Update (2026-12-22):** Phase 3 (T&A, daily follow-up and notifications) was subsequently implemented and verified locally; see [phase-3-report.md](phase-3-report.md). **Update (2026-12-22):** Phase 4 (samples, buyer approvals, lab dips, fabric and trims) was subsequently implemented and verified locally; see [phase-4-report.md](phase-4-report.md). Phase 5 (production monitoring and quality management) has not started and requires explicit Phase 4 approval. Before a live Phase 2-4 deployment, apply the Phase 2-4 migrations/RLS to the production database, replace zero-USD fixture prices/limits with approved commercial data, establish secrets management for the platform admin, cron secret and email/database credentials, and resolve the Cloudflare Workers Free plan CPU limit (see [13-cloudflare-deployment.md](13-cloudflare-deployment.md)).
 
 ## 11. Post-review hardening — Cloudflare Workers readiness (2026-12-21)
 

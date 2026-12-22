@@ -15,6 +15,14 @@ import {
   notificationLimitFromFeatures,
   notificationMonthlyWindow
 } from '../workflow/notifications';
+import {
+  approvalDeadlineHint,
+  approvalFeatureForType,
+  computeApprovalTimelineState,
+  computeDeliveryReconciliation,
+  computeSampleTimelineState,
+  dateOnly
+} from '../workflow/materials-calc';
 
 export type DashboardTnaItem = {
   id: string;
@@ -136,6 +144,69 @@ export type DashboardSummary = {
     }>;
     quota: { limit: number | null; used: number; remaining: number | null; message: string };
   } | null;
+  samples: {
+    today: string;
+    overdue: number;
+    dueToday: number;
+    upcoming: number;
+    approvalsWaiting: number;
+    approved: number;
+    rejected: number;
+    items: Array<{
+      id: string;
+      sampleNo: string;
+      title: string;
+      category: string;
+      status: string;
+      derivedStatus: string;
+      dueDate: string | null;
+      overdueDays: number;
+      orderId: string;
+      orderNo: string;
+      buyerName: string;
+      productionOrderNo: string | null;
+    }>;
+  } | null;
+  materials: {
+    today: string;
+    fabric: { total: number; shortage: number; partial: number; delivered: number; delayed: number; dueSoon: number };
+    trims: { total: number; shortage: number; partial: number; delivered: number; delayed: number; dueSoon: number };
+    labDips: { total: number; pending: number; overdue: number; approved: number; rejected: number };
+    items: Array<{
+      type: 'FABRIC' | 'TRIM' | 'LAB_DIP';
+      id: string;
+      label: string;
+      title: string;
+      orderId: string;
+      orderNo: string;
+      productionOrderNo: string | null;
+      status: string;
+      dueDate: string | null;
+      overdue: boolean;
+      shortageQuantity: number | null;
+      unit: string | null;
+      href: string;
+    }>;
+  } | null;
+  approvals: {
+    today: string;
+    pending: number;
+    overdue: number;
+    dueSoon: number;
+    items: Array<{
+      id: string;
+      approvalNo: string;
+      title: string;
+      type: string;
+      orderId: string;
+      orderNo: string;
+      buyerName: string;
+      productionOrderNo: string | null;
+      deadline: string | null;
+      isOverdue: boolean;
+      overdueDays: number;
+    }>;
+  } | null;
 };
 
 export async function getDashboardSummary(access: WorkspaceAccess): Promise<DashboardSummary> {
@@ -149,6 +220,17 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
     features['module.tna']?.enabled === true && access.permissions.has('followup.read');
   const notificationsEnabled =
     features['module.notifications']?.enabled === true && access.permissions.has('notification.read');
+  const samplesEnabled = features['module.samples']?.enabled === true && access.permissions.has('sample.read');
+  const materialsEnabled =
+    features['module.materials']?.enabled === true &&
+    (access.permissions.has('fabric_booking.read') ||
+      access.permissions.has('trim_booking.read') ||
+      access.permissions.has('lab_dip.read'));
+  const approvalsEnabled =
+    access.permissions.has('approval.read') &&
+    (features['module.samples']?.enabled === true ||
+      features['module.materials']?.enabled === true ||
+      features['module.orders']?.enabled === true);
   const now = new Date();
   const weekAhead = addDays(now, 7);
   const nowIso = now;
@@ -535,6 +617,330 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
         }
       : null;
 
+    const [sampleRows, approvalRows, fabricRows, trimRows, labDipRows] = await Promise.all([
+      samplesEnabled
+        ? tx.sample.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
+              productionOrder: { select: { productionOrderNo: true } },
+              revisions: { orderBy: { revisionNo: 'desc' }, take: 1 }
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      approvalsEnabled
+        ? tx.approvalRequest.findMany({
+            where: {
+              workspaceId: access.workspace.id,
+              status: { in: ['DRAFT_REQUEST', 'PENDING', 'REJECTED'] }
+            },
+            include: {
+              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
+              productionOrder: { select: { productionOrderNo: true } }
+            },
+            orderBy: [{ deadline: 'asc' }, { createdAt: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      materialsEnabled && access.permissions.has('fabric_booking.read')
+        ? tx.fabricBooking.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: { select: { id: true, orderNo: true } },
+              productionOrder: { select: { productionOrderNo: true } },
+              deliveries: true
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      materialsEnabled && access.permissions.has('trim_booking.read')
+        ? tx.trimBooking.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: { select: { id: true, orderNo: true } },
+              productionOrder: { select: { productionOrderNo: true } },
+              deliveries: true
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      materialsEnabled && access.permissions.has('lab_dip.read')
+        ? tx.labDip.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: { select: { id: true, orderNo: true } },
+              productionOrder: { select: { productionOrderNo: true } },
+              rounds: {
+                orderBy: { roundNo: 'desc' },
+                take: 1,
+                include: { approvalRequest: { select: { deadline: true } } }
+              }
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([])
+    ]);
+
+    const samples = samplesEnabled
+      ? (() => {
+          const states = sampleRows.map((sample) => {
+            const latest = sample.revisions[0] ?? null;
+            const state = computeSampleTimelineState(sample.status, latest?.dueDate ?? null, today);
+            return {
+              sample,
+              latest,
+              state,
+              dueDate: latest?.dueDate ? latest.dueDate.toISOString().slice(0, 10) : null
+            };
+          });
+          const items = states
+            .filter(
+              (entry) =>
+                entry.state.derivedStatus === 'OVERDUE' ||
+                entry.state.derivedStatus === 'DUE_TODAY' ||
+                entry.sample.status === 'APPROVAL_PENDING'
+            )
+            .sort((a, b) => (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31'))
+            .slice(0, 6)
+            .map((entry) => ({
+              id: entry.sample.id,
+              sampleNo: entry.sample.sampleNo,
+              title: entry.sample.title,
+              category: entry.sample.category,
+              status: entry.sample.status,
+              derivedStatus: entry.state.derivedStatus,
+              dueDate: entry.dueDate,
+              overdueDays: entry.state.overdueDays,
+              orderId: entry.sample.orderId,
+              orderNo: entry.sample.order.orderNo,
+              buyerName: entry.sample.order.buyer.name,
+              productionOrderNo: entry.sample.productionOrder?.productionOrderNo ?? null
+            }));
+          return {
+            today,
+            overdue: states.filter((entry) => entry.state.derivedStatus === 'OVERDUE').length,
+            dueToday: states.filter((entry) => entry.state.derivedStatus === 'DUE_TODAY').length,
+            upcoming: states.filter((entry) => entry.state.derivedStatus === 'UPCOMING').length,
+            approvalsWaiting: states.filter(
+              (entry) => entry.sample.status === 'APPROVAL_PENDING' || entry.sample.status === 'SUBMITTED'
+            ).length,
+            approved: states.filter((entry) => entry.sample.status === 'APPROVED').length,
+            rejected: states.filter(
+              (entry) => entry.sample.status === 'REJECTED' || entry.sample.status === 'REVISION_REQUESTED'
+            ).length,
+            items
+          };
+        })()
+      : null;
+
+    const approvals = approvalsEnabled
+      ? (() => {
+          const allowed = approvalRows.filter(
+            (row) => features[approvalFeatureForType(row.type)]?.enabled === true
+          );
+          const pendingRows = allowed
+            .filter((row) => row.status === 'PENDING')
+            .map((row) => {
+              const state = computeApprovalTimelineState(row.status, row.deadline, today);
+              return {
+                row,
+                state,
+                deadline: row.deadline ? row.deadline.toISOString().slice(0, 10) : null
+              };
+            });
+          const items = pendingRows
+            .sort((a, b) => (a.deadline ?? '9999-12-31').localeCompare(b.deadline ?? '9999-12-31'))
+            .slice(0, 6)
+            .map(({ row, state, deadline }) => ({
+              id: row.id,
+              approvalNo: row.approvalNo,
+              title: row.title,
+              type: row.type,
+              orderId: row.orderId,
+              orderNo: row.order.orderNo,
+              buyerName: row.order.buyer.name,
+              productionOrderNo: row.productionOrder?.productionOrderNo ?? null,
+              deadline,
+              isOverdue: state.isOverdue,
+              overdueDays: state.overdueDays
+            }));
+          return {
+            today,
+            pending: pendingRows.length,
+            overdue: pendingRows.filter((entry) => entry.state.isOverdue).length,
+            dueSoon: pendingRows.filter(
+              (entry) =>
+                !entry.state.isOverdue &&
+                entry.state.daysUntilDue !== null &&
+                entry.state.daysUntilDue <= 7
+            ).length,
+            items
+          };
+        })()
+      : null;
+
+    const materials = materialsEnabled
+      ? (() => {
+          const dueSoonLimit = addDaysToDateString(today, 7);
+          const summarizeDeliveries = <
+            T extends {
+              id: string;
+              orderId: string;
+              order: { orderNo: string };
+              productionOrder?: { productionOrderNo: string } | null;
+              requiredQuantity: { toString(): string };
+              requiredInHouseDate: Date | null;
+              status: string;
+              unit?: string;
+              fabricBookingNo?: string;
+              fabricName?: string;
+              trimBookingNo?: string;
+              itemName?: string;
+              deliveries: Array<{
+                receivedQuantity: { toString(): string };
+                acceptedQuantity: { toString(): string };
+                rejectedQuantity: { toString(): string };
+                deliveryDate: Date;
+              }>;
+            }
+          >(
+            rows: T[]
+          ) => {
+            const mapped = rows.map((row) => {
+              const reconciliation = computeDeliveryReconciliation(row.requiredQuantity, row.deliveries);
+              const due = row.requiredInHouseDate ? row.requiredInHouseDate.toISOString().slice(0, 10) : null;
+              const cancelled = row.status === 'CANCELLED';
+              const open = !cancelled && !reconciliation.isFullyDelivered;
+              return {
+                row,
+                reconciliation,
+                due,
+                cancelled,
+                overdue: !!due && due < today && open,
+                dueSoon: !!due && due >= today && due <= dueSoonLimit && open
+              };
+            });
+            return {
+              mapped,
+              summary: {
+                total: mapped.length,
+                shortage: mapped.filter((entry) => !entry.cancelled && entry.reconciliation.hasShortage).length,
+                partial: mapped.filter(
+                  (entry) => !entry.cancelled && entry.reconciliation.deliveryCount > 0 && entry.reconciliation.hasShortage
+                ).length,
+                delivered: mapped.filter((entry) => entry.reconciliation.isFullyDelivered).length,
+                delayed: mapped.filter(
+                  (entry) => entry.overdue && entry.reconciliation.hasShortage
+                ).length,
+                dueSoon: mapped.filter((entry) => entry.dueSoon && entry.reconciliation.hasShortage).length
+              }
+            };
+          };
+          const fabric = summarizeDeliveries(fabricRows);
+          const trims = summarizeDeliveries(trimRows);
+          const labDipStates = labDipRows.map((labDip) => {
+            const latestRound = labDip.rounds[0] ?? null;
+            const open = labDip.status === 'PENDING' || labDip.status === 'SUBMITTED';
+            const hint = approvalDeadlineHint(
+              open ? 'PENDING' : labDip.status,
+              latestRound?.approvalRequest?.deadline ?? labDip.targetDate,
+              today
+            );
+            return {
+              row: labDip,
+              open,
+              overdue: open && hint.overdueDays > 0,
+              overdueDays: open ? hint.overdueDays : 0,
+              dueDate: hint.dueDate
+            };
+          });
+          const exceptionItems = [
+            ...fabric.mapped
+              .filter((entry) => !entry.cancelled && entry.reconciliation.hasShortage)
+              .map((entry) => ({
+                type: 'FABRIC' as const,
+                id: entry.row.id,
+                label: entry.row.fabricBookingNo ?? 'Fabric booking',
+                title: entry.row.fabricName ?? 'Fabric',
+                orderId: entry.row.orderId,
+                orderNo: entry.row.order.orderNo,
+                productionOrderNo: entry.row.productionOrder?.productionOrderNo ?? null,
+                status: entry.reconciliation.isFullyDelivered
+                  ? 'DELIVERED'
+                  : entry.overdue
+                    ? 'SHORT'
+                    : 'PARTIAL_DELIVERED',
+                dueDate: entry.due,
+                overdue: entry.overdue,
+                shortageQuantity: entry.reconciliation.shortageQuantity,
+                unit: entry.row.unit ?? null,
+                href: '/app/' + access.workspace.id + '/materials/fabric/' + entry.row.id
+              })),
+            ...trims.mapped
+              .filter((entry) => !entry.cancelled && entry.reconciliation.hasShortage)
+              .map((entry) => ({
+                type: 'TRIM' as const,
+                id: entry.row.id,
+                label: entry.row.trimBookingNo ?? 'Trim booking',
+                title: entry.row.itemName ?? 'Trim',
+                orderId: entry.row.orderId,
+                orderNo: entry.row.order.orderNo,
+                productionOrderNo: entry.row.productionOrder?.productionOrderNo ?? null,
+                status: entry.reconciliation.isFullyDelivered
+                  ? 'DELIVERED'
+                  : entry.overdue
+                    ? 'SHORT'
+                    : 'PARTIAL_DELIVERED',
+                dueDate: entry.due,
+                overdue: entry.overdue,
+                shortageQuantity: entry.reconciliation.shortageQuantity,
+                unit: entry.row.unit ?? null,
+                href: '/app/' + access.workspace.id + '/materials/trims/' + entry.row.id
+              })),
+            ...labDipStates
+              .filter((entry) => entry.overdue)
+              .map((entry) => ({
+                type: 'LAB_DIP' as const,
+                id: entry.row.id,
+                label: entry.row.labDipNo,
+                title: entry.row.colorName,
+                orderId: entry.row.orderId,
+                orderNo: entry.row.order.orderNo,
+                productionOrderNo: entry.row.productionOrder?.productionOrderNo ?? null,
+                status: entry.row.status,
+                dueDate: entry.dueDate,
+                overdue: true,
+                shortageQuantity: null,
+                unit: null,
+                href: '/app/' + access.workspace.id + '/materials/lab-dips/' + entry.row.id
+              }))
+          ].sort((a, b) => {
+            if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
+            return (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31');
+          });
+          return {
+            today,
+            fabric: fabric.summary,
+            trims: trims.summary,
+            labDips: {
+              total: labDipStates.length,
+              pending: labDipStates.filter((entry) => entry.open).length,
+              overdue: labDipStates.filter((entry) => entry.overdue).length,
+              approved: labDipStates.filter((entry) => entry.row.status === 'APPROVED').length,
+              rejected: labDipStates.filter(
+                (entry) => entry.row.status === 'REJECTED' || entry.row.status === 'REVISION_REQUESTED'
+              ).length
+            },
+            items: exceptionItems.slice(0, 8)
+          };
+        })()
+      : null;
+
     return {
       counts: { buyers, factories, suppliers, communications, activeMembers, pendingInvitations },
       followUps,
@@ -544,7 +950,10 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
       recentCommunications: recent,
       tna,
       followUpWorklist,
-      notifications
+      notifications,
+      samples,
+      materials,
+      approvals
     };
   });
 }
