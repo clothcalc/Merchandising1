@@ -29,7 +29,10 @@ export type DocumentTargetType =
   | 'APPROVAL_REQUEST'
   | 'QUALITY_INSPECTION'
   | 'QUALITY_DEFECT'
-  | 'PRODUCTION_REPORT';
+  | 'PRODUCTION_REPORT'
+  | 'SHIPMENT'
+  | 'COMMERCIAL_INVOICE'
+  | 'PAYMENT_RECEIPT';
 
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
@@ -62,7 +65,10 @@ const uploadSchema = z.object({
     'APPROVAL_REQUEST',
     'QUALITY_INSPECTION',
     'QUALITY_DEFECT',
-    'PRODUCTION_REPORT'
+    'PRODUCTION_REPORT',
+    'SHIPMENT',
+    'COMMERCIAL_INVOICE',
+    'PAYMENT_RECEIPT'
   ]),
   targetId: z.string().uuid('Select a valid linked record.'),
   title: requiredText(200, 'Document title'),
@@ -302,6 +308,45 @@ async function resolveTarget(
       inquiryId: report.order.sourceInquiryId,
       orderId: report.orderId,
       entityType: 'PRODUCTION_REPORT'
+    };
+  }
+  if (targetType === 'SHIPMENT') {
+    const shipment = await tx.shipment.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!shipment) throw new NotFoundError('The linked shipment could not be found in this workspace.');
+    return {
+      feature: 'module.shipment',
+      inquiryId: shipment.order.sourceInquiryId,
+      orderId: shipment.orderId,
+      entityType: 'SHIPMENT'
+    };
+  }
+  if (targetType === 'COMMERCIAL_INVOICE') {
+    const invoice = await tx.commercialInvoice.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!invoice) throw new NotFoundError('The linked commercial invoice could not be found in this workspace.');
+    return {
+      feature: 'module.shipment',
+      inquiryId: invoice.order.sourceInquiryId,
+      orderId: invoice.orderId,
+      entityType: 'COMMERCIAL_INVOICE'
+    };
+  }
+  if (targetType === 'PAYMENT_RECEIPT') {
+    const receipt = await tx.paymentReceipt.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!receipt) throw new NotFoundError('The linked payment receipt could not be found in this workspace.');
+    return {
+      feature: 'module.payments',
+      inquiryId: receipt.order.sourceInquiryId,
+      orderId: receipt.orderId,
+      entityType: 'PAYMENT_RECEIPT'
     };
   }
   if (targetType === 'APPROVAL_REQUEST') {

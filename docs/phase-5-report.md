@@ -1,6 +1,6 @@
 # Phase 5 implementation report - Production monitoring, quality and combined order risk
 
-**Status:** Phase 5 implemented, verified locally and submitted for review. Phase 1 remains deployed live at `https://gmms.clothcalc.workers.dev`; Phases 2, 3, 4 and 5 have been verified against the local PostgreSQL database and have not been applied or deployed to the live Supabase/Cloudflare environment yet. Phase 6 has not started.
+**Status:** Phase 5 implemented, verified locally and submitted for review. Phase 1 remains deployed live at `https://gmms.clothcalc.workers.dev`; Phases 2, 3, 4 and 5 have been verified against the local PostgreSQL database and have not been applied or deployed to the live Supabase/Cloudflare environment yet. **Update (2026-12-22):** Phase 6 (shipments, commercial documents and payment follow-up) was subsequently implemented and verified locally; see [phase-6-report.md](phase-6-report.md).
 **Date:** 2026-12-22
 **Scope source:** Phase 5 outcomes and exit gate in [09-delivery-roadmap.md](09-delivery-roadmap.md), with the workflow designs in [03-factory-workflow.md](03-factory-workflow.md), [04-buying-house-workflow.md](04-buying-house-workflow.md) and [07-data-model.md](07-data-model.md).
 

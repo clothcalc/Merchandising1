@@ -32,6 +32,13 @@ import {
   computeOperationsRiskInTx,
   type OperationsRiskItem
 } from '../workflow/operations-risk';
+import {
+  computeInvoiceAging,
+  computeInvoicePaymentSummary,
+  invoiceAgingBucketLabel,
+  summarizeInvoiceAging,
+  summarizeShipmentAllocations
+} from '../workflow/shipment-calc';
 
 export type DashboardTnaItem = {
   id: string;
@@ -119,7 +126,6 @@ export type DashboardSummary = {
       }>;
     };
     riskOrders: { count: number; items: DashboardRiskOrder[] };
-    paymentsDue: { available: boolean; count: number; items: Array<never>; note: string };
     quickActions: Array<{ label: string; href: string }>;
   } | null;
   followUpWorklist: {
@@ -295,6 +301,73 @@ export type DashboardSummary = {
       productionOrderNo: string;
     }>;
   } | null;
+  shipments: {
+    today: string;
+    total: number;
+    active: number;
+    draft: number;
+    booked: number;
+    inTransit: number;
+    delivered: number;
+    pendingConfirmation: number;
+    overdueEtd: number;
+    overdueEta: number;
+    pendingExceptions: number;
+    allocatedQuantity: number;
+    items: Array<{
+      id: string;
+      shipmentNo: string;
+      status: string;
+      mode: string;
+      shipmentType: string;
+      orderId: string;
+      orderNo: string;
+      buyerName: string;
+      etd: string | null;
+      eta: string | null;
+      blNo: string | null;
+      totalShippedQuantity: number;
+      totalCartons: number;
+      productionOrderCount: number;
+      buyerConfirmationStatus: string;
+      overdueEtd: boolean;
+      overdueEta: boolean;
+      pendingExceptionCount: number;
+    }>;
+  } | null;
+  payments: {
+    today: string;
+    invoicedTotal: number;
+    outstandingTotal: number;
+    overdueInvoiceCount: number;
+    overdueAmount: number;
+    confirmedReceiptAmount: number;
+    draftReceiptAmount: number;
+    aging: Array<{
+      bucket: string;
+      label: string;
+      invoiceCount: number;
+      outstandingAmount: number;
+      overdueAmount: number;
+    }>;
+    invoices: Array<{
+      id: string;
+      invoiceNo: string;
+      revisionNo: number;
+      status: string;
+      currency: string;
+      totalAmount: number;
+      outstandingAmount: number;
+      dueDate: string | null;
+      orderId: string;
+      orderNo: string;
+      buyerName: string;
+      isOverdue: boolean;
+      overdueDays: number;
+      agingBucket: string;
+      agingLabel: string;
+    }>;
+  } | null;
   operationsRisk: {
     today: string;
     count: number;
@@ -336,7 +409,13 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
     (features['module.orders']?.enabled === true ||
       features['module.tna']?.enabled === true ||
       features['module.production']?.enabled === true ||
-      features['module.quality']?.enabled === true);
+      features['module.quality']?.enabled === true ||
+      features['module.shipment']?.enabled === true ||
+      features['module.payments']?.enabled === true);
+  const shipmentsEnabled =
+    features['module.shipment']?.enabled === true && access.permissions.has('shipment.read');
+  const paymentsEnabled =
+    features['module.payments']?.enabled === true && access.permissions.has('payment_receipt.read');
   const now = new Date();
   const weekAhead = addDays(now, 7);
   const nowIso = now;
@@ -637,12 +716,6 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
           upcomingInspections: { count: inspectionItems.length, items: inspectionItems.slice(0, 5) },
           upcomingShipments: { count: shipmentItems.length, items: shipmentItems.slice(0, 5) },
           riskOrders: { count: riskOrders.length, items: riskOrders.slice(0, 5) },
-          paymentsDue: {
-            available: false,
-            count: 0,
-            items: [] as Array<never>,
-            note: 'Order payment milestones are supplied by the Phase 6 shipment and payment module.'
-          },
           quickActions: [
             ...(can('followup.create')
               ? [{ label: 'Log a follow-up', href: '/app/' + access.workspace.id + '/follow-ups/new' }]
@@ -1285,6 +1358,185 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
         }
       : null;
 
+    const [shipmentDashboardRows, paymentInvoiceRows] = await Promise.all([
+      shipmentsEnabled
+        ? tx.shipment.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: {
+                select: {
+                  id: true,
+                  orderNo: true,
+                  buyer: { select: { name: true } }
+                }
+              },
+              allocations: {
+                select: { productionOrderId: true, shippedQuantity: true, cartons: true }
+              },
+              exceptions: { select: { status: true } }
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      paymentsEnabled
+        ? tx.commercialInvoice.findMany({
+            where: {
+              workspaceId: access.workspace.id,
+              status: { in: ['ISSUED', 'PARTIALLY_PAID', 'PAID'] }
+            },
+            include: {
+              receipts: { select: { amount: true, status: true } },
+              order: {
+                select: {
+                  id: true,
+                  orderNo: true,
+                  buyer: { select: { name: true } }
+                }
+              }
+            },
+            orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
+            take: 300
+          })
+        : Promise.resolve([])
+    ]);
+
+    const shipments = shipmentsEnabled
+      ? (() => {
+          const mapped = shipmentDashboardRows.map((row) => {
+            const allocationSummary = summarizeShipmentAllocations(row.allocations);
+            const etd = dateOnlyString(row.etd);
+            const eta = dateOnlyString(row.eta);
+            const overdueEtd =
+              (row.status === 'DRAFT' || row.status === 'BOOKED') && !!etd && etd < today;
+            const overdueEta = row.status === 'IN_TRANSIT' && !!eta && eta < today;
+            return {
+              id: row.id,
+              shipmentNo: row.shipmentNo,
+              status: row.status,
+              mode: row.mode,
+              shipmentType: row.shipmentType,
+              orderId: row.orderId,
+              orderNo: row.order.orderNo,
+              buyerName: row.order.buyer.name,
+              etd,
+              eta,
+              blNo: row.blNo,
+              totalShippedQuantity: allocationSummary.totalShippedQuantity,
+              totalCartons: row.cartons ?? allocationSummary.totalCartons,
+              productionOrderCount: allocationSummary.productionOrderCount,
+              buyerConfirmationStatus: row.buyerConfirmationStatus,
+              overdueEtd,
+              overdueEta,
+              pendingExceptionCount: row.exceptions.filter((exception) => exception.status === 'PENDING').length
+            };
+          });
+          const activeRows = mapped.filter(
+            (item) => item.status === 'DRAFT' || item.status === 'BOOKED' || item.status === 'IN_TRANSIT'
+          );
+          const sorted = mapped.slice().sort((a, b) => {
+            const overdueRank = (item: typeof a) => (item.overdueEtd || item.overdueEta ? 0 : 1);
+            const diff = overdueRank(a) - overdueRank(b);
+            if (diff !== 0) return diff;
+            return (a.etd ?? '9999-12-31').localeCompare(b.etd ?? '9999-12-31');
+          });
+          return {
+            today,
+            total: mapped.length,
+            active: activeRows.length,
+            draft: mapped.filter((item) => item.status === 'DRAFT').length,
+            booked: mapped.filter((item) => item.status === 'BOOKED').length,
+            inTransit: mapped.filter((item) => item.status === 'IN_TRANSIT').length,
+            delivered: mapped.filter((item) => item.status === 'DELIVERED').length,
+            pendingConfirmation: mapped.filter(
+              (item) => item.status !== 'CANCELLED' && item.buyerConfirmationStatus === 'PENDING'
+            ).length,
+            overdueEtd: mapped.filter((item) => item.overdueEtd).length,
+            overdueEta: mapped.filter((item) => item.overdueEta).length,
+            pendingExceptions: mapped.reduce((sum, item) => sum + item.pendingExceptionCount, 0),
+            allocatedQuantity: Math.round(
+              activeRows
+                .filter(() => true)
+                .reduce((sum, item) => sum + item.totalShippedQuantity, 0) * 10000
+            ) / 10000,
+            items: sorted.slice(0, 8)
+          };
+        })()
+      : null;
+
+    const payments = paymentsEnabled
+      ? (() => {
+          const aging = summarizeInvoiceAging(
+            paymentInvoiceRows.map((invoice) => ({
+              totalAmount: invoice.totalAmount,
+              receipts: invoice.receipts,
+              dueDate: invoice.dueDate,
+              status: invoice.status
+            })),
+            today
+          );
+          const rows = paymentInvoiceRows.map((invoice) => {
+            const summary = computeInvoicePaymentSummary(invoice.totalAmount, invoice.receipts);
+            const agingState =
+              invoice.status === 'ISSUED' || invoice.status === 'PARTIALLY_PAID'
+                ? computeInvoiceAging(invoice.dueDate, summary.outstandingAmount, today)
+                : { dueDate: dateOnlyString(invoice.dueDate), overdueDays: 0, isOverdue: false, bucket: 'CURRENT' as const };
+            return {
+              id: invoice.id,
+              invoiceNo: invoice.invoiceNo,
+              revisionNo: invoice.revisionNo,
+              status: invoice.status,
+              currency: invoice.currency,
+              totalAmount: Number(invoice.totalAmount.toString()),
+              outstandingAmount: summary.outstandingAmount,
+              dueDate: dateOnlyString(invoice.dueDate),
+              orderId: invoice.orderId,
+              orderNo: invoice.order.orderNo,
+              buyerName: invoice.order.buyer.name,
+              isOverdue: agingState.isOverdue,
+              overdueDays: agingState.overdueDays,
+              agingBucket: agingState.bucket,
+              agingLabel: invoiceAgingBucketLabel(agingState.bucket)
+            };
+          });
+          const sorted = rows.slice().sort((a, b) => {
+            if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
+            if (a.isOverdue && b.isOverdue && a.overdueDays !== b.overdueDays) {
+              return b.overdueDays - a.overdueDays;
+            }
+            return (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31');
+          });
+          const receiptTotals = paymentInvoiceRows.reduce(
+            (totals, invoice) => {
+              for (const receipt of invoice.receipts) {
+                const amount = Number(receipt.amount.toString());
+                if (receipt.status === 'CONFIRMED') totals.confirmed += amount;
+                else if (receipt.status === 'DRAFT') totals.draft += amount;
+              }
+              return totals;
+            },
+            { confirmed: 0, draft: 0 }
+          );
+          return {
+            today,
+            invoicedTotal:
+              Math.round(
+                paymentInvoiceRows.reduce((sum, invoice) => sum + Number(invoice.totalAmount.toString()), 0) * 10000
+              ) / 10000,
+            outstandingTotal: aging.outstandingTotal,
+            overdueInvoiceCount: aging.overdueInvoiceCount,
+            overdueAmount: aging.overdueAmount,
+            confirmedReceiptAmount: Math.round(receiptTotals.confirmed * 10000) / 10000,
+            draftReceiptAmount: Math.round(receiptTotals.draft * 10000) / 10000,
+            aging: aging.buckets.map((bucket) => ({
+              ...bucket,
+              label: invoiceAgingBucketLabel(bucket.bucket)
+            })),
+            invoices: sorted.slice(0, 8)
+          };
+        })()
+      : null;
+
     return {
       counts: { buyers, factories, suppliers, communications, activeMembers, pendingInvitations },
       followUps,
@@ -1300,7 +1552,9 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
       approvals,
       production,
       quality,
-      operationsRisk
+      operationsRisk,
+      shipments,
+      payments
     };
   });
 }

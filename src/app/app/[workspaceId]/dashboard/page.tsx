@@ -75,6 +75,12 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
     summary.approvals ? { label: 'Buyer approvals', href: base + '/approvals' } : null,
     summary.production ? { label: 'Production', href: base + '/production' } : null,
     summary.quality ? { label: 'Quality', href: base + '/quality' } : null,
+    summary.shipments ? { label: 'Shipments', href: base + '/shipments' } : null,
+    summary.shipments && can('shipment.create', 'module.shipment', 'write') ? { label: 'New shipment', href: base + '/shipments/new' } : null,
+    features['module.shipment']?.enabled && can('commercial_invoice.read', 'module.shipment')
+      ? { label: 'Commercial invoices', href: base + '/invoices' }
+      : null,
+    summary.payments ? { label: 'Payments', href: base + '/payments' } : null,
     summary.operationsRisk ? { label: 'Order risk', href: base + '/risk' } : null
   ].filter((action): action is { label: string; href: string } => action !== null);
 
@@ -577,7 +583,12 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
               { label: 'Upcoming inspections', value: summary.tna.upcomingInspections.count, href: base + '/tna', hint: 'Inspection activities due in 14 days' },
               { label: 'Upcoming shipments', value: summary.tna.upcomingShipments.count, href: base + '/orders', hint: 'Orders shipping in 14 days' },
               { label: 'Orders at risk', value: summary.tna.riskOrders.count, href: base + '/tna', hint: 'Critical-path or shipment risk' },
-              { label: 'Payments due', value: '-', href: base + '/billing', hint: summary.tna.paymentsDue.note }
+              {
+                label: 'Payments due',
+                value: summary.payments ? summary.payments.overdueInvoiceCount : '-',
+                href: summary.payments ? base + '/payments' : base + '/billing',
+                hint: summary.payments ? 'Overdue commercial invoices' : 'Commercial invoices and receipts arrive with shipments'
+              }
             ].map((card) => (
               <Link key={card.label} href={card.href} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
                 <p className="gmms-label">{card.label}</p>
@@ -613,6 +624,130 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
               </ul>
             </div>
           ) : null}
+        </section>
+      ) : null}
+
+      {summary.shipments || summary.payments ? (
+        <section aria-label="Shipments and payments" className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+            {summary.shipments ? (
+              <>
+                <Link href={base + '/shipments'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Active shipments</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-ink">{summary.shipments.active}</p>
+                  <p className="mt-2 text-xs text-faint">
+                    {summary.shipments.booked} booked / {summary.shipments.inTransit} in transit / {summary.shipments.draft} draft
+                  </p>
+                </Link>
+                <Link href={base + '/shipments'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Shipments overdue</p>
+                  <p className={'mt-2 font-display text-[1.9rem] font-semibold leading-none ' + (summary.shipments.overdueEtd + summary.shipments.overdueEta > 0 ? 'text-red' : 'text-ink')}>
+                    {summary.shipments.overdueEtd + summary.shipments.overdueEta}
+                  </p>
+                  <p className="mt-2 text-xs text-faint">
+                    {summary.shipments.overdueEtd} past ETD / {summary.shipments.overdueEta} past ETA
+                  </p>
+                </Link>
+                <Link href={base + '/shipments'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Buyer confirmations pending</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-ink">{summary.shipments.pendingConfirmation}</p>
+                  <p className="mt-2 text-xs text-faint">
+                    {summary.shipments.pendingExceptions} exception(s) pending / {summary.shipments.delivered} delivered
+                  </p>
+                </Link>
+              </>
+            ) : null}
+            {summary.payments ? (
+              <>
+                <Link href={base + '/payments'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Outstanding invoices</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-ink">{summary.payments.outstandingTotal.toLocaleString('en-US', { maximumFractionDigits: 2 })}</p>
+                  <p className="mt-2 text-xs text-faint">All currencies / issued and partially paid</p>
+                </Link>
+                <Link href={base + '/payments'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Overdue invoices</p>
+                  <p className={'mt-2 font-display text-[1.9rem] font-semibold leading-none ' + (summary.payments.overdueInvoiceCount > 0 ? 'text-red' : 'text-ink')}>{summary.payments.overdueInvoiceCount}</p>
+                  <p className="mt-2 text-xs text-faint">{summary.payments.overdueAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })} overdue</p>
+                </Link>
+                <Link href={base + '/payments'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Receipts</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-ink">{summary.payments.confirmedReceiptAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })}</p>
+                  <p className="mt-2 text-xs text-faint">{summary.payments.draftReceiptAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })} draft awaiting confirmation</p>
+                </Link>
+                <Link href={base + '/invoices'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Invoiced total</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-ink">{summary.payments.invoicedTotal.toLocaleString('en-US', { maximumFractionDigits: 2 })}</p>
+                  <p className="mt-2 text-xs text-faint">Issued, partially paid and paid invoices</p>
+                </Link>
+              </>
+            ) : null}
+          </div>
+          <div className="grid gap-4 xl:grid-cols-2">
+            {summary.shipments && summary.shipments.items.length > 0 ? (
+              <div className="gmms-card overflow-hidden">
+                <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
+                  <div>
+                    <h2 className="font-display text-lg tracking-tight text-ink">Shipments in focus</h2>
+                    <p className="mt-0.5 text-xs text-faint">Overdue ETD/ETA first, then earliest ETD</p>
+                  </div>
+                  <Link href={base + '/shipments'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">All shipments</Link>
+                </div>
+                <ul className="divide-y divide-line/70">
+                  {summary.shipments.items.slice(0, 5).map((item) => (
+                    <li key={item.id}>
+                      <Link href={base + '/shipments/' + item.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm transition hover:bg-surface2/70">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-ink">{item.shipmentNo} / {item.orderNo}</p>
+                          <p className="mt-0.5 text-xs text-faint">
+                            {item.buyerName} / ETD {item.etd ?? '-'} / ETA {item.eta ?? '-'} / {item.totalShippedQuantity.toLocaleString('en-US')} units / {item.totalCartons} cartons
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.overdueEtd || item.overdueEta ? (
+                            <span className="inline-flex rounded-full border border-red/20 bg-redSoft px-2.5 py-1 text-[11px] font-semibold text-red">Overdue</span>
+                          ) : null}
+                          {item.pendingExceptionCount > 0 ? (
+                            <span className="inline-flex rounded-full border border-amber/30 bg-amberSoft px-2.5 py-1 text-[11px] font-semibold text-[#6E4E14]">{item.pendingExceptionCount} exception</span>
+                          ) : null}
+                          <span className={item.status === 'DELIVERED' ? 'inline-flex rounded-full border border-green/20 bg-greenSoft px-2.5 py-1 text-[11px] font-semibold text-green' : 'inline-flex rounded-full border border-line bg-surface2 px-2.5 py-1 text-[11px] font-semibold text-muted'}>
+                            {item.status.replace(/_/g, ' ')}
+                          </span>
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {summary.payments && summary.payments.invoices.length > 0 ? (
+              <div className="gmms-card overflow-hidden">
+                <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
+                  <div>
+                    <h2 className="font-display text-lg tracking-tight text-ink">Receivables in focus</h2>
+                    <p className="mt-0.5 text-xs text-faint">Overdue first, then earliest due date</p>
+                  </div>
+                  <Link href={base + '/payments'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Open payments</Link>
+                </div>
+                <ul className="divide-y divide-line/70">
+                  {summary.payments.invoices.slice(0, 5).map((invoice) => (
+                    <li key={invoice.id}>
+                      <Link href={base + '/invoices/' + invoice.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm transition hover:bg-surface2/70">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-ink">{invoice.invoiceNo} / {invoice.orderNo}</p>
+                          <p className="mt-0.5 text-xs text-faint">
+                            {invoice.buyerName} / due {invoice.dueDate ?? '-'} / {invoice.currency} {invoice.totalAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })} / outstanding {invoice.outstandingAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                        <span className={invoice.isOverdue ? 'inline-flex rounded-full border border-red/20 bg-redSoft px-2.5 py-1 text-[11px] font-semibold text-red' : 'inline-flex rounded-full border border-line bg-surface2 px-2.5 py-1 text-[11px] font-semibold text-muted'}>
+                          {invoice.isOverdue ? invoice.overdueDays + ' days overdue' : invoice.agingLabel}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
         </section>
       ) : null}
 
@@ -693,7 +828,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-display text-xl tracking-tight text-ink">What comes next</h2>
-                <p className="mt-1 text-sm text-muted">Phase 2 inquiry, costing, quotation and order workflow plus Phase 3 T&A, follow-ups and notifications are implemented. Later phases remain on the roadmap.</p>
+                <p className="mt-1 text-sm text-muted">Phases 2 to 6 - commercial workflow, T&amp;A, sampling and materials, production and quality, shipments, commercial invoices and payment follow-up - are implemented. Later phases remain on the roadmap.</p>
               </div>
               <span className="gmms-chip">Roadmap</span>
             </div>
@@ -703,6 +838,9 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
                 {costing && can('costing.read', 'module.costing') ? <Link href={base + '/costing'} className="gmms-button-secondary gmms-button-small">Costing</Link> : null}
                 {quotations && can('quotation.read', 'module.quotation') ? <Link href={base + '/quotations'} className="gmms-button-secondary gmms-button-small">Quotations</Link> : null}
                 {orders && can('order.read', 'module.orders') ? <Link href={base + '/orders'} className="gmms-button-secondary gmms-button-small">Orders</Link> : null}
+                {summary.shipments ? <Link href={base + '/shipments'} className="gmms-button-secondary gmms-button-small">Shipments</Link> : null}
+                {features['module.shipment']?.enabled && can('commercial_invoice.read', 'module.shipment') ? <Link href={base + '/invoices'} className="gmms-button-secondary gmms-button-small">Commercial invoices</Link> : null}
+                {summary.payments ? <Link href={base + '/payments'} className="gmms-button-secondary gmms-button-small">Payments</Link> : null}
               </div>
             ) : null}
             <ol className="mt-5 space-y-3 text-sm">
@@ -711,7 +849,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
                 ['Phase 3', 'T&A calendars, daily follow-up and notifications', false],
                 ['Phase 4', 'Sampling and material sourcing', false],
                 ['Phase 5', 'Production and quality control', false],
-                ['Phase 6', 'Shipment, documents and payment follow-up', true],
+                ['Phase 6', 'Shipment, commercial invoices, packing documents and payment follow-up', false],
                 ['Phase 7', 'Reports and command dashboards', true],
                 ['Phase 8', 'Email delivery, advanced notifications and optimization', true]
               ].map(([phase, label, later]) => (

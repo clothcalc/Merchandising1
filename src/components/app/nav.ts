@@ -14,6 +14,9 @@ export type NavIcon =
   | 'approvals'
   | 'production_monitor'
   | 'quality'
+  | 'shipment'
+  | 'invoices'
+  | 'payments'
   | 'risk'
   | 'templates'
   | 'catalog'
@@ -89,11 +92,22 @@ export function buildNavigation(workspaceId: string, access: WorkspaceAccess): N
   ) {
     merchandising.push({ href: base + '/quality', label: 'Quality', icon: 'quality' });
   }
+  if (features['module.shipment']?.enabled && permissions.has('shipment.read')) {
+    merchandising.push({ href: base + '/shipments', label: 'Shipments', icon: 'shipment' });
+  }
+  if (features['module.shipment']?.enabled && permissions.has('commercial_invoice.read')) {
+    merchandising.push({ href: base + '/invoices', label: 'Commercial invoices', icon: 'invoices' });
+  }
+  if (features['module.payments']?.enabled && permissions.has('payment_receipt.read')) {
+    merchandising.push({ href: base + '/payments', label: 'Payments', icon: 'payments' });
+  }
   if (
     permissions.has('order.read') &&
     (features['module.tna']?.enabled ||
       features['module.production']?.enabled ||
-      features['module.quality']?.enabled)
+      features['module.quality']?.enabled ||
+      features['module.shipment']?.enabled ||
+      features['module.payments']?.enabled)
   ) {
     merchandising.push({ href: base + '/risk', label: 'Order risk', icon: 'risk' });
   }

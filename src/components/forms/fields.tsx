@@ -85,6 +85,7 @@ export function TextAreaField({
   defaultValue,
   placeholder,
   rows = 4,
+  required = false,
   hint
 }: {
   name: string;
@@ -92,6 +93,7 @@ export function TextAreaField({
   defaultValue?: string | null;
   placeholder?: string;
   rows?: number;
+  required?: boolean;
   hint?: string;
 }) {
   const { state } = useActionForm();
@@ -99,11 +101,15 @@ export function TextAreaField({
   const id = 'field-' + name;
   return (
     <div>
-      <label htmlFor={id} className="gmms-label">{label}</label>
+      <label htmlFor={id} className="gmms-label">
+        {label}
+        {required ? <span className="ml-1 text-accent">*</span> : null}
+      </label>
       <textarea
         id={id}
         name={name}
         rows={rows}
+        required={required}
         defaultValue={defaultValue ?? ''}
         placeholder={placeholder}
         aria-invalid={error ? true : undefined}

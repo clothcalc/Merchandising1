@@ -407,6 +407,12 @@ model Workspace {
   productionDailyReports ProductionDailyReport[]
   qualityInspections QualityInspection[]
   qualityDefects     QualityDefect[]
+  shipments          Shipment[]
+  shipmentAllocations ShipmentAllocation[]
+  shipmentExceptions ShipmentException[]
+  commercialInvoices CommercialInvoice[]
+  commercialInvoiceLines CommercialInvoiceLine[]
+  paymentReceipts    PaymentReceipt[]
 
   @@index([type, status])
   @@index([ownerUserId])
@@ -1502,6 +1508,11 @@ model Order {
   productionDailyReports    ProductionDailyReport[]
   qualityInspections        QualityInspection[]
   qualityDefects            QualityDefect[]
+  shipments                 Shipment[]
+  shipmentAllocations       ShipmentAllocation[]
+  shipmentExceptions        ShipmentException[]
+  commercialInvoices        CommercialInvoice[]
+  paymentReceipts           PaymentReceipt[]
 
   @@unique([workspaceId, orderNo])
   @@index([workspaceId, buyerPoNo])
@@ -1581,6 +1592,7 @@ model ProductionOrder {
   productionDailyReports         ProductionDailyReport[]
   qualityInspections             QualityInspection[]
   qualityDefects                 QualityDefect[]
+  shipmentAllocations            ShipmentAllocation[]
 
   @@unique([workspaceId, productionOrderNo])
   @@index([workspaceId, orderId])
@@ -2574,4 +2586,245 @@ model QualityDefect {
   @@index([workspaceId, status, dueDate])
   @@index([workspaceId, productionOrderId])
   @@map("quality_defects")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 6 - Shipments, commercial invoices and payment receipts
+// ---------------------------------------------------------------------------
+
+enum ShipmentStatus {
+  DRAFT
+  BOOKED
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+enum ShipmentMode {
+  SEA
+  AIR
+  ROAD
+  RAIL
+  COURIER
+  MULTIMODAL
+}
+
+enum ShipmentConfirmationStatus {
+  PENDING
+  CONFIRMED
+  DISPUTED
+}
+
+enum ShipmentExceptionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CommercialInvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  SUPERSEDED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  LC
+  TT
+  CHEQUE
+  CASH
+  OTHER
+}
+
+enum PaymentReceiptStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+model Shipment {
+  id                      String                     @id @default(uuid()) @db.Uuid
+  workspaceId             String                     @map("workspace_id") @db.Uuid
+  orderId                 String                     @map("order_id") @db.Uuid
+  shipmentNo              String                     @map("shipment_no") @db.VarChar(80)
+  status                  ShipmentStatus             @default(DRAFT)
+  mode                    ShipmentMode               @default(SEA)
+  shipmentType            String                     @default("FULL") @map("shipment_type") @db.VarChar(40)
+  forwarderName           String?                    @map("forwarder_name") @db.VarChar(200)
+  carrierName             String?                    @map("carrier_name") @db.VarChar(200)
+  vesselName              String?                    @map("vessel_name") @db.VarChar(200)
+  voyageNo                String?                    @map("voyage_no") @db.VarChar(80)
+  containerNo             String?                    @map("container_no") @db.VarChar(80)
+  sealNo                  String?                    @map("seal_no") @db.VarChar(80)
+  blNo                    String?                    @map("bl_no") @db.VarChar(80)
+  blDate                  DateTime?                  @map("bl_date") @db.Date
+  portOfLoading           String?                    @map("port_of_loading") @db.VarChar(120)
+  portOfDischarge         String?                    @map("port_of_discharge") @db.VarChar(120)
+  destinationCountry       String?                   @map("destination_country") @db.VarChar(120)
+  incoterms               String?                    @db.VarChar(80)
+  etd                     DateTime?                  @db.Date
+  eta                     DateTime?                  @db.Date
+  exFactoryDate           DateTime?                  @map("ex_factory_date") @db.Date
+  cargoHandoverDate       DateTime?                  @map("cargo_handover_date") @db.Date
+  actualShipmentDate      DateTime?                  @map("actual_shipment_date") @db.Date
+  cartons                 Int?
+  grossWeightKg           Decimal?                   @map("gross_weight_kg") @db.Decimal(14, 4)
+  netWeightKg             Decimal?                   @map("net_weight_kg") @db.Decimal(14, 4)
+  cbm                     Decimal?                   @db.Decimal(14, 4)
+  buyerConfirmationStatus ShipmentConfirmationStatus @default(PENDING) @map("buyer_confirmation_status")
+  buyerConfirmedAt        DateTime?                  @map("buyer_confirmed_at") @db.Timestamptz(6)
+  buyerConfirmedBy        String?                    @map("buyer_confirmed_by") @db.VarChar(200)
+  buyerConfirmationNote   String?                    @map("buyer_confirmation_note") @db.Text
+  notes                   String?                    @db.Text
+  cancelledAt             DateTime?                  @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason            String?                    @map("cancel_reason") @db.Text
+  createdBy               String?                    @map("created_by") @db.Uuid
+  createdAt               DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace               Workspace                  @relation(fields: [workspaceId], references: [id])
+  order                   Order                      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  allocations             ShipmentAllocation[]
+  exceptions              ShipmentException[]
+
+  @@unique([workspaceId, shipmentNo])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, status, etd])
+  @@index([workspaceId, actualShipmentDate])
+  @@map("shipments")
+}
+
+model ShipmentAllocation {
+  id                String          @id @default(uuid()) @db.Uuid
+  workspaceId       String          @map("workspace_id") @db.Uuid
+  shipmentId        String          @map("shipment_id") @db.Uuid
+  orderId           String          @map("order_id") @db.Uuid
+  productionOrderId String          @map("production_order_id") @db.Uuid
+  shippedQuantity   Decimal         @map("shipped_quantity") @db.Decimal(18, 4)
+  cartons           Int?
+  remarks           String?         @db.Text
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace         Workspace       @relation(fields: [workspaceId], references: [id])
+  shipment          Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder   ProductionOrder @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([shipmentId, productionOrderId])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, productionOrderId])
+  @@map("shipment_allocations")
+}
+
+model ShipmentException {
+  id                String                  @id @default(uuid()) @db.Uuid
+  workspaceId       String                  @map("workspace_id") @db.Uuid
+  shipmentId        String                  @map("shipment_id") @db.Uuid
+  orderId           String                  @map("order_id") @db.Uuid
+  productionOrderId String?                 @map("production_order_id") @db.Uuid
+  excessQuantity    Decimal                 @map("excess_quantity") @db.Decimal(18, 4)
+  reason            String                  @db.Text
+  status            ShipmentExceptionStatus @default(PENDING)
+  requestedBy       String?                 @map("requested_by") @db.Uuid
+  decidedBy         String?                 @map("decided_by") @db.Uuid
+  decidedAt         DateTime?               @map("decided_at") @db.Timestamptz(6)
+  decisionNote      String?                 @map("decision_note") @db.Text
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace         Workspace               @relation(fields: [workspaceId], references: [id])
+  shipment          Shipment                @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  order             Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, shipmentId])
+  @@map("shipment_exceptions")
+}
+
+model CommercialInvoice {
+  id             String                  @id @default(uuid()) @db.Uuid
+  workspaceId    String                  @map("workspace_id") @db.Uuid
+  orderId        String                  @map("order_id") @db.Uuid
+  invoiceNo      String                  @map("invoice_no") @db.VarChar(80)
+  revisionNo     Int                     @default(1) @map("revision_no")
+  supersedesId   String?                 @map("supersedes_id") @db.Uuid
+  status         CommercialInvoiceStatus @default(DRAFT)
+  currency       String                  @db.Char(3)
+  totalAmount    Decimal                 @map("total_amount") @db.Decimal(18, 4)
+  issueDate      DateTime?               @map("issue_date") @db.Date
+  dueDate        DateTime?               @map("due_date") @db.Date
+  paymentTerms   String?                 @map("payment_terms") @db.VarChar(200)
+  buyerReference String?                 @map("buyer_reference") @db.VarChar(120)
+  notes          String?                 @db.Text
+  issuedBy       String?                 @map("issued_by") @db.Uuid
+  issuedAt       DateTime?               @map("issued_at") @db.Timestamptz(6)
+  cancelledAt    DateTime?               @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason   String?                 @map("cancel_reason") @db.Text
+  createdBy      String?                 @map("created_by") @db.Uuid
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace      Workspace               @relation(fields: [workspaceId], references: [id])
+  order          Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  supersedes     CommercialInvoice?      @relation("InvoiceRevision", fields: [supersedesId], references: [id], onDelete: SetNull)
+  revisions      CommercialInvoice[]     @relation("InvoiceRevision")
+  lines          CommercialInvoiceLine[]
+  receipts       PaymentReceipt[]
+
+  @@unique([workspaceId, invoiceNo])
+  @@unique([orderId, revisionNo])
+  @@index([workspaceId, status, dueDate])
+  @@index([workspaceId, orderId])
+  @@map("commercial_invoices")
+}
+
+model CommercialInvoiceLine {
+  id          String            @id @default(uuid()) @db.Uuid
+  workspaceId String            @map("workspace_id") @db.Uuid
+  invoiceId   String            @map("invoice_id") @db.Uuid
+  sortOrder   Int               @default(0) @map("sort_order")
+  description String            @db.VarChar(500)
+  styleNo     String?           @map("style_no") @db.VarChar(120)
+  quantity    Decimal           @db.Decimal(18, 4)
+  unit        String            @default("PCS") @db.VarChar(40)
+  unitPrice   Decimal           @map("unit_price") @db.Decimal(18, 4)
+  amount      Decimal           @db.Decimal(18, 4)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id])
+  invoice     CommercialInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, invoiceId])
+  @@map("commercial_invoice_lines")
+}
+
+model PaymentReceipt {
+  id           String               @id @default(uuid()) @db.Uuid
+  workspaceId  String               @map("workspace_id") @db.Uuid
+  invoiceId    String               @map("invoice_id") @db.Uuid
+  orderId      String               @map("order_id") @db.Uuid
+  receiptNo    String               @map("receipt_no") @db.VarChar(80)
+  status       PaymentReceiptStatus @default(DRAFT)
+  amount       Decimal              @db.Decimal(18, 4)
+  currency     String               @db.Char(3)
+  receivedDate DateTime             @map("received_date") @db.Date
+  method       PaymentMethod        @default(BANK_TRANSFER)
+  reference    String?              @db.VarChar(200)
+  bankName     String?              @map("bank_name") @db.VarChar(200)
+  notes        String?              @db.Text
+  recordedBy   String?              @map("recorded_by") @db.Uuid
+  confirmedBy  String?              @map("confirmed_by") @db.Uuid
+  confirmedAt  DateTime?            @map("confirmed_at") @db.Timestamptz(6)
+  cancelledAt  DateTime?            @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason String?              @map("cancel_reason") @db.Text
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace    Workspace            @relation(fields: [workspaceId], references: [id])
+  invoice      CommercialInvoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  order        Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, receiptNo])
+  @@index([workspaceId, invoiceId])
+  @@index([workspaceId, status, receivedDate])
+  @@map("payment_receipts")
 }

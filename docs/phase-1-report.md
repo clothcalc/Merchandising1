@@ -1,6 +1,6 @@
 # Phase 1 implementation report — Foundation, tenancy, team, subscriptions and CRM
 
-**Status:** Phase 1 implemented, tested and verified; Phase 2, Phase 3, Phase 4 and Phase 5 were subsequently implemented locally and are reported in [phase-2-report.md](phase-2-report.md), [phase-3-report.md](phase-3-report.md), [phase-4-report.md](phase-4-report.md) and [phase-5-report.md](phase-5-report.md). The phases await owner review; Phase 6 has not started.
+**Status:** Phase 1 implemented, tested and verified; Phase 2, Phase 3, Phase 4, Phase 5 and Phase 6 were subsequently implemented locally and are reported in [phase-2-report.md](phase-2-report.md), [phase-3-report.md](phase-3-report.md), [phase-4-report.md](phase-4-report.md), [phase-5-report.md](phase-5-report.md) and [phase-6-report.md](phase-6-report.md). The phases await owner review; Phase 7 has not started.
 **Date:** 2026-12-20 (Phase 1 report); post-Phase 1 deployment and local Phase 2 updates recorded 2026-12-21.
 **Scope source:** Approved Phase 1 scope, the eight-phase roadmap in [09-delivery-roadmap.md](09-delivery-roadmap.md) and the approved Phase 0 decisions.
 

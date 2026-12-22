@@ -3,7 +3,7 @@
 **Workspace mode:** FACTORY  
 **Purpose:** Run buyer-facing merchandising and in-house production execution in one workspace.
 
-> **Implementation status (2026-12-22):** Phase 2 implemented the core commercial path of this workflow — buyer/inquiry intake, documents, costing versions/revisions/approvals, quotation negotiation/approval/acceptance, order confirmation, revisions/breakdowns and automatic factory `ProductionOrder` creation — Phase 3 adds T&A templates with 29 standard activities, per-production-order T&A plans generated on order confirmation and regenerated on shipment/template changes, the unified T&A board (list/calendar/Gantt/timeline) with delay and critical-path/shipment risk, per-category templates, the append-only daily follow-up log with superseding corrections, dashboard worklists and notifications/reminder scheduler/digests (email adapter skeleton). Phase 4 adds sample requests with immutable revisions, unified buyer approval requests with append-only submission/decision history, colour lab dip rounds linked to fabric bookings, fabric/trim bookings with append-only partial deliveries and calculated shortages/statuses, T&A approval/material alerts, materials/samples/approvals dashboards and exports, and storage quota enforcement with reconciled document/storage counters. Phase 5 adds production plans for cutting/sewing/finishing/packing with line allocation and daily reports, calculated efficiency/target-vs-actual/cumulative WIP/production charts and risk; quality inspections (fabric, trims, inline, midline, final) with AQL/sample size/results, defects and corrective actions with due dates and linked re-inspections, report/evidence attachments and fabric/final TNA sync; and combined order risk across T&A, approvals, materials, production and failed inspections/defects. Shipment and payment execution remain planned for later phases. Factory-only restrictions are enforced in services (RFQ/factory-allocation operations are buying-house-only). See [phase-2-report.md](phase-2-report.md), [phase-3-report.md](phase-3-report.md), [phase-4-report.md](phase-4-report.md) and [phase-5-report.md](phase-5-report.md).
+> **Implementation status (2026-12-22):** Phase 2 implemented the core commercial path of this workflow — buyer/inquiry intake, documents, costing versions/revisions/approvals, quotation negotiation/approval/acceptance, order confirmation, revisions/breakdowns and automatic factory `ProductionOrder` creation — Phase 3 adds T&A templates with 29 standard activities, per-production-order T&A plans generated on order confirmation and regenerated on shipment/template changes, the unified T&A board (list/calendar/Gantt/timeline) with delay and critical-path/shipment risk, per-category templates, the append-only daily follow-up log with superseding corrections, dashboard worklists and notifications/reminder scheduler/digests (email adapter skeleton). Phase 4 adds sample requests with immutable revisions, unified buyer approval requests with append-only submission/decision history, colour lab dip rounds linked to fabric bookings, fabric/trim bookings with append-only partial deliveries and calculated shortages/statuses, T&A approval/material alerts, materials/samples/approvals dashboards and exports, and storage quota enforcement with reconciled document/storage counters. Phase 5 adds production plans for cutting/sewing/finishing/packing with line allocation and daily reports, calculated efficiency/target-vs-actual/cumulative WIP/production charts and risk; quality inspections (fabric, trims, inline, midline, final) with AQL/sample size/results, defects and corrective actions with due dates and linked re-inspections, report/evidence attachments and fabric/final TNA sync; and combined order risk across T&A, approvals, materials, production and failed inspections/defects. Phase 6 adds partial/consolidated shipments with multi-production-order allocations, over-shipment exceptions, buyer confirmation, printable shipment advice/packing lists and commercial invoices, invoice revisions/supersession, and payment receipts with outstanding/overdue aging and commercial risk. Forwarder master data and certificate-of-origin links remain deferred. Factory-only restrictions are enforced in services (RFQ/factory-allocation operations are buying-house-only). See [phase-2-report.md](phase-2-report.md), [phase-3-report.md](phase-3-report.md), [phase-4-report.md](phase-4-report.md) and [phase-5-report.md](phase-5-report.md).
 
 ## 1. End-to-end flow
 
@@ -229,6 +229,8 @@ A shipment records plan, booking date, forwarder, shipping method, ETD, ETA, ex-
 - Short, excess, and balance quantities are computed against ordered and previously shipped quantities; over-shipment requires explicit approval.
 - Packing list, commercial invoice, certificate of origin, BL, and other documents are linked versions.
 
+**Implemented (Phase 6):** `/shipments`, `/shipments/new` and `/shipments/[shipmentId]` cover partial, consolidated and balance booking with multi-production-order allocations, transport/date/container/BL fields, short/excess/balance summaries, over-shipment exception request/approval, status transitions, cancellation, buyer confirmation and document uploads. Server-rendered `advice` and `packing-list` print views use plain print CSS. Certificate-of-origin links and forwarder master data are deferred.
+
 ### Step 12 — Payment follow-up
 
 **Roles:** Commercial/Shipping and Manager/Owner.
@@ -238,6 +240,8 @@ A shipment records plan, booking date, forwarder, shipping method, ETD, ETA, ex-
 - Outstanding amount is invoice value minus posted receipts. Aging is derived from due date.
 - Payment due reminders and overdue alerts appear on the dashboard and in the order timeline.
 - This module is receivable follow-up for the buyer; it is not a general ledger or tax filing system.
+
+**Implemented (Phase 6):** `/invoices`, `/invoices/new`, `/invoices/[invoiceId]` and `/invoices/[invoiceId]/print` provide one active invoice per order with draft line editing, issue/cancel, revision/supersession, unique invoice numbers, printable commercial invoice and linked shipments. `/payments` records draft/confirmed/cancelled receipts with method/reference/bank details, recomputes invoice status and exposes outstanding, overdue and aging buckets; stale draft receipts and overdue invoices appear in combined order risk and the dashboard. These actions require `module.payments`/`module.shipment` and seeded commercial permissions. Letter-of-credit, bank reconciliation, certificate-of-origin links and forwarder master data remain out of scope.
 
 ## 3. Lifecycle status reference
 
@@ -255,9 +259,9 @@ Sample:       REQUESTED, IN_DEVELOPMENT, SUBMITTED, APPROVAL_PENDING,
               APPROVED, REJECTED, REVISION_REQUESTED, RESUBMITTED, CANCELLED
 Approval:     DRAFT_REQUEST, PENDING, APPROVED, REJECTED, WAIVED, EXPIRED
 Inspection:   SCHEDULED, PASS, FAIL, PENDING_REINSPECTION
-Shipment:     PLANNED, BOOKED, CARGO_HANDED_OVER, IN_TRANSIT, DELIVERED,
-              CANCELLED
-Payment:      DRAFT, ISSUED, PARTIALLY_PAID, PAID, OVERDUE, CANCELLED
+Shipment:     DRAFT, BOOKED, IN_TRANSIT, DELIVERED, CANCELLED
+Commercial invoice: DRAFT, ISSUED, PARTIALLY_PAID, PAID, SUPERSEDED, CANCELLED
+Payment receipt:    DRAFT, CONFIRMED, CANCELLED
 ~~~
 
 Status names can be configured for display in settings, but internal transition codes remain stable. Transitions are validated by services, not by free-text status edits.

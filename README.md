@@ -1,8 +1,8 @@
 # GMMS — Garments Merchandising Management System
 
-**Stage: Phase 1, Phase 2, Phase 3, Phase 4 and Phase 5 implemented and tested locally.** Phase 0 (architecture, workflows, data model, design direction) was approved. Phase 1 is deployed at **https://gmms.clothcalc.workers.dev** (subject to the Cloudflare Workers Free plan CPU limit noted below). Phases 2, 3, 4 and 5 are implemented and verified against the local PostgreSQL database, documented in [docs/phase-2-report.md](docs/phase-2-report.md), [docs/phase-3-report.md](docs/phase-3-report.md), [docs/phase-4-report.md](docs/phase-4-report.md) and [docs/phase-5-report.md](docs/phase-5-report.md), and have not been deployed live yet. Phase 6 has not started. The eight-phase roadmap is preserved in [docs/09-delivery-roadmap.md](docs/09-delivery-roadmap.md): no phase is skipped, merged or reordered.
+**Stage: Phase 1, Phase 2, Phase 3, Phase 4, Phase 5 and Phase 6 implemented and tested locally.** Phase 0 (architecture, workflows, data model, design direction) was approved. Phase 1 is deployed at **https://gmms.clothcalc.workers.dev** (subject to the Cloudflare Workers Free plan CPU limit noted below). Phases 2, 3, 4, 5 and 6 are implemented and verified against the local PostgreSQL database, documented in [docs/phase-2-report.md](docs/phase-2-report.md), [docs/phase-3-report.md](docs/phase-3-report.md), [docs/phase-4-report.md](docs/phase-4-report.md), [docs/phase-5-report.md](docs/phase-5-report.md) and [docs/phase-6-report.md](docs/phase-6-report.md), and have not been deployed live yet. Phase 7 has not started. The eight-phase roadmap is preserved in [docs/09-delivery-roadmap.md](docs/09-delivery-roadmap.md): no phase is skipped, merged or reordered.
 
-GMMS is a subscription-based, multi-tenant SaaS ERP for individual apparel merchandisers, garment manufacturers (factory merchandising) and buying houses. The Phase 1 foundation covers the account, workspace, team, RBAC, subscription and CRM base that every later merchandising module depends on. Phase 2 adds the inquiry-to-order merchandising workflow for both factory and buying-house workspaces. Phase 3 adds T&A management, the daily follow-up log and the in-app reminder/notification system. Phase 4 adds samples, buyer approvals, lab dips, fabric and trims with material delivery reconciliation and storage usage enforcement. Phase 5 adds production plans and daily reports, quality inspections and corrective actions, and combined order risk across T&A, approvals, materials, production and quality.
+GMMS is a subscription-based, multi-tenant SaaS ERP for individual apparel merchandisers, garment manufacturers (factory merchandising) and buying houses. The Phase 1 foundation covers the account, workspace, team, RBAC, subscription and CRM base that every later merchandising module depends on. Phase 2 adds the inquiry-to-order merchandising workflow for both factory and buying-house workspaces. Phase 3 adds T&A management, the daily follow-up log and the in-app reminder/notification system. Phase 4 adds samples, buyer approvals, lab dips, fabric and trims with material delivery reconciliation and storage usage enforcement. Phase 5 adds production plans and daily reports, quality inspections and corrective actions, and combined order risk across T&A, approvals, materials, production and quality. Phase 6 adds partial/consolidated shipments, printable commercial documents and invoice/receipt payment follow-up with aging.
 
 ## Phase 1 delivered
 
@@ -70,6 +70,21 @@ The detailed Phase 4 review package is [docs/phase-4-report.md](docs/phase-4-rep
 
 The detailed Phase 5 review package is [docs/phase-5-report.md](docs/phase-5-report.md).
 
+## Phase 6 delivered
+
+- **Shipments and allocations** — one commercial order can have many shipments with status (`DRAFT`, `BOOKED`, `IN_TRANSIT`, `DELIVERED`, `CANCELLED`), mode (sea/air/road/rail/courier/multimodal) and type (`FULL`, `PARTIAL`, `CONSOLIDATED`, `BALANCE`), forwarder/carrier/vessel/voyage, container/seal, BL number/date, ports, destination, incoterms, ETD/ETA, ex-factory/cargo-handover/actual-shipment dates, cartons, weights and CBM. Allocations link one or more production orders of the order with shipped quantity and cartons, supporting partial and consolidated buying-house shipments while keeping order quantity totals consistent.
+- **Short/excess/balance and exceptions** — per-production-order and order-level shipped/balance/short/excess/progress calculations from active shipments. Over-shipment is blocked with `OVER_SHIPMENT_EXCEPTION_REQUIRED` until an exception is requested and approved; pending/approved/rejected exception history feeds the order summary. Allocations are editable only in draft, booking requires an allocation, cancelled/delivered shipments are locked and cancellation requires a reason.
+- **Buyer shipment confirmation** — recorded PENDING/CONFIRMED/DISPUTED confirmation with confirmer, date and note.
+- **Commercial invoices** — one active invoice per order, draft line editing with server-calculated totals, issue/cancel guards, revision marking the prior invoice `SUPERSEDED` with a new revision number and unique invoice number, and blocks once receipts exist.
+- **Payment receipts and aging** — draft/confirmed/cancelled receipts on issued invoices, currency and overpayment guards, status recomputation to `ISSUED`/`PARTIALLY_PAID`/`PAID`, outstanding/overdue amounts and aging buckets (`CURRENT`, `1-30`, `31-60`, `61-90`, over 90). Payments overview, invoice list/detail and dashboard share the same calculations.
+- **Printable commercial documents** — server-rendered plain-CSS print views for the shipment advice/cover sheet, per-shipment packing list (production-order quantity/carton breakdown) and commercial invoice; uploaded document versions for shipments, invoices and receipts use the existing document system. No PDF library or new dependency was added.
+- **Commercial risk and dashboard** — overdue shipment ETD/ETA, overdue invoices and stale draft receipts combine into the order risk and `/risk`; the dashboard replaces the payments-due placeholder with gated shipment and payment sections (status counts, confirmations, overdue ETD/ETA, pending exceptions, invoiced/outstanding/overdue amounts and aging).
+- **Subscription and permission hardening** — `module.shipment` / `module.payments` feature gates, seeded commercial/merchandiser/production/viewer role boundaries, server-side validation, tenant RLS on all six Phase 6 tables, least-privilege grants (operational records cannot be deleted by `gmms_app`; only allocations and invoice lines are deletable), audit/timeline events and no hardcoded commercial limits or automatic deletion on expiry.
+
+Forwarder master data and certificate-of-origin links are deferred to a later phase under the agreed Phase 6 scope.
+
+The detailed Phase 6 review package is [docs/phase-6-report.md](docs/phase-6-report.md).
+
 ## Stack as built
 
 | Layer | Phase 1 implementation |
@@ -80,7 +95,7 @@ The detailed Phase 5 review package is [docs/phase-5-report.md](docs/phase-5-rep
 | Forms | React Server Actions and `useActionState`, Zod 3.25.76 |
 | Database | PostgreSQL 17.6 locally; Supabase PostgreSQL 17 in production; Prisma 6.19.3 with the `@prisma/adapter-pg` driver adapter (per-request clients on Workers, Cloudflare Hyperdrive in production) |
 | Auth | Custom database sessions and opaque tokens; Argon2id via pure-JavaScript `@noble/hashes` (Workers-compatible, PHC-format hashes compatible with earlier `@node-rs/argon2` hashes) |
-| Tests | `node:test` integration suites (Phase 1, Phase 2, Phase 3, Phase 4 and Phase 5) compiled with TypeScript and run against a real PostgreSQL database |
+| Tests | `node:test` integration suites (Phase 1, Phase 2, Phase 3, Phase 4, Phase 5 and Phase 6) compiled with TypeScript and run against a real PostgreSQL database |
 | Deployment | OpenNext Cloudflare adapter + Wrangler 4.176.0 (`wrangler.jsonc`, `open-next.config.ts`, `scripts/cf-build.mjs`); live Worker `gmms` at `https://gmms.clothcalc.workers.dev` with Hyperdrive bindings; Workers Paid plan required for CPU limits |
 | Email/payments | Database outbox and billing skeletons only; no live provider |
 
@@ -100,7 +115,7 @@ The existing workspace uses a native PostgreSQL 17.6 instance on port **55432**.
    Copy-Item .env.example .env
    ```
 
-3. Ensure the `gmms` and `gmms_test` databases exist, with the `gmms_app` role created before migrations. Apply the Phase 1, Phase 2, Phase 3, Phase 4 and Phase 5 migrations (including the RLS migrations) with `npm run db:deploy` (or the repository's `.local/setup-db.sql` and `psql` workflow on Windows when Prisma CLI process spawning is restricted).
+3. Ensure the `gmms` and `gmms_test` databases exist, with the `gmms_app` role created before migrations. Apply the Phase 1, Phase 2, Phase 3, Phase 4, Phase 5 and Phase 6 migrations (including the RLS migrations) with `npm run db:deploy` (or the repository's `.local/setup-db.sql` and `psql` workflow on Windows when Prisma CLI process spawning is restricted).
 
 4. Seed the permission/feature/plan/access-policy catalogue and the local platform admin. The seed reads account values from environment variables:
 
@@ -138,7 +153,7 @@ Copy-Item .env.test.example .env.test
 npm run test
 ```
 
-The script compiles all five integration suites to `.test-dist` and runs `phase1.integration.test.js`, then `phase2.integration.test.js`, then `phase3.integration.test.js`, then `phase4.integration.test.js`, then `phase5.integration.test.js` in one process with `--env-file=.env.test`. This avoids test runner child-process isolation in the Windows sandbox. On a normal workstation the same script works with Node 24; use Node 20.6+ for `--env-file`.
+The script compiles all six integration suites to `.test-dist` and runs `phase1.integration.test.js`, then `phase2.integration.test.js`, then `phase3.integration.test.js`, then `phase4.integration.test.js`, then `phase5.integration.test.js`, then `phase6.integration.test.js` in one process with `--env-file=.env.test`. This avoids test runner child-process isolation in the Windows sandbox. On a normal workstation the same script works with Node 24; use Node 20.6+ for `--env-file`.
 
 Current verified result (2026-12-22):
 
@@ -149,11 +164,12 @@ Current verified result (2026-12-22):
 | Phase 3 integration suite | 7 tests passed, 0 failed |
 | Phase 4 integration suite | 6 tests passed, 0 failed |
 | Phase 5 integration suite | 5 tests passed, 0 failed |
+| Phase 6 integration suite | 6 tests passed, 0 failed |
 | Application typecheck | 0 errors |
-| Next.js production build (`npm run build`) | Passed; all application routes and Phase 5 pages compiled |
-| OpenNext Cloudflare build (`npm run cf:build`) | Passed after Phase 5; worker saved to `.open-next/worker.js` |
-| Workers runtime preview (`workerd`) | Phase 1: 34 signed-in route checks and login → dashboard → buyer-creation Server Action passed. Phases 2-5 have not yet been HTTP-smoke-tested in `workerd` |
-| Live Cloudflare deployment (`https://gmms.clothcalc.workers.dev`) | Phase 1 deployed with dedicated Supabase project `gmms` (`yaklmsdsveaxucrhnyoi`) + Hyperdrive. Live registration, email verification, dashboard, team pages and buyer creation verified; buyer detail, CSV exports and other requests intermittently hit Workers Free plan CPU error 1102/503 (Workers Paid required). Phases 2-5 are local only and not deployed |
+| Next.js production build (`npm run build`) | Passed; all application routes and Phase 6 pages compiled |
+| OpenNext Cloudflare build (`npm run cf:build`) | Passed after Phase 6; worker saved to `.open-next/worker.js` |
+| Workers runtime preview (`workerd`) | Phase 1: 34 signed-in route checks and login → dashboard → buyer-creation Server Action passed. Phases 2-6 have not yet been HTTP-smoke-tested in `workerd` |
+| Live Cloudflare deployment (`https://gmms.clothcalc.workers.dev`) | Phase 1 deployed with dedicated Supabase project `gmms` (`yaklmsdsveaxucrhnyoi`) + Hyperdrive. Live registration, email verification, dashboard, team pages and buyer creation verified; buyer detail, CSV exports and other requests intermittently hit Workers Free plan CPU error 1102/503 (Workers Paid required). Phases 2-6 are local only and not deployed |
 | Wrangler deploy dry-run | Phase 1 bundle accepted (9.5 MB upload / 2.27 MB gzip) |
 
 The seven Phase 1 integration tests cover:
@@ -201,6 +217,15 @@ The five Phase 5 integration tests cover:
 4. Phase 5 permissions and feature gates: production/quality/merchandiser/viewer role scope and seat assignment, denied cross-role actions, `module.production`/`module.quality` gates and dashboard section visibility without data deletion;
 5. Phase 5 isolation and compatibility: rows in all five Phase 5 tables, zero rows for app role without tenant context and for a second tenant, cross-tenant service denials/empty lists and direct lookup hiding, least-privilege SELECT/INSERT/UPDATE/DELETE privilege checks and denied direct DELETEs for operational records, deletable plan lines, buying-house allocation-based production/quality records and cross-tenant read denial, audit coverage.
 
+The six Phase 6 integration tests cover:
+
+1. Phase 6 calculations: allocation summaries and per-production-order shipment state, order short/excess/balance/progress, over-shipment coverage by approved exceptions (order-level approval does not mask a production-order overage), invoice payment summaries and aging bucket boundaries/labels;
+2. shipments and lifecycle: ETA/ETD and allocation validation, multi-field creation, metadata update/no-op/date guards, draft allocation replacement, over-shipment denial with exception request/reject/approve, booking without allocation denial, cancel reason/cancelled lock, status transitions, delivered lock, buyer confirmation, shipment advice/packing-list print data and carton source, shipment document versioning, dashboard shipment section, timeline/audit;
+3. commercial invoices and receipts: currency/line validation, one active invoice per order, draft editing/no-op/date guards, issue and non-draft guard, receipt number/currency/date/overpayment guards, confirm/cancel status recomputation, cancel/revision blocked by receipts, revision supersession/numbering and zero-total issue guard, invoice/receipt lists, summaries and order options, payments overview and dashboard payments section, invoice/receipt document uploads, timeline/audit;
+4. Phase 6 permissions and feature gates: commercial full workflow; merchandiser shipment read/update/export and commercial read-only with denied cancel/decide/confirm/invoice/receipt commands; production shipment read-only; viewer read-only with denied uploads; `module.shipment`/`module.payments` gates and dashboard section visibility;
+5. commercial risk, dashboard and print data: overdue ETD (critical), ETA (warning), overdue invoice (critical after 30 days) and stale draft receipt (warning) factors, order risk, dashboard shipment/payment/aging sections, payments overview, shipment advice and packing-list print totals;
+6. Phase 6 isolation and buying-house coordination: rows in all six Phase 6 tables, zero rows for the app role without tenant context and for a second tenant, cross-tenant service denials/empty lists/direct lookup hiding, least-privilege privilege checks and denied DELETEs with deletable allocations/invoice lines, two-factory partial/consolidated shipment with balance shipment and over-shipment denial, invoice linked to both shipments, cross-workspace denial and audit coverage.
+
 The production build and OpenNext Cloudflare build both pass on this workstation without temporary sandbox flags. The live deployment, Supabase database setup, Hyperdrive bindings and the Workers Free plan CPU limitation are documented in [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md).
 
 Other useful checks:
@@ -219,7 +244,7 @@ npm run preview
 - The seed creates permissions, features, plans, access policies and the configured platform admin. It does not create a demo company owner. Register company/individual accounts through the UI or use the auth service in a local script.
 - Individual workspaces use the `individual_owner` role and do not have team/role/department management. Company workspaces receive the seeded company roles.
 - No live payment gateway checkout or self-service subscription upgrade UI exists; billing accounts, invoices and payments are data skeletons, and plan/limit values are managed in the database. CRM/audit exports are CSV; Phase 2 adds PostgreSQL-backed document uploads (10 MB limit, no external object storage or malware scanner) and CSV/XLSX/PDF workflow exports. Phase 3 adds an app scheduler service and HTTP endpoint plus email outbox queueing for reminders/digests, but no managed background cron, live email provider or Redis queue is configured yet.
-- Phase 2-5 workflow defaults (product categories, costing templates, T&A templates with 29 standard activities, reminder rules) are provisioned per workspace, not by the global seed. The `storage.gb.max` feature is enforced on every document upload/version (its DB precision is 4 decimal GB; null = unlimited in the seeded fixtures), with `workspace_storage_usage` counters reconciled from `document_versions`; the `orders.active.max` quota is enforced on order confirmation; `notifications.monthly.max` is enforced by the notification scheduler (null = unlimited). Phase 4 adds Phase 4 sample/material dashboards and keeps T&A-derived sample/material cards as fallback; Phase 5 adds production/quality dashboards and combined order risk, while shipment/payment modules remain later phases and dashboard "Payments due" is a placeholder until Phase 6. Phase 5 production and quality actions are gated by the seeded `module.production` and `module.quality` features and role permissions; no Phase 5 commercial limits were added. Live email delivery remains an outbox skeleton.
+- Phase 2-6 workflow defaults (product categories, costing templates, T&A templates with 29 standard activities, reminder rules) are provisioned per workspace, not by the global seed. The `storage.gb.max` feature is enforced on every document upload/version (its DB precision is 4 decimal GB; null = unlimited in the seeded fixtures), with `workspace_storage_usage` counters reconciled from `document_versions`; the `orders.active.max` quota is enforced on order confirmation; `notifications.monthly.max` is enforced by the notification scheduler (null = unlimited). Phase 4 adds Phase 4 sample/material dashboards and keeps T&A-derived sample/material cards as fallback; Phase 5 adds production/quality dashboards and combined order risk; Phase 6 adds shipment/payment dashboards, invoice aging and commercial risk, and removes the earlier payments-due placeholder. Phase 5 production and quality actions are gated by the seeded `module.production` and `module.quality` features, and Phase 6 shipment/invoice/payment actions by `module.shipment` and `module.payments`; no Phase 5/6 commercial limits were added. Live email delivery remains an outbox skeleton.
 
 ## Documentation
 
@@ -244,9 +269,10 @@ npm run preview
 | 17 | Phase 3 implementation report | [docs/phase-3-report.md](docs/phase-3-report.md) |
 | 18 | Phase 4 implementation report | [docs/phase-4-report.md](docs/phase-4-report.md) |
 | 19 | Phase 5 implementation report | [docs/phase-5-report.md](docs/phase-5-report.md) |
+| 20 | Phase 6 implementation report | [docs/phase-6-report.md](docs/phase-6-report.md) |
 
 The relational diagram source is [docs/diagrams/gmms.dbml](docs/diagrams/gmms.dbml). The approved visual references live in [design-refs/](design-refs/README.md).
 
 ## What happens next
 
-Review the [Phase 1 report](docs/phase-1-report.md), the [Phase 2 report](docs/phase-2-report.md), the [Phase 3 report](docs/phase-3-report.md), the [Phase 4 report](docs/phase-4-report.md), the [Phase 5 report](docs/phase-5-report.md) and the delivered application. Phase 6 (shipment, commercial documentation and payment follow-up) starts only after explicit Phase 5 approval and does not begin automatically from this report. Before a live Phase 2-5 deployment, apply the Phase 2-5 migrations/RLS to the production database, address defaults/backfill for existing workspaces and resolve the Cloudflare Workers Free plan CPU limit (see [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md)).
+Review the [Phase 1 report](docs/phase-1-report.md), the [Phase 2 report](docs/phase-2-report.md), the [Phase 3 report](docs/phase-3-report.md), the [Phase 4 report](docs/phase-4-report.md), the [Phase 5 report](docs/phase-5-report.md), the [Phase 6 report](docs/phase-6-report.md) and the delivered application. Phase 7 (reports, analytics and management dashboard) starts only after explicit Phase 6 approval and does not begin automatically from this report. Before a live Phase 2-6 deployment, apply the Phase 2-6 migrations/RLS to the production database, address defaults/backfill for existing workspaces and resolve the Cloudflare Workers Free plan CPU limit (see [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md)).

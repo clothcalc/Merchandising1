@@ -115,6 +115,8 @@ No phase begins with production code until the preceding phase has been accepted
 
 ## Phase 6 — Shipment, commercial documentation, and payment follow-up
 
+> **Implementation status (2026-12-22):** Implemented and verified locally against local PostgreSQL (Phase 6 integration suite 6/6; Phase 1 7/7, Phase 2 5/5, Phase 3 7/7, Phase 4 6/6 and Phase 5 5/5 regression suites still pass; typecheck, Next.js production build and OpenNext Cloudflare build pass). Not yet applied/deployed to the live Supabase/Cloudflare environment. Delivered under the slimmed option C scope: forwarder master data and certificate-of-origin links are deferred to a later phase. See [phase-6-report.md](phase-6-report.md).
+
 ### Outcomes
 - Forwarders, shipment plans, bookings, ETD/ETA, ex-factory, cargo handover, actual shipment, container/BL, multi-shipment orders, shipment allocations, short/excess/balance calculations.
 - Commercial invoices, packing lists, shipping documents, certificate of origin links, document versions.

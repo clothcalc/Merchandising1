@@ -6,10 +6,12 @@ import { buildProductionPlanView } from './production';
 import { computeDefectOverdueState } from './production-calc';
 import { computeTnaRisk } from './tna-calc';
 import { todayInTimeZone } from './tna-calc';
+import { addDays, dateOnly, daysBetween, toQuantityNumber } from './materials-calc';
+import { computeInvoicePaymentSummary } from './shipment-calc';
 
 type Tx = Prisma.TransactionClient;
 
-export type RiskFactorType = 'TNA' | 'APPROVAL' | 'MATERIAL' | 'PRODUCTION' | 'QUALITY';
+export type RiskFactorType = 'TNA' | 'APPROVAL' | 'MATERIAL' | 'PRODUCTION' | 'QUALITY' | 'SHIPMENT' | 'PAYMENT';
 
 export type RiskFactor = {
   type: RiskFactorType;
@@ -42,7 +44,9 @@ export async function computeOperationsRiskInTx(
   workspaceId: string,
   today: string
 ): Promise<OperationsRiskItem[]> {
-  const [tnaPlans, alerts, productionPlans, inspections, openDefects, orders] = await Promise.all([
+  const draftReceiptCutoff = new Date(addDays(today, -3) + 'T00:00:00.000Z');
+  const [tnaPlans, alerts, productionPlans, inspections, openDefects, orders, shipments, overdueInvoices, draftReceipts] =
+    await Promise.all([
     tx.tnaPlan.findMany({
       where: { workspaceId },
       include: { activities: true }
@@ -71,6 +75,48 @@ export async function computeOperationsRiskInTx(
         productionOrders: {
           select: { id: true, productionOrderNo: true, factory: { select: { name: true } } }
         }
+      }
+    }),
+    tx.shipment.findMany({
+      where: { workspaceId, status: { in: ['DRAFT', 'BOOKED', 'IN_TRANSIT'] } },
+      select: {
+        id: true,
+        shipmentNo: true,
+        orderId: true,
+        status: true,
+        etd: true,
+        eta: true
+      }
+    }),
+    tx.commercialInvoice.findMany({
+      where: {
+        workspaceId,
+        status: { in: ['ISSUED', 'PARTIALLY_PAID'] },
+        dueDate: { lt: new Date(today + 'T00:00:00.000Z') }
+      },
+      select: {
+        id: true,
+        invoiceNo: true,
+        orderId: true,
+        currency: true,
+        totalAmount: true,
+        dueDate: true,
+        receipts: { select: { amount: true, status: true } }
+      }
+    }),
+    tx.paymentReceipt.findMany({
+      where: {
+        workspaceId,
+        status: 'DRAFT',
+        receivedDate: { lte: draftReceiptCutoff }
+      },
+      select: {
+        id: true,
+        receiptNo: true,
+        orderId: true,
+        currency: true,
+        amount: true,
+        receivedDate: true
       }
     })
   ]);
@@ -229,6 +275,83 @@ export async function computeOperationsRiskInTx(
           ' (' + defect.severity.toLowerCase() + ')',
         sourceType: 'QUALITY_DEFECT',
         sourceId: defect.id
+      }
+    });
+  }
+
+  // Shipment delay risk: ETD passed without dispatch, or ETA passed while still in transit.
+  for (const shipment of shipments) {
+    const etd = dateOnly(shipment.etd);
+    const eta = dateOnly(shipment.eta);
+    if ((shipment.status === 'DRAFT' || shipment.status === 'BOOKED') && etd && etd < today) {
+      const overdueDays = daysBetween(etd, today);
+      addFactor({
+        orderId: shipment.orderId,
+        factor: {
+          type: 'SHIPMENT',
+          severity: overdueDays >= 7 ? 'CRITICAL' : 'WARNING',
+          message:
+            'Shipment ' + shipment.shipmentNo + ' ETD ' + etd + ' is overdue by ' + overdueDays +
+            ' day(s) and is still ' + shipment.status.toLowerCase(),
+          sourceType: 'SHIPMENT',
+          sourceId: shipment.id
+        }
+      });
+    }
+    if (shipment.status === 'IN_TRANSIT' && eta && eta < today) {
+      const overdueDays = daysBetween(eta, today);
+      addFactor({
+        orderId: shipment.orderId,
+        factor: {
+          type: 'SHIPMENT',
+          severity: overdueDays >= 7 ? 'CRITICAL' : 'WARNING',
+          message:
+            'Shipment ' + shipment.shipmentNo + ' ETA ' + eta + ' passed ' + overdueDays +
+            ' day(s) ago and has not been marked delivered',
+          sourceType: 'SHIPMENT',
+          sourceId: shipment.id
+        }
+      });
+    }
+  }
+
+  // Overdue commercial invoice risk based on confirmed payment receipts.
+  for (const invoice of overdueInvoices) {
+    const summary = computeInvoicePaymentSummary(invoice.totalAmount, invoice.receipts);
+    if (summary.outstandingAmount <= 0) continue;
+    const dueDate = dateOnly(invoice.dueDate);
+    if (!dueDate) continue;
+    const overdueDays = daysBetween(dueDate, today);
+    addFactor({
+      orderId: invoice.orderId,
+      factor: {
+        type: 'PAYMENT',
+        severity: overdueDays > 30 ? 'CRITICAL' : 'WARNING',
+        message:
+          'Commercial invoice ' + invoice.invoiceNo + ' is overdue by ' + overdueDays + ' day(s) with ' +
+          invoice.currency + ' ' + summary.outstandingAmount.toFixed(2) + ' outstanding',
+        sourceType: 'COMMERCIAL_INVOICE',
+        sourceId: invoice.id
+      }
+    });
+  }
+
+  // Draft payment receipts awaiting confirmation for several days.
+  for (const receipt of draftReceipts) {
+    const receivedDate = dateOnly(receipt.receivedDate);
+    if (!receivedDate) continue;
+    const waitingDays = daysBetween(receivedDate, today);
+    addFactor({
+      orderId: receipt.orderId,
+      factor: {
+        type: 'PAYMENT',
+        severity: waitingDays >= 7 ? 'CRITICAL' : 'WARNING',
+        message:
+          'Payment receipt ' + receipt.receiptNo + ' (' + receipt.currency + ' ' +
+          toQuantityNumber(receipt.amount).toFixed(2) + ') received ' + receivedDate +
+          ' is still awaiting confirmation after ' + waitingDays + ' day(s)',
+        sourceType: 'PAYMENT_RECEIPT',
+        sourceId: receipt.id
       }
     });
   }

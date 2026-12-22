@@ -101,3 +101,62 @@ input[type='radio'] {
     @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-faint;
   }
 }
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  body {
+    font-size: 11px;
+  }
+
+  [data-app-chrome] {
+    display: none !important;
+  }
+
+  .app-frame {
+    display: block !important;
+    min-height: 0 !important;
+    padding-left: 0 !important;
+  }
+
+  .app-main {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-hidden {
+    display: none !important;
+  }
+
+  .print-sheet {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+
+  .gmms-card,
+  .gmms-card-flat {
+    box-shadow: none !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  @page {
+    margin: 12mm;
+  }
+}

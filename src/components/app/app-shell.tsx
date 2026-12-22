@@ -54,6 +54,9 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   approvals: ShieldCheck,
   production_monitor: Gauge,
   quality: ClipboardCheck,
+  shipment: Truck,
+  invoices: FileText,
+  payments: CreditCard,
   risk: ShieldAlert,
   templates: LayoutTemplate,
   catalog: Library,
@@ -137,7 +140,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-paper">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[76px] flex-col items-center bg-dark text-[#EDE9DF] md:flex">
+      <aside data-app-chrome className="fixed inset-y-0 left-0 z-30 hidden w-[76px] flex-col items-center bg-dark text-[#EDE9DF] md:flex">
         <Link href={base + '/dashboard'} className="mt-4 flex h-11 w-11 items-center justify-center rounded-[2px] bg-paper font-display text-[10px] font-bold tracking-[0.07em] text-ink shadow-[inset_0_0_0_1px_rgba(0,0,0,0.22),0_2px_0_rgba(0,0,0,0.35)]" aria-label="GMMS dashboard">
           GM
         </Link>
@@ -177,8 +180,8 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="flex min-h-screen flex-col md:pl-[76px]">
-        <header className="sticky top-0 z-20 border-b border-line bg-paper/90 backdrop-blur">
+      <div className="app-frame flex min-h-screen flex-col md:pl-[76px]">
+        <header data-app-chrome className="sticky top-0 z-20 border-b border-line bg-paper/90 backdrop-blur">
           <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
             <details className="group relative min-w-0">
               <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md border border-transparent px-2 py-1.5 hover:border-line hover:bg-surface2/70 [&::-webkit-details-marker]:hidden">
@@ -243,7 +246,7 @@ export function AppShell({
           ) : null}
         </header>
 
-        <nav className="flex items-center gap-1 overflow-x-auto border-b border-line bg-surface/75 px-3 py-2 backdrop-blur md:hidden" aria-label="Section navigation">
+        <nav data-app-chrome className="flex items-center gap-1 overflow-x-auto border-b border-line bg-surface/75 px-3 py-2 backdrop-blur md:hidden" aria-label="Section navigation">
           {flattened.map((item) => {
             const Icon = ICONS[item.icon];
             const active = isActive(item.href);
@@ -264,7 +267,7 @@ export function AppShell({
           })}
         </nav>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-14 pt-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="app-main mx-auto w-full max-w-[1440px] flex-1 px-4 pb-14 pt-6 sm:px-6 lg:px-8">{children}</main>
       </div>
     </div>
   );

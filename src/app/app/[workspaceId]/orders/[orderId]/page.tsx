@@ -4,6 +4,8 @@ import type { Metadata } from 'next';
 import { requireWorkspacePageAccess } from '@/lib/workspaces/page-context';
 import { canBuyingHouse, canWorkflowPage, isoDateInput, statusLabel } from '@/lib/workflow/page-access';
 import { getOrder, PRODUCTION_ORDER_STATUSES } from '@/lib/workflow/orders';
+import { getOrderShipmentSummary, listShipments } from '@/lib/workflow/shipments';
+import { ACTIVE_COMMERCIAL_INVOICE_STATUSES, listCommercialInvoices } from '@/lib/workflow/commercial-documents';
 import { listFactoryOptions, listProductCategories, listSuppressibleCategories } from '@/lib/workflow/catalog';
 import { compareFactoryQuotations } from '@/lib/workflow/factory-quotations';
 import { formatAmount, getWorkspaceMemberNameMap, listWorkspaceMemberOptions } from '@/lib/workflow/shared';
@@ -111,6 +113,28 @@ export default async function OrderDetailPage({
   if (canAllocateNow && order.sourceInquiryId && buyingHouse && canWorkflowPage(access, 'factory_quotation.read', 'module.quotation')) {
     factoryQuoteVersions = await compareFactoryQuotations(session.userId, workspaceId, order.sourceInquiryId).then((result) => result.entries).catch(() => []);
   }
+
+  const canReadShipments = canWorkflowPage(access, 'shipment.read', 'module.shipment');
+  const canCreateShipment = canWorkflowPage(access, 'shipment.create', 'module.shipment', 'write');
+  const canReadInvoices = canWorkflowPage(access, 'commercial_invoice.read', 'module.shipment');
+  const canCreateInvoice = canWorkflowPage(access, 'commercial_invoice.create', 'module.shipment', 'write');
+  let shipmentSummary: Awaited<ReturnType<typeof getOrderShipmentSummary>> | null = null;
+  let orderShipments: Awaited<ReturnType<typeof listShipments>>['items'] = [];
+  if (canReadShipments) {
+    shipmentSummary = await getOrderShipmentSummary(session.userId, workspaceId, order.id).catch(() => null);
+    orderShipments = await listShipments(session.userId, workspaceId, { orderId: order.id, limit: 20 })
+      .then((result) => result.items)
+      .catch(() => []);
+  }
+  let orderInvoices: Awaited<ReturnType<typeof listCommercialInvoices>>['items'] = [];
+  if (canReadInvoices) {
+    orderInvoices = await listCommercialInvoices(session.userId, workspaceId, { orderId: order.id, limit: 50 })
+      .then((result) => result.items)
+      .catch(() => []);
+  }
+  const activeInvoice =
+    orderInvoices.find((invoice) => (ACTIVE_COMMERCIAL_INVOICE_STATUSES as string[]).includes(invoice.status)) ?? null;
+  const previousInvoices = orderInvoices.filter((invoice) => invoice.id !== activeInvoice?.id);
 
   const editRows = [
     ...order.breakdowns.map((row) => ({ color: row.color, size: row.size, quantity: row.quantity.toString() })),
@@ -430,6 +454,127 @@ export default async function OrderDetailPage({
               ) : null}
             </div>
           </section>
+
+          {canReadShipments || canReadInvoices ? (
+            <section className="gmms-card overflow-hidden">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+                <div>
+                  <h2 className="font-display text-xl tracking-tight text-ink">Shipments &amp; commercial documents</h2>
+                  <p className="mt-1 text-xs text-faint">
+                    Partial or consolidated shipments across production orders, commercial invoices and payment follow-up.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {canReadShipments && status !== 'DRAFT' && status !== 'CANCELLED' && status !== 'COMPLETED' ? (
+                    <Link href={base + '/shipments?orderId=' + order.id} className="gmms-button-secondary gmms-button-small">All shipments</Link>
+                  ) : null}
+                  {canCreateShipment && status !== 'DRAFT' && status !== 'CANCELLED' && status !== 'COMPLETED' ? (
+                    <Link href={base + '/shipments/new?orderId=' + order.id} className="gmms-button gmms-button-small">New shipment</Link>
+                  ) : null}
+                  {canReadInvoices ? (
+                    <Link href={base + '/invoices?orderId=' + order.id} className="gmms-button-secondary gmms-button-small">All invoices</Link>
+                  ) : null}
+                </div>
+              </div>
+
+              {canReadShipments && shipmentSummary ? (
+                <div className="border-b border-line px-5 py-4 sm:px-6">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div>
+                      <p className="gmms-label">Order quantity</p>
+                      <p className="mt-1 text-sm font-semibold text-ink">{shipmentSummary.quantity.toLocaleString('en-US')} pcs</p>
+                    </div>
+                    <div>
+                      <p className="gmms-label">Shipped (active)</p>
+                      <p className="mt-1 text-sm font-semibold text-ink">{shipmentSummary.shippedQuantity.toLocaleString('en-US')} pcs</p>
+                    </div>
+                    <div>
+                      <p className="gmms-label">Balance</p>
+                      <p className="mt-1 text-sm font-semibold text-ink">{shipmentSummary.balanceQuantity.toLocaleString('en-US')} pcs</p>
+                    </div>
+                    <div>
+                      <p className="gmms-label">Short / excess</p>
+                      <p className="mt-1 text-sm font-semibold text-ink">
+                        {shipmentSummary.shortQuantity.toLocaleString('en-US')} / {shipmentSummary.excessQuantity.toLocaleString('en-US')}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="gmms-label">Progress</p>
+                      <p className="mt-1 text-sm font-semibold text-ink">
+                        {shipmentSummary.progressPercent}% · {shipmentSummary.shipmentCount} shipment(s)
+                        {shipmentSummary.pendingExceptionCount > 0 ? ' · ' + shipmentSummary.pendingExceptionCount + ' exception(s) pending' : ''}
+                      </p>
+                    </div>
+                  </div>
+                  {orderShipments.length > 0 ? (
+                    <ul className="mt-4 space-y-2 border-t border-line pt-3">
+                      {orderShipments.map((shipment) => (
+                        <li key={shipment.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <Link href={base + '/shipments/' + shipment.id} className="font-semibold text-ink underline-offset-4 hover:underline">
+                            {shipment.shipmentNo}
+                          </Link>
+                          <span className="text-muted">
+                            {statusLabel(shipment.status)} · {shipment.totalShippedQuantity.toLocaleString('en-US')} pcs · {shipment.totalCartons} cartons
+                            {shipment.etd ? ' · ETD ' + isoDateInput(shipment.etd) : ''}
+                            {shipment.eta ? ' · ETA ' + isoDateInput(shipment.eta) : ''}
+                            {shipment.blNo ? ' · BL ' + shipment.blNo : ''}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-3 border-t border-line pt-3 text-xs text-faint">
+                      No shipments recorded for this order yet.
+                    </p>
+                  )}
+                </div>
+              ) : null}
+
+              {canReadInvoices ? (
+                <div className="px-5 py-4 sm:px-6">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="gmms-label">Commercial invoice</p>
+                      {activeInvoice ? (
+                        <div className="mt-1 text-sm">
+                          <Link href={base + '/invoices/' + activeInvoice.id} className="font-semibold text-ink underline-offset-4 hover:underline">
+                            {activeInvoice.invoiceNo}
+                          </Link>
+                          <span className="ml-2 text-xs text-muted">
+                            {statusLabel(activeInvoice.status)} · Rev {activeInvoice.revisionNo} · {activeInvoice.currency}{' '}
+                            {formatAmount(activeInvoice.totalAmount)} · outstanding {formatAmount(activeInvoice.payments.outstandingAmount)}
+                            {activeInvoice.aging.isOverdue ? ' · overdue' : ''}
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-sm text-muted">No active commercial invoice for this order.</p>
+                      )}
+                    </div>
+                    {canCreateInvoice && status !== 'DRAFT' && status !== 'CANCELLED' && status !== 'COMPLETED' && !activeInvoice ? (
+                      <Link href={base + '/invoices/new?orderId=' + order.id} className="gmms-button-secondary gmms-button-small">Create invoice</Link>
+                    ) : null}
+                  </div>
+                  {previousInvoices.length > 0 ? (
+                    <div className="mt-3 border-t border-line pt-3">
+                      <p className="gmms-label">Invoice history</p>
+                      <ul className="mt-2 space-y-1.5">
+                        {previousInvoices.map((invoice) => (
+                          <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <Link href={base + '/invoices/' + invoice.id} className="font-semibold text-ink underline-offset-4 hover:underline">
+                              {invoice.invoiceNo} · Rev {invoice.revisionNo}
+                            </Link>
+                            <span className="text-muted">
+                              {statusLabel(invoice.status)} · {invoice.currency} {formatAmount(invoice.totalAmount)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
 
           <section className="gmms-card overflow-hidden">
             <div className="border-b border-line px-5 py-4 sm:px-6">

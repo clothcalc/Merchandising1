@@ -18,7 +18,9 @@ const factorLabel: Record<RiskFactorType, string> = {
   APPROVAL: 'Approval',
   MATERIAL: 'Material',
   PRODUCTION: 'Production',
-  QUALITY: 'Quality'
+  QUALITY: 'Quality',
+  SHIPMENT: 'Shipment',
+  PAYMENT: 'Payment'
 };
 
 function severityTone(severity: string): string {
@@ -50,7 +52,9 @@ export default async function RiskPage({
     (features['module.orders']?.enabled === true ||
       features['module.tna']?.enabled === true ||
       features['module.production']?.enabled === true ||
-      features['module.quality']?.enabled === true);
+      features['module.quality']?.enabled === true ||
+      features['module.shipment']?.enabled === true ||
+      features['module.payments']?.enabled === true);
   if (!allowed) {
     return <AccessDenied workspaceId={workspaceId} />;
   }
@@ -85,6 +89,12 @@ export default async function RiskPage({
     features['module.quality']?.enabled &&
     (access.permissions.has('quality_inspection.read') || access.permissions.has('defect.read'))
       ? { label: 'Quality', href: base + '/quality' }
+      : null,
+    features['module.shipment']?.enabled && access.permissions.has('shipment.read')
+      ? { label: 'Shipments', href: base + '/shipments' }
+      : null,
+    features['module.payments']?.enabled && access.permissions.has('payment_receipt.read')
+      ? { label: 'Payments', href: base + '/payments' }
       : null
   ].filter((link): link is { label: string; href: string } => link !== null);
 
@@ -93,7 +103,7 @@ export default async function RiskPage({
       <PageHeader
         overline="Combined order risk"
         title="Orders and production at risk"
-        description="Risk rules combine T&A critical-path and overdue activities, buyer approval and material alerts, production shortfall/overdue plans, failed inspections and open corrective actions."
+        description="Risk rules combine T&A critical-path and overdue activities, buyer approval and material alerts, production shortfall/overdue plans, failed inspections and open corrective actions, overdue shipments and overdue invoices or unconfirmed payment receipts."
         actions={
           <>
             <Link href={base + '/dashboard'} className="gmms-button-secondary">Dashboard</Link>
@@ -104,7 +114,7 @@ export default async function RiskPage({
         }
       />
 
-      <section aria-label="Risk summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+      <section aria-label="Risk summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 xl:grid-cols-9">
         {[
           { label: 'Open risk groups', value: all.length, cls: 'text-ink' },
           { label: 'Critical', value: criticalCount, cls: 'text-red' },
@@ -112,7 +122,9 @@ export default async function RiskPage({
           { label: 'T&A risk', value: byType('TNA'), cls: 'text-ink' },
           { label: 'Approval / material', value: byType('APPROVAL') + byType('MATERIAL'), cls: 'text-ink' },
           { label: 'Production risk', value: byType('PRODUCTION'), cls: 'text-ink' },
-          { label: 'Quality risk', value: byType('QUALITY'), cls: 'text-ink' }
+          { label: 'Quality risk', value: byType('QUALITY'), cls: 'text-ink' },
+          { label: 'Shipment risk', value: byType('SHIPMENT'), cls: 'text-ink' },
+          { label: 'Payment risk', value: byType('PAYMENT'), cls: 'text-ink' }
         ].map((card) => (
           <div key={card.label} className="gmms-card p-4">
             <p className="gmms-label">{card.label}</p>
@@ -126,7 +138,7 @@ export default async function RiskPage({
         <Link href={base + '/risk'} className={!severityFilter && !typeFilter ? 'gmms-button gmms-button-small' : 'gmms-button-secondary gmms-button-small'}>All</Link>
         <Link href={base + '/risk?severity=CRITICAL'} className={severityFilter === 'CRITICAL' ? 'gmms-button gmms-button-small' : 'gmms-button-secondary gmms-button-small'}>Critical only</Link>
         <Link href={base + '/risk?severity=WARNING'} className={severityFilter === 'WARNING' ? 'gmms-button gmms-button-small' : 'gmms-button-secondary gmms-button-small'}>Warning only</Link>
-        {(['TNA', 'APPROVAL', 'MATERIAL', 'PRODUCTION', 'QUALITY'] as RiskFactorType[]).map((type) => (
+        {(['TNA', 'APPROVAL', 'MATERIAL', 'PRODUCTION', 'QUALITY', 'SHIPMENT', 'PAYMENT'] as RiskFactorType[]).map((type) => (
           <Link
             key={type}
             href={base + '/risk?type=' + type}
