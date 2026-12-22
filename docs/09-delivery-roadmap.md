@@ -99,6 +99,8 @@ No phase begins with production code until the preceding phase has been accepted
 
 ## Phase 5 — Production and quality
 
+> **Implementation status (2026-12-22):** Implemented and verified locally against local PostgreSQL (Phase 5 integration suite 5/5; Phase 1 7/7, Phase 2 5/5, Phase 3 7/7 and Phase 4 6/6 regression suites still pass; typecheck, Next.js production build and OpenNext Cloudflare build pass). Not yet applied/deployed to the live Supabase/Cloudflare environment. See [phase-5-report.md](phase-5-report.md).
+
 ### Outcomes
 - Production plans, cutting/sewing/finishing/packing plans and daily reports; line allocation; efficiency, target vs actual, WIP, downtime/delay reasons; production charts.
 - Quality inspections (fabric, trims, inline, midline, final); AQL, sample size, pass/fail; defect details; corrective actions, due dates, status, re-inspection; report attachments.

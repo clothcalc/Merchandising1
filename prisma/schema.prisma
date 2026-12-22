@@ -402,6 +402,11 @@ model Workspace {
   trimBookings       TrimBooking[]
   trimDeliveries     TrimDelivery[]
   storageUsage       WorkspaceStorageUsage?
+  productionPlans    ProductionPlan[]
+  productionPlanLines ProductionPlanLine[]
+  productionDailyReports ProductionDailyReport[]
+  qualityInspections QualityInspection[]
+  qualityDefects     QualityDefect[]
 
   @@index([type, status])
   @@index([ownerUserId])
@@ -1493,6 +1498,10 @@ model Order {
   labDips                   LabDip[]
   fabricBookings            FabricBooking[]
   trimBookings              TrimBooking[]
+  productionPlans           ProductionPlan[]
+  productionDailyReports    ProductionDailyReport[]
+  qualityInspections        QualityInspection[]
+  qualityDefects            QualityDefect[]
 
   @@unique([workspaceId, orderNo])
   @@index([workspaceId, buyerPoNo])
@@ -1568,6 +1577,10 @@ model ProductionOrder {
   labDips                        LabDip[]
   fabricBookings                 FabricBooking[]
   trimBookings                   TrimBooking[]
+  productionPlan                 ProductionPlan?
+  productionDailyReports         ProductionDailyReport[]
+  qualityInspections             QualityInspection[]
+  qualityDefects                 QualityDefect[]
 
   @@unique([workspaceId, productionOrderNo])
   @@index([workspaceId, orderId])
@@ -2252,6 +2265,7 @@ model FabricBooking {
   deliveries            FabricDelivery[]
   labDips               LabDip[]
   approvalRequest       ApprovalRequest?      @relation("ApprovalFabricBooking")
+  qualityInspections    QualityInspection[]   @relation("InspectionFabricBooking")
 
   @@unique([workspaceId, fabricBookingNo])
   @@index([workspaceId, status])
@@ -2311,6 +2325,7 @@ model TrimBooking {
   supplier            Supplier?             @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   deliveries          TrimDelivery[]
   approvalRequest     ApprovalRequest?      @relation("ApprovalTrimBooking")
+  qualityInspections  QualityInspection[]   @relation("InspectionTrimBooking")
 
   @@unique([workspaceId, trimBookingNo])
   @@index([workspaceId, status])
@@ -2349,4 +2364,214 @@ model WorkspaceStorageUsage {
   workspace            Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@map("workspace_storage_usage")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 5 - Production planning/reports and quality inspections/defects
+// ---------------------------------------------------------------------------
+
+enum ProductionSection {
+  CUTTING
+  SEWING
+  FINISHING
+  PACKING
+}
+
+enum ProductionPlanStatus {
+  DRAFT
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum ProductionReportStatus {
+  OPEN
+  CLOSED
+}
+
+enum QualityInspectionType {
+  FABRIC
+  TRIMS
+  INLINE
+  MIDLINE
+  FINAL
+  OTHER
+}
+
+enum QualityInspectionStatus {
+  SCHEDULED
+  PASS
+  FAIL
+  PENDING_REINSPECTION
+  CANCELLED
+}
+
+enum DefectSeverity {
+  MINOR
+  MAJOR
+  CRITICAL
+}
+
+enum DefectStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  CANCELLED
+}
+
+model ProductionPlan {
+  id                String               @id @default(uuid()) @db.Uuid
+  workspaceId       String               @map("workspace_id") @db.Uuid
+  orderId           String               @map("order_id") @db.Uuid
+  productionOrderId String               @unique @map("production_order_id") @db.Uuid
+  planNo            String               @map("plan_no") @db.VarChar(80)
+  plannedStartDate  DateTime?            @map("planned_start_date") @db.Date
+  plannedShipDate   DateTime?            @map("planned_ship_date") @db.Date
+  status            ProductionPlanStatus @default(DRAFT)
+  notes             String?              @db.Text
+  createdBy         String?              @map("created_by") @db.Uuid
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace         Workspace            @relation(fields: [workspaceId], references: [id])
+  order             Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder   ProductionOrder      @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  lines             ProductionPlanLine[]
+  reports           ProductionDailyReport[]
+
+  @@unique([workspaceId, planNo])
+  @@index([workspaceId, status])
+  @@index([workspaceId, orderId])
+  @@map("production_plans")
+}
+
+model ProductionPlanLine {
+  id                      String           @id @default(uuid()) @db.Uuid
+  workspaceId             String           @map("workspace_id") @db.Uuid
+  planId                  String           @map("plan_id") @db.Uuid
+  section                 ProductionSection
+  lineName                String           @map("line_name") @db.VarChar(120)
+  plannedQuantity         Decimal          @map("planned_quantity") @db.Decimal(18, 4)
+  targetEfficiencyPercent Decimal?         @map("target_efficiency_percent") @db.Decimal(6, 2)
+  plannedStartDate        DateTime?        @map("planned_start_date") @db.Date
+  plannedEndDate          DateTime?        @map("planned_end_date") @db.Date
+  remarks                 String?          @db.Text
+  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace               Workspace        @relation(fields: [workspaceId], references: [id])
+  plan                    ProductionPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, section, lineName])
+  @@index([workspaceId, section])
+  @@map("production_plan_lines")
+}
+
+model ProductionDailyReport {
+  id              String                 @id @default(uuid()) @db.Uuid
+  workspaceId     String                 @map("workspace_id") @db.Uuid
+  planId          String                 @map("plan_id") @db.Uuid
+  orderId         String                 @map("order_id") @db.Uuid
+  productionOrderId String               @map("production_order_id") @db.Uuid
+  reportNo        String                 @map("report_no") @db.VarChar(80)
+  reportDate      DateTime               @map("report_date") @db.Date
+  section         ProductionSection
+  lineName        String?                @map("line_name") @db.VarChar(120)
+  planQuantity    Decimal                @map("plan_quantity") @db.Decimal(18, 4)
+  actualQuantity  Decimal                @map("actual_quantity") @db.Decimal(18, 4)
+  manpower        Int?
+  workingMinutes  Int                    @default(480) @map("working_minutes")
+  downtimeMinutes Int                    @default(0) @map("downtime_minutes")
+  delayReason     String?                @map("delay_reason") @db.Text
+  remarks         String?                @db.Text
+  status          ProductionReportStatus @default(OPEN)
+  reportedBy      String?                @map("reported_by") @db.Uuid
+  closedBy        String?                @map("closed_by") @db.Uuid
+  closedAt        DateTime?              @map("closed_at") @db.Timestamptz(6)
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace       Workspace              @relation(fields: [workspaceId], references: [id])
+  plan            ProductionPlan         @relation(fields: [planId], references: [id], onDelete: Cascade)
+  order           Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder ProductionOrder        @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, reportNo])
+  @@index([workspaceId, productionOrderId, reportDate])
+  @@index([workspaceId, reportDate, section])
+  @@map("production_daily_reports")
+}
+
+model QualityInspection {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  workspaceId        String                  @map("workspace_id") @db.Uuid
+  inspectionNo       String                  @map("inspection_no") @db.VarChar(80)
+  orderId            String                  @map("order_id") @db.Uuid
+  productionOrderId  String                  @map("production_order_id") @db.Uuid
+  fabricBookingId    String?                 @map("fabric_booking_id") @db.Uuid
+  trimBookingId      String?                 @map("trim_booking_id") @db.Uuid
+  type               QualityInspectionType
+  status             QualityInspectionStatus @default(SCHEDULED)
+  scheduledDate      DateTime?               @map("scheduled_date") @db.Date
+  inspectionDate     DateTime?               @map("inspection_date") @db.Date
+  lotQuantity        Decimal?                @map("lot_quantity") @db.Decimal(18, 4)
+  inspectionQuantity Decimal?                @map("inspection_quantity") @db.Decimal(18, 4)
+  sampleSize         Int?                    @map("sample_size")
+  aqlStandard        String?                 @map("aql_standard") @db.VarChar(80)
+  inspectorName      String?                 @map("inspector_name") @db.VarChar(160)
+  inspectionCompany  String?                 @map("inspection_company") @db.VarChar(200)
+  result             String?                 @db.Text
+  remarks            String?                 @db.Text
+  reportDocumentId   String?                 @map("report_document_id") @db.Uuid
+  reinspectionOfId   String?                 @map("reinspection_of_id") @db.Uuid
+  createdBy          String?                 @map("created_by") @db.Uuid
+  createdAt          DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace          Workspace               @relation(fields: [workspaceId], references: [id])
+  order              Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder    ProductionOrder         @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  fabricBooking      FabricBooking?          @relation("InspectionFabricBooking", fields: [fabricBookingId], references: [id], onDelete: SetNull)
+  trimBooking        TrimBooking?            @relation("InspectionTrimBooking", fields: [trimBookingId], references: [id], onDelete: SetNull)
+  reinspectionOf     QualityInspection?      @relation("InspectionReinspection", fields: [reinspectionOfId], references: [id], onDelete: SetNull)
+  reinspections      QualityInspection[]     @relation("InspectionReinspection")
+  defects            QualityDefect[]
+
+  @@unique([workspaceId, inspectionNo])
+  @@index([workspaceId, status, scheduledDate])
+  @@index([workspaceId, type])
+  @@index([workspaceId, productionOrderId, inspectionDate])
+  @@map("quality_inspections")
+}
+
+model QualityDefect {
+  id                 String          @id @default(uuid()) @db.Uuid
+  workspaceId        String          @map("workspace_id") @db.Uuid
+  inspectionId       String          @map("inspection_id") @db.Uuid
+  orderId            String          @map("order_id") @db.Uuid
+  productionOrderId  String          @map("production_order_id") @db.Uuid
+  code               String          @db.VarChar(60)
+  description        String          @db.Text
+  severity           DefectSeverity  @default(MAJOR)
+  quantity           Int?
+  rootCause          String?         @map("root_cause") @db.Text
+  correctiveAction   String          @map("corrective_action") @db.Text
+  responsibleUserId  String?         @map("responsible_user_id") @db.Uuid
+  responsibleParty   String?         @map("responsible_party") @db.VarChar(200)
+  dueDate            DateTime        @map("due_date") @db.Date
+  status             DefectStatus    @default(OPEN)
+  reInspectionDate   DateTime?       @map("re_inspection_date") @db.Date
+  evidenceDocumentId String?         @map("evidence_document_id") @db.Uuid
+  closedBy           String?         @map("closed_by") @db.Uuid
+  closedAt           DateTime?       @map("closed_at") @db.Timestamptz(6)
+  createdBy          String?         @map("created_by") @db.Uuid
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace          Workspace       @relation(fields: [workspaceId], references: [id])
+  inspection         QualityInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  order              Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder    ProductionOrder @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([inspectionId, code])
+  @@index([workspaceId, status, dueDate])
+  @@index([workspaceId, productionOrderId])
+  @@map("quality_defects")
 }

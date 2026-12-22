@@ -12,6 +12,9 @@ export type NavIcon =
   | 'samples'
   | 'materials'
   | 'approvals'
+  | 'production_monitor'
+  | 'quality'
+  | 'risk'
   | 'templates'
   | 'catalog'
   | 'buyers'
@@ -76,6 +79,23 @@ export function buildNavigation(workspaceId: string, access: WorkspaceAccess): N
     (features['module.samples']?.enabled || features['module.materials']?.enabled || features['module.orders']?.enabled)
   ) {
     merchandising.push({ href: base + '/approvals', label: 'Buyer approvals', icon: 'approvals' });
+  }
+  if (features['module.production']?.enabled && permissions.has('production_report.read')) {
+    merchandising.push({ href: base + '/production', label: 'Production', icon: 'production_monitor' });
+  }
+  if (
+    features['module.quality']?.enabled &&
+    (permissions.has('quality_inspection.read') || permissions.has('defect.read'))
+  ) {
+    merchandising.push({ href: base + '/quality', label: 'Quality', icon: 'quality' });
+  }
+  if (
+    permissions.has('order.read') &&
+    (features['module.tna']?.enabled ||
+      features['module.production']?.enabled ||
+      features['module.quality']?.enabled)
+  ) {
+    merchandising.push({ href: base + '/risk', label: 'Order risk', icon: 'risk' });
   }
   if (features['module.tna']?.enabled && permissions.has('tna.read')) {
     merchandising.push({ href: base + '/templates', label: 'T&A templates', icon: 'templates' });

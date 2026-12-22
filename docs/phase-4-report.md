@@ -1,6 +1,6 @@
 # Phase 4 implementation report - Samples, buyer approvals, lab dips, fabric and trims
 
-**Status:** Phase 4 implemented, verified locally and submitted for review. Phase 1 remains deployed live at `https://gmms.clothcalc.workers.dev`; Phase 2, Phase 3 and Phase 4 have been verified against the local PostgreSQL database and have not been applied or deployed to the live Supabase/Cloudflare environment yet. Phase 5 has not started.
+**Status:** Phase 4 implemented, verified locally and submitted for review. Phase 1 remains deployed live at `https://gmms.clothcalc.workers.dev`; Phase 2, Phase 3 and Phase 4 have been verified against the local PostgreSQL database and have not been applied or deployed to the live Supabase/Cloudflare environment yet. **Update (2026-12-22):** Phase 5 (production plans/reports, quality inspections/defects and combined order risk) was subsequently implemented and verified locally; see [phase-5-report.md](phase-5-report.md). Phase 6 has not started.
 **Date:** 2026-12-22
 **Scope source:** Phase 4 outcomes and exit gate in [09-delivery-roadmap.md](09-delivery-roadmap.md), with the workflow designs in [03-factory-workflow.md](03-factory-workflow.md), [04-buying-house-workflow.md](04-buying-house-workflow.md) and [07-data-model.md](07-data-model.md).
 

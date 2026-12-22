@@ -72,7 +72,10 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
     summary.followUpWorklist ? { label: 'Follow-up worklist', href: base + '/follow-ups' } : null,
     summary.samples ? { label: 'Samples', href: base + '/samples' } : null,
     summary.materials ? { label: 'Materials', href: base + '/materials' } : null,
-    summary.approvals ? { label: 'Buyer approvals', href: base + '/approvals' } : null
+    summary.approvals ? { label: 'Buyer approvals', href: base + '/approvals' } : null,
+    summary.production ? { label: 'Production', href: base + '/production' } : null,
+    summary.quality ? { label: 'Quality', href: base + '/quality' } : null,
+    summary.operationsRisk ? { label: 'Order risk', href: base + '/risk' } : null
   ].filter((action): action is { label: string; href: string } => action !== null);
 
   const periodText = subscription
@@ -91,7 +94,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Workspace overview</p>
           <h1 className="mt-2 font-display text-[2.35rem] font-semibold leading-tight tracking-[-0.025em] text-ink">Welcome back, {session.user.name.split(' ')[0]}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">Keep inquiries, costing, quotations, orders, T&amp;A, daily follow-ups, samples, materials and buyer approvals current. Phase 4 adds sample revisions, lab dip rounds, fabric and trim deliveries and storage usage tracking.</p>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">Keep inquiries, costing, quotations, orders, T&amp;A, daily follow-ups, samples, materials, buyer approvals, production and quality current. Phase 5 adds production plans and daily reports, quality inspections, corrective actions and combined order risk.</p>
         </div>
         {quickActions.length > 0 ? (
           <div className="flex flex-wrap gap-2">
@@ -369,6 +372,183 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
         </section>
       ) : null}
 
+      {summary.production || summary.quality || summary.operationsRisk ? (
+        <section aria-label="Production, quality and order risk" className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+            {summary.production ? (
+              <>
+                <Link href={base + '/production'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Production plans</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-ink">{summary.production.activePlans}</p>
+                  <p className="mt-2 text-xs text-faint">Active - {summary.production.withPlan} planned, {summary.production.noPlan} without plan</p>
+                </Link>
+                <Link href={base + '/production?delayed=1'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Production at risk</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-red">{summary.production.delayedPlans}</p>
+                  <p className="mt-2 text-xs text-faint">Critical {summary.production.criticalPlans} - low efficiency {summary.production.lowEfficiencyPlans}</p>
+                </Link>
+                <Link href={base + '/production'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Today&apos;s output</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-ink">{summary.production.todayEfficiencyPercent}%</p>
+                  <p className="mt-2 text-xs text-faint">Actual {summary.production.todayActualQuantity} / plan {summary.production.todayPlanQuantity}</p>
+                </Link>
+              </>
+            ) : null}
+            {summary.quality ? (
+              <>
+                <Link href={base + '/quality'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Quality inspections</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-ink">{summary.quality.totalInspections}</p>
+                  <p className="mt-2 text-xs text-faint">Pass rate {summary.quality.passRatePercent}% - scheduled {summary.quality.scheduled}, overdue {summary.quality.overdueScheduled}</p>
+                </Link>
+                <Link href={base + '/quality'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Failed inspections</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-red">{summary.quality.failed}</p>
+                  <p className="mt-2 text-xs text-faint">Failed final {summary.quality.failedFinal} - pending re-inspection {summary.quality.pendingReinspection}</p>
+                </Link>
+                <Link href={base + '/quality/defects'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Open corrective actions</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-red">{summary.quality.openDefects}</p>
+                  <p className="mt-2 text-xs text-faint">Overdue {summary.quality.overdueDefects} - critical {summary.quality.criticalOpenDefects}</p>
+                </Link>
+              </>
+            ) : null}
+            {summary.operationsRisk ? (
+              <>
+                <Link href={base + '/risk?severity=CRITICAL'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Critical risks</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-red">{summary.operationsRisk.criticalCount}</p>
+                  <p className="mt-2 text-xs text-faint">Combined across {summary.operationsRisk.count} risk group(s)</p>
+                </Link>
+                <Link href={base + '/risk?severity=WARNING'} className="gmms-card group p-4 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
+                  <p className="gmms-label">Warnings</p>
+                  <p className="mt-2 font-display text-[1.9rem] font-semibold leading-none text-[#6E4E14]">{summary.operationsRisk.warningCount}</p>
+                  <p className="mt-2 text-xs text-faint">T&amp;A, approvals, materials, production, quality</p>
+                </Link>
+              </>
+            ) : null}
+          </div>
+
+          <div className="grid gap-6 xl:grid-cols-3">
+            {summary.production ? (
+              <article className="gmms-card overflow-hidden">
+                <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
+                  <div>
+                    <h2 className="font-display text-xl tracking-tight text-ink">Production watchlist</h2>
+                    <p className="mt-1 text-xs text-faint">Plans at risk or awaiting a plan</p>
+                  </div>
+                  <Link href={base + '/production'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Open production</Link>
+                </div>
+                {summary.production.items.length === 0 ? (
+                  <p className="px-5 py-5 text-sm text-muted">No production orders yet.</p>
+                ) : (
+                  <ul className="divide-y divide-line/70">
+                    {summary.production.items.slice(0, 6).map((item) => (
+                      <li key={item.productionOrderId}>
+                        <Link href={base + '/production/' + item.productionOrderId} className="block px-5 py-2.5 hover:bg-surface2/70">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-semibold text-ink">{item.productionOrderNo} - {item.factoryName}</p>
+                            <span className={item.riskSeverity === 'CRITICAL' ? 'shrink-0 text-xs font-semibold text-red' : item.riskSeverity === 'WARNING' ? 'shrink-0 text-xs font-semibold text-[#6E4E14]' : 'shrink-0 text-xs font-semibold text-muted'}>
+                              {item.riskSeverity === 'NONE' ? 'On track' : item.riskSeverity === 'CRITICAL' ? 'Critical' : 'Warning'}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-faint">
+                            {item.orderNo} / {item.buyerName}
+                            {item.planNo ? ' - ' + item.planNo + ', eff. ' + item.efficiencyPercent + '%, WIP ' + item.wipQuantity : ' - no plan yet'}
+                          </p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            ) : null}
+            {summary.quality ? (
+              <article className="gmms-card overflow-hidden">
+                <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
+                  <div>
+                    <h2 className="font-display text-xl tracking-tight text-ink">Quality exceptions</h2>
+                    <p className="mt-1 text-xs text-faint">Failed inspections and overdue corrective actions</p>
+                  </div>
+                  <Link href={base + '/quality'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Open quality</Link>
+                </div>
+                {summary.quality.defects.length === 0 && summary.quality.inspections.length === 0 ? (
+                  <p className="px-5 py-5 text-sm text-muted">No open quality exceptions.</p>
+                ) : (
+                  <ul className="divide-y divide-line/70">
+                    {summary.quality.defects.slice(0, 4).map((defect) => (
+                      <li key={'defect-' + defect.id}>
+                        <Link href={base + '/quality/defects/' + defect.id} className="block px-5 py-2.5 hover:bg-surface2/70">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-semibold text-ink">{defect.code} - {defect.description}</p>
+                            <span className={defect.overdue ? 'shrink-0 text-xs font-semibold text-red' : 'shrink-0 text-xs font-semibold text-muted'}>
+                              {defect.overdue ? defect.overdueDays + 'd overdue' : defect.dueDate ?? '-'}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-faint">
+                            {defect.orderNo} / {defect.productionOrderNo} - {defect.inspectionNo} - {defect.severity.toLowerCase()}
+                          </p>
+                        </Link>
+                      </li>
+                    ))}
+                    {summary.quality.inspections.slice(0, 3).map((inspection) => (
+                      <li key={'inspection-' + inspection.id}>
+                        <Link href={base + '/quality/' + inspection.id} className="block px-5 py-2.5 hover:bg-surface2/70">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-semibold text-ink">{inspection.inspectionNo} - {inspection.type}</p>
+                            <span className={inspection.status === 'FAIL' || inspection.status === 'PENDING_REINSPECTION' ? 'shrink-0 text-xs font-semibold text-red' : 'shrink-0 text-xs font-semibold text-muted'}>
+                              {inspection.isScheduledOverdue ? 'Overdue' : inspection.status.replace(/_/g, ' ').toLowerCase()}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-faint">
+                            {inspection.orderNo} / {inspection.productionOrderNo} - {inspection.defectCount} defect(s)
+                          </p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            ) : null}
+            {summary.operationsRisk ? (
+              <article className="gmms-card overflow-hidden">
+                <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
+                  <div>
+                    <h2 className="font-display text-xl tracking-tight text-ink">Combined order risk</h2>
+                    <p className="mt-1 text-xs text-faint">T&amp;A, approvals, materials, production and quality</p>
+                  </div>
+                  <Link href={base + '/risk'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">Open risk view</Link>
+                </div>
+                {summary.operationsRisk.items.length === 0 ? (
+                  <p className="px-5 py-5 text-sm text-muted">No orders currently flagged at risk.</p>
+                ) : (
+                  <ul className="divide-y divide-line/70">
+                    {summary.operationsRisk.items.slice(0, 5).map((item) => (
+                      <li key={item.orderId + ':' + (item.productionOrderId ?? 'order')}>
+                        <Link href={base + '/risk'} className="block px-5 py-2.5 hover:bg-surface2/70">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-semibold text-ink">
+                              {item.orderNo}{item.productionOrderNo ? ' / ' + item.productionOrderNo : ''}
+                            </p>
+                            <span className={item.severity === 'CRITICAL' ? 'shrink-0 text-xs font-semibold text-red' : 'shrink-0 text-xs font-semibold text-[#6E4E14]'}>
+                              {item.severity === 'CRITICAL' ? 'Critical' : 'Warning'}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-faint">
+                            {item.factors[0]?.message ?? 'Risk factors detected'}
+                            {item.factors.length > 1 ? ' +' + (item.factors.length - 1) + ' more' : ''}
+                          </p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       {summary.tna ? (
         <section aria-label="T&amp;A exceptions" className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -529,8 +709,8 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
               {[
                 ['Phase 2', 'Buyer inquiry, costing, quotation and order confirmation', false],
                 ['Phase 3', 'T&A calendars, daily follow-up and notifications', false],
-                ['Phase 4', 'Sampling and material sourcing', true],
-                ['Phase 5', 'Production and quality control', true],
+                ['Phase 4', 'Sampling and material sourcing', false],
+                ['Phase 5', 'Production and quality control', false],
                 ['Phase 6', 'Shipment, documents and payment follow-up', true],
                 ['Phase 7', 'Reports and command dashboards', true],
                 ['Phase 8', 'Email delivery, advanced notifications and optimization', true]

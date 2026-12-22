@@ -26,7 +26,10 @@ export type DocumentTargetType =
   | 'LAB_DIP_ROUND'
   | 'FABRIC_BOOKING'
   | 'TRIM_BOOKING'
-  | 'APPROVAL_REQUEST';
+  | 'APPROVAL_REQUEST'
+  | 'QUALITY_INSPECTION'
+  | 'QUALITY_DEFECT'
+  | 'PRODUCTION_REPORT';
 
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
@@ -56,7 +59,10 @@ const uploadSchema = z.object({
     'LAB_DIP_ROUND',
     'FABRIC_BOOKING',
     'TRIM_BOOKING',
-    'APPROVAL_REQUEST'
+    'APPROVAL_REQUEST',
+    'QUALITY_INSPECTION',
+    'QUALITY_DEFECT',
+    'PRODUCTION_REPORT'
   ]),
   targetId: z.string().uuid('Select a valid linked record.'),
   title: requiredText(200, 'Document title'),
@@ -257,6 +263,45 @@ async function resolveTarget(
       inquiryId: booking.order.sourceInquiryId,
       orderId: booking.orderId,
       entityType: 'TRIM_BOOKING'
+    };
+  }
+  if (targetType === 'QUALITY_INSPECTION') {
+    const inspection = await tx.qualityInspection.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!inspection) throw new NotFoundError('The linked quality inspection could not be found in this workspace.');
+    return {
+      feature: 'module.quality',
+      inquiryId: inspection.order.sourceInquiryId,
+      orderId: inspection.orderId,
+      entityType: 'QUALITY_INSPECTION'
+    };
+  }
+  if (targetType === 'QUALITY_DEFECT') {
+    const defect = await tx.qualityDefect.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!defect) throw new NotFoundError('The linked quality defect could not be found in this workspace.');
+    return {
+      feature: 'module.quality',
+      inquiryId: defect.order.sourceInquiryId,
+      orderId: defect.orderId,
+      entityType: 'QUALITY_DEFECT'
+    };
+  }
+  if (targetType === 'PRODUCTION_REPORT') {
+    const report = await tx.productionDailyReport.findFirst({
+      where: { id: targetId, workspaceId },
+      select: { id: true, orderId: true, order: { select: { sourceInquiryId: true } } }
+    });
+    if (!report) throw new NotFoundError('The linked production report could not be found in this workspace.');
+    return {
+      feature: 'module.production',
+      inquiryId: report.order.sourceInquiryId,
+      orderId: report.orderId,
+      entityType: 'PRODUCTION_REPORT'
     };
   }
   if (targetType === 'APPROVAL_REQUEST') {

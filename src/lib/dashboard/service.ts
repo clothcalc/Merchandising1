@@ -23,6 +23,15 @@ import {
   computeSampleTimelineState,
   dateOnly
 } from '../workflow/materials-calc';
+import { buildProductionPlanView } from '../workflow/production';
+import {
+  computeDefectOverdueState,
+  computeInspectionPassRate
+} from '../workflow/production-calc';
+import {
+  computeOperationsRiskInTx,
+  type OperationsRiskItem
+} from '../workflow/operations-risk';
 
 export type DashboardTnaItem = {
   id: string;
@@ -207,6 +216,92 @@ export type DashboardSummary = {
       overdueDays: number;
     }>;
   } | null;
+  production: {
+    today: string;
+    productionOrders: number;
+    withPlan: number;
+    noPlan: number;
+    activePlans: number;
+    delayedPlans: number;
+    criticalPlans: number;
+    lowEfficiencyPlans: number;
+    todayPlanQuantity: number;
+    todayActualQuantity: number;
+    todayEfficiencyPercent: number;
+    items: Array<{
+      productionOrderId: string;
+      productionOrderNo: string;
+      orderId: string;
+      orderNo: string;
+      buyerName: string;
+      factoryName: string;
+      planId: string | null;
+      planNo: string | null;
+      planStatus: string | null;
+      riskSeverity: 'NONE' | 'WARNING' | 'CRITICAL';
+      riskMessage: string | null;
+      plannedLineTotal: number;
+      totalPlanQuantity: number;
+      totalActualQuantity: number;
+      efficiencyPercent: number;
+      wipQuantity: number;
+      reportCount: number;
+      lastReportDate: string | null;
+      plannedShipDate: string | null;
+    }>;
+  } | null;
+  quality: {
+    today: string;
+    totalInspections: number;
+    scheduled: number;
+    overdueScheduled: number;
+    passed: number;
+    failed: number;
+    pendingReinspection: number;
+    failedFinal: number;
+    passRatePercent: number;
+    openDefects: number;
+    overdueDefects: number;
+    criticalOpenDefects: number;
+    inspections: Array<{
+      id: string;
+      inspectionNo: string;
+      type: string;
+      status: string;
+      orderId: string;
+      orderNo: string;
+      buyerName: string;
+      productionOrderNo: string;
+      factoryName: string;
+      scheduledDate: string | null;
+      inspectionDate: string | null;
+      isScheduledOverdue: boolean;
+      defectCount: number;
+    }>;
+    defects: Array<{
+      id: string;
+      code: string;
+      description: string;
+      severity: string;
+      status: string;
+      dueDate: string | null;
+      overdue: boolean;
+      overdueDays: number;
+      inspectionId: string;
+      inspectionNo: string;
+      inspectionType: string;
+      orderId: string;
+      orderNo: string;
+      productionOrderNo: string;
+    }>;
+  } | null;
+  operationsRisk: {
+    today: string;
+    count: number;
+    criticalCount: number;
+    warningCount: number;
+    items: OperationsRiskItem[];
+  } | null;
 };
 
 export async function getDashboardSummary(access: WorkspaceAccess): Promise<DashboardSummary> {
@@ -231,6 +326,17 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
     (features['module.samples']?.enabled === true ||
       features['module.materials']?.enabled === true ||
       features['module.orders']?.enabled === true);
+  const productionEnabled =
+    features['module.production']?.enabled === true && access.permissions.has('production_report.read');
+  const qualityEnabled =
+    features['module.quality']?.enabled === true &&
+    (access.permissions.has('quality_inspection.read') || access.permissions.has('defect.read'));
+  const operationsRiskEnabled =
+    access.permissions.has('order.read') &&
+    (features['module.orders']?.enabled === true ||
+      features['module.tna']?.enabled === true ||
+      features['module.production']?.enabled === true ||
+      features['module.quality']?.enabled === true);
   const now = new Date();
   const weekAhead = addDays(now, 7);
   const nowIso = now;
@@ -941,6 +1047,244 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
         })()
       : null;
 
+    const [productionOrderRows, qualityInspectionRows, qualityDefectRows, operationsRiskItems] = await Promise.all([
+      productionEnabled
+        ? tx.productionOrder.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              factory: { select: { id: true, name: true } },
+              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
+              productionPlan: {
+                include: {
+                  lines: { orderBy: [{ section: 'asc' }, { lineName: 'asc' }] },
+                  reports: { orderBy: [{ reportDate: 'asc' }, { createdAt: 'asc' }] }
+                }
+              }
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: 300
+          })
+        : Promise.resolve([]),
+      qualityEnabled && access.permissions.has('quality_inspection.read')
+        ? tx.qualityInspection.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
+              productionOrder: { select: { productionOrderNo: true, factory: { select: { name: true } } } },
+              _count: { select: { defects: true } }
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      qualityEnabled && access.permissions.has('defect.read')
+        ? tx.qualityDefect.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              inspection: { select: { id: true, inspectionNo: true, type: true } },
+              order: { select: { id: true, orderNo: true } },
+              productionOrder: { select: { productionOrderNo: true } }
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      operationsRiskEnabled
+        ? computeOperationsRiskInTx(tx, access.workspace.id, today)
+        : Promise.resolve([])
+    ]);
+
+    const production = productionEnabled
+      ? (() => {
+          const mapped = productionOrderRows.map((productionOrderRow) => {
+            const plan = productionOrderRow.productionPlan
+              ? buildProductionPlanView(productionOrderRow.productionPlan, today)
+              : null;
+            return {
+              productionOrder: productionOrderRow,
+              plan
+            };
+          });
+          const items = mapped
+            .map(({ productionOrder: row, plan }) => ({
+              productionOrderId: row.id,
+              productionOrderNo: row.productionOrderNo,
+              orderId: row.orderId,
+              orderNo: row.order.orderNo,
+              buyerName: row.order.buyer.name,
+              factoryName: row.factory.name,
+              planId: plan?.id ?? null,
+              planNo: plan?.planNo ?? null,
+              planStatus: plan?.status ?? null,
+              riskSeverity: plan?.risk.severity ?? ('NONE' as const),
+              riskMessage: plan?.risk.severity && plan.risk.severity !== 'NONE' ? plan.risk.message : null,
+              plannedLineTotal: plan?.plannedLineTotal ?? 0,
+              totalPlanQuantity: plan?.summary.totalPlanQuantity ?? 0,
+              totalActualQuantity: plan?.summary.totalActualQuantity ?? 0,
+              efficiencyPercent: plan?.summary.overallEfficiencyPercent ?? 0,
+              wipQuantity: plan?.summary.totalWipQuantity ?? 0,
+              reportCount: plan?.summary.reportCount ?? 0,
+              lastReportDate: plan?.summary.lastReportDate ?? null,
+              plannedShipDate: plan?.plannedShipDate ? plan.plannedShipDate.toISOString().slice(0, 10) : null
+            }))
+            .sort((a, b) => {
+              const rank = (severity: string, hasPlan: boolean) =>
+                severity === 'CRITICAL' ? 0 : severity === 'WARNING' ? 1 : hasPlan ? 3 : 2;
+              const diff = rank(a.riskSeverity, !!a.planId) - rank(b.riskSeverity, !!b.planId);
+              if (diff !== 0) return diff;
+              return a.productionOrderNo.localeCompare(b.productionOrderNo);
+            });
+          const todayReports = mapped.flatMap(({ plan }) =>
+            plan ? plan.reports.filter((report) => report.reportDateString === today) : []
+          );
+          const todayPlanQuantity = Math.round(
+            todayReports.reduce((sum, report) => sum + report.planQuantityNumber, 0) * 10000
+          ) / 10000;
+          const todayActualQuantity = Math.round(
+            todayReports.reduce((sum, report) => sum + report.actualQuantityNumber, 0) * 10000
+          ) / 10000;
+          return {
+            today,
+            productionOrders: mapped.length,
+            withPlan: mapped.filter((entry) => !!entry.plan).length,
+            noPlan: mapped.filter((entry) => !entry.plan).length,
+            activePlans: mapped.filter((entry) => entry.plan?.status === 'ACTIVE').length,
+            delayedPlans: mapped.filter((entry) => entry.plan && entry.plan.risk.severity !== 'NONE').length,
+            criticalPlans: mapped.filter((entry) => entry.plan?.risk.severity === 'CRITICAL').length,
+            lowEfficiencyPlans: mapped.filter((entry) => entry.plan?.risk.lowEfficiency).length,
+            todayPlanQuantity,
+            todayActualQuantity,
+            todayEfficiencyPercent:
+              todayPlanQuantity > 0
+                ? Math.round((todayActualQuantity / todayPlanQuantity) * 10000) / 100
+                : 0,
+            items: items.slice(0, 10)
+          };
+        })()
+      : null;
+
+    const quality = qualityEnabled
+      ? (() => {
+          const inspections = qualityInspectionRows.map((inspection) => ({
+            ...inspection,
+            scheduledDateString: inspection.scheduledDate
+              ? inspection.scheduledDate.toISOString().slice(0, 10)
+              : null,
+            inspectionDateString: inspection.inspectionDate
+              ? inspection.inspectionDate.toISOString().slice(0, 10)
+              : null,
+            isScheduledOverdue:
+              inspection.status === 'SCHEDULED' &&
+              !!inspection.scheduledDate &&
+              inspection.scheduledDate.toISOString().slice(0, 10) < today
+          }));
+          const defects = qualityDefectRows.map((defect) => {
+            const overdue = computeDefectOverdueState(defect.dueDate, defect.status, today);
+            return {
+              ...defect,
+              dueDateString: defect.dueDate.toISOString().slice(0, 10),
+              overdue
+            };
+          });
+          const passRate = computeInspectionPassRate(inspections);
+          const openDefects = defects.filter((defect) => defect.status === 'OPEN' || defect.status === 'IN_PROGRESS');
+          const inspectionItems = inspections
+            .filter(
+              (inspection) =>
+                inspection.status === 'FAIL' ||
+                inspection.status === 'PENDING_REINSPECTION' ||
+                inspection.isScheduledOverdue ||
+                inspection.status === 'SCHEDULED'
+            )
+            .sort((a, b) => {
+              const rank = (inspection: typeof inspections[number]) =>
+                inspection.status === 'FAIL' || inspection.status === 'PENDING_REINSPECTION'
+                  ? 0
+                  : inspection.isScheduledOverdue
+                    ? 1
+                    : 2;
+              const diff = rank(a) - rank(b);
+              if (diff !== 0) return diff;
+              return (a.scheduledDateString ?? a.inspectionDateString ?? '').localeCompare(
+                b.scheduledDateString ?? b.inspectionDateString ?? ''
+              );
+            })
+            .slice(0, 8)
+            .map((inspection) => ({
+              id: inspection.id,
+              inspectionNo: inspection.inspectionNo,
+              type: inspection.type,
+              status: inspection.status,
+              orderId: inspection.orderId,
+              orderNo: inspection.order.orderNo,
+              buyerName: inspection.order.buyer.name,
+              productionOrderNo: inspection.productionOrder.productionOrderNo,
+              factoryName: inspection.productionOrder.factory.name,
+              scheduledDate: inspection.scheduledDateString,
+              inspectionDate: inspection.inspectionDateString,
+              isScheduledOverdue: inspection.isScheduledOverdue,
+              defectCount: inspection._count.defects
+            }));
+          const defectItems = defects
+            .filter((defect) => defect.status === 'OPEN' || defect.status === 'IN_PROGRESS')
+            .sort((a, b) => {
+              if (a.overdue.isOverdue !== b.overdue.isOverdue) return a.overdue.isOverdue ? -1 : 1;
+              if (a.severity !== b.severity) {
+                const rank = (severity: string) => (severity === 'CRITICAL' ? 0 : severity === 'MAJOR' ? 1 : 2);
+                return rank(a.severity) - rank(b.severity);
+              }
+              return a.dueDateString.localeCompare(b.dueDateString);
+            })
+            .slice(0, 8)
+            .map((defect) => ({
+              id: defect.id,
+              code: defect.code,
+              description: defect.description,
+              severity: defect.severity,
+              status: defect.status,
+              dueDate: defect.dueDateString,
+              overdue: defect.overdue.isOverdue,
+              overdueDays: defect.overdue.overdueDays,
+              inspectionId: defect.inspection.id,
+              inspectionNo: defect.inspection.inspectionNo,
+              inspectionType: defect.inspection.type,
+              orderId: defect.orderId,
+              orderNo: defect.order.orderNo,
+              productionOrderNo: defect.productionOrder.productionOrderNo
+            }));
+          return {
+            today,
+            totalInspections: inspections.length,
+            scheduled: inspections.filter((inspection) => inspection.status === 'SCHEDULED').length,
+            overdueScheduled: inspections.filter((inspection) => inspection.isScheduledOverdue).length,
+            passed: passRate.passed,
+            failed: passRate.failed,
+            pendingReinspection: inspections.filter((inspection) => inspection.status === 'PENDING_REINSPECTION').length,
+            failedFinal: inspections.filter(
+              (inspection) =>
+                inspection.type === 'FINAL' &&
+                (inspection.status === 'FAIL' || inspection.status === 'PENDING_REINSPECTION')
+            ).length,
+            passRatePercent: passRate.passRatePercent,
+            openDefects: openDefects.length,
+            overdueDefects: openDefects.filter((defect) => defect.overdue.isOverdue).length,
+            criticalOpenDefects: openDefects.filter((defect) => defect.severity === 'CRITICAL').length,
+            inspections: inspectionItems,
+            defects: defectItems
+          };
+        })()
+      : null;
+
+    const operationsRisk = operationsRiskEnabled
+      ? {
+          today,
+          count: operationsRiskItems.length,
+          criticalCount: operationsRiskItems.filter((item) => item.severity === 'CRITICAL').length,
+          warningCount: operationsRiskItems.filter((item) => item.severity === 'WARNING').length,
+          items: operationsRiskItems
+        }
+      : null;
+
     return {
       counts: { buyers, factories, suppliers, communications, activeMembers, pendingInvitations },
       followUps,
@@ -953,7 +1297,10 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
       notifications,
       samples,
       materials,
-      approvals
+      approvals,
+      production,
+      quality,
+      operationsRisk
     };
   });
 }
