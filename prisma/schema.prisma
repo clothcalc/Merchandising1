@@ -207,6 +207,7 @@ enum ReminderRuleType {
 enum NotificationChannel {
   IN_APP
   EMAIL
+  WHATSAPP
 }
 
 enum NotificationDeliveryStatus {
@@ -287,15 +288,24 @@ model LoginAttempt {
 }
 
 model MailOutbox {
-  id        String   @id @default(uuid()) @db.Uuid
-  toEmail   String   @map("to_email") @db.VarChar(320)
-  subject   String   @db.VarChar(300)
-  textBody  String   @map("text_body") @db.Text
-  htmlBody  String?  @map("html_body") @db.Text
-  category  String   @db.VarChar(64)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                String   @id @default(uuid()) @db.Uuid
+  toEmail           String   @map("to_email") @db.VarChar(320)
+  subject           String   @db.VarChar(300)
+  textBody          String   @map("text_body") @db.Text
+  htmlBody          String?  @map("html_body") @db.Text
+  category          String   @db.VarChar(64)
+  replyTo           String?  @map("reply_to") @db.VarChar(320)
+  status            String   @default("QUEUED") @db.VarChar(20)
+  attempts          Int      @default(0)
+  lastError         String?  @map("last_error") @db.Text
+  nextAttemptAt     DateTime? @map("next_attempt_at") @db.Timestamptz(6)
+  sentAt            DateTime? @map("sent_at") @db.Timestamptz(6)
+  provider          String?  @db.VarChar(40)
+  providerMessageId String?  @map("provider_message_id") @db.VarChar(200)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([createdAt])
+  @@index([status, nextAttemptAt])
   @@map("mail_outbox")
 }
 
@@ -697,6 +707,7 @@ model Subscription {
   trialEnd           DateTime?           @map("trial_end") @db.Timestamptz(6)
   graceEndsAt        DateTime?           @map("grace_ends_at") @db.Timestamptz(6)
   cancelAtPeriodEnd  Boolean             @default(false) @map("cancel_at_period_end")
+  scheduledPlanVersionId String?         @map("scheduled_plan_version_id") @db.Uuid
   cancelledAt        DateTime?           @map("cancelled_at") @db.Timestamptz(6)
   endedAt            DateTime?           @map("ended_at") @db.Timestamptz(6)
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1884,6 +1895,7 @@ model NotificationPreference {
   userId             String    @map("user_id") @db.Uuid
   inAppEnabled       Boolean   @default(true) @map("in_app_enabled")
   emailEnabled       Boolean   @default(false) @map("email_enabled")
+  whatsappEnabled    Boolean   @default(false) @map("whatsapp_enabled")
   remindersEnabled   Boolean   @default(true) @map("reminders_enabled")
   escalationsEnabled Boolean   @default(true) @map("escalations_enabled")
   dailyDigestEnabled Boolean   @default(false) @map("daily_digest_enabled")
@@ -1904,6 +1916,7 @@ model ReminderRule {
   offsetDays         Int             @default(0) @map("offset_days")
   inAppEnabled       Boolean         @default(true) @map("in_app_enabled")
   emailEnabled       Boolean         @default(false) @map("email_enabled")
+  whatsappEnabled    Boolean         @default(false) @map("whatsapp_enabled")
   escalateToManagers Boolean         @default(false) @map("escalate_to_managers")
   isActive           Boolean         @default(true) @map("is_active")
   isSystem           Boolean         @default(false) @map("is_system")
@@ -1932,6 +1945,8 @@ model NotificationDelivery {
   notificationId String?                   @unique @map("notification_id") @db.Uuid
   attempts      Int                        @default(0)
   error         String?                    @db.Text
+  payload       Json?                      @db.JsonB
+  nextAttemptAt DateTime?                  @map("next_attempt_at") @db.Timestamptz(6)
   processedAt   DateTime?                  @map("processed_at") @db.Timestamptz(6)
   createdAt     DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
   workspace     Workspace                  @relation(fields: [workspaceId], references: [id])
@@ -2827,4 +2842,116 @@ model PaymentReceipt {
   @@index([workspaceId, invoiceId])
   @@index([workspaceId, status, receivedDate])
   @@map("payment_receipts")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 8 - payment gateways, checkout sessions, webhook inbox and manual transfers
+// ---------------------------------------------------------------------------
+
+enum PaymentGatewayMode {
+  SANDBOX
+  LIVE
+}
+
+enum CheckoutSessionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  EXPIRED
+  CANCELLED
+}
+
+enum ManualTransferStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+model PaymentGatewayConfig {
+  id           String             @id @default(uuid()) @db.Uuid
+  provider     String             @unique @db.VarChar(40)
+  label        String             @db.VarChar(120)
+  enabled      Boolean            @default(false)
+  mode         PaymentGatewayMode @default(SANDBOX)
+  countries    String[]           @default([])
+  currencies   String[]           @default([])
+  priority     Int                @default(100)
+  instructions String?            @db.Text
+  config       Json?              @db.JsonB
+  updatedBy    String?            @map("updated_by") @db.Uuid
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("payment_gateway_configs")
+}
+
+model CheckoutSession {
+  id          String                @id @default(uuid()) @db.Uuid
+  workspaceId String                @map("workspace_id") @db.Uuid
+  invoiceId   String                @map("invoice_id") @db.Uuid
+  provider    String                @db.VarChar(40)
+  reference   String                @unique @db.VarChar(80)
+  status      CheckoutSessionStatus @default(PENDING)
+  amount      Decimal               @db.Decimal(18, 4)
+  currency    String                @db.Char(3)
+  checkoutUrl String?               @map("checkout_url") @db.Text
+  providerRef String?               @map("provider_ref") @db.VarChar(200)
+  metadata    Json?                 @db.JsonB
+  expiresAt   DateTime?             @map("expires_at") @db.Timestamptz(6)
+  createdBy   String?               @map("created_by") @db.Uuid
+  completedAt DateTime?             @map("completed_at") @db.Timestamptz(6)
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([workspaceId, invoiceId, status])
+  @@index([workspaceId, createdAt])
+  @@map("checkout_sessions")
+}
+
+model WebhookEvent {
+  id          String             @id @default(uuid()) @db.Uuid
+  provider    String             @db.VarChar(40)
+  eventId     String             @map("event_id") @db.VarChar(200)
+  eventType   String?            @map("event_type") @db.VarChar(80)
+  status      WebhookEventStatus @default(RECEIVED)
+  payload     Json?              @db.JsonB
+  error       String?            @db.Text
+  processedAt DateTime?          @map("processed_at") @db.Timestamptz(6)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([provider, eventId])
+  @@index([provider, createdAt])
+  @@map("webhook_events")
+}
+
+model ManualTransfer {
+  id            String               @id @default(uuid()) @db.Uuid
+  workspaceId   String               @map("workspace_id") @db.Uuid
+  invoiceId     String               @map("invoice_id") @db.Uuid
+  amount        Decimal              @db.Decimal(18, 4)
+  currency      String               @db.Char(3)
+  reference     String               @db.VarChar(120)
+  bankReference String?              @map("bank_reference") @db.VarChar(200)
+  senderName    String?              @map("sender_name") @db.VarChar(200)
+  paidAt        DateTime?            @map("paid_at") @db.Date
+  proofNote     String?              @map("proof_note") @db.Text
+  status        ManualTransferStatus @default(PENDING)
+  submittedBy   String?              @map("submitted_by") @db.Uuid
+  verifiedBy    String?              @map("verified_by") @db.Uuid
+  verifiedAt    DateTime?            @map("verified_at") @db.Timestamptz(6)
+  decisionNote  String?              @map("decision_note") @db.Text
+  paymentId     String?              @map("payment_id") @db.Uuid
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([workspaceId, invoiceId, status])
+  @@index([workspaceId, status, createdAt])
+  @@map("manual_transfers")
 }

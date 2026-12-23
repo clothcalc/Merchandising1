@@ -8,16 +8,36 @@ export type MailInput = {
   text: string;
   html?: string;
   category: string;
+  /** Workspace context; when INBOUND_EMAIL_DOMAIN is configured this sets the Reply-To address. */
+  workspaceId?: string | null;
+  replyTo?: string | null;
 };
 
+/**
+ * Reply-To address used for inbound association. The workspace id is carried
+ * in the local part so the inbound webhook can route a reply to its tenant.
+ */
+export function replyToForWorkspace(workspaceId: string): string | null {
+  const domain = (process.env.INBOUND_EMAIL_DOMAIN ?? '').trim().replace(/^@/, '');
+  if (!domain) return null;
+  return 'reply+' + workspaceId + '@' + domain;
+}
+
 export async function enqueueMail(input: MailInput, db: DbClient = getSystemPrisma()): Promise<void> {
+  const replyTo =
+    input.replyTo !== undefined
+      ? input.replyTo
+      : input.workspaceId
+        ? replyToForWorkspace(input.workspaceId)
+        : null;
   await db.mailOutbox.create({
     data: {
       toEmail: input.to.trim().toLowerCase(),
       subject: input.subject,
       textBody: input.text,
       htmlBody: input.html ?? null,
-      category: input.category
+      category: input.category,
+      replyTo
     }
   });
 }

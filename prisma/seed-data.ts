@@ -446,7 +446,88 @@ export const featureSeeds: {
   { key: 'mode.buying_house', name: 'Buying-house merchandising', category: 'Operating modes', valueType: 'BOOLEAN', unit: null, quotaPeriod: null },
   { key: 'orders.active.max', name: 'Active orders', category: 'Quotas', valueType: 'QUOTA', unit: 'count', quotaPeriod: null },
   { key: 'storage.gb.max', name: 'Document storage', category: 'Quotas', valueType: 'QUOTA', unit: 'GB', quotaPeriod: null },
-  { key: 'notifications.monthly.max', name: 'Monthly notifications', category: 'Quotas', valueType: 'QUOTA', unit: 'count', quotaPeriod: 'MONTHLY' }
+  { key: 'notifications.monthly.max', name: 'Monthly notifications', category: 'Quotas', valueType: 'QUOTA', unit: 'count', quotaPeriod: 'MONTHLY' },
+  { key: 'billing.grace.days', name: 'Grace period after a failed payment', category: 'Billing', valueType: 'QUOTA', unit: 'days', quotaPeriod: null },
+  { key: 'billing.renewal_lead_days', name: 'Renewal invoice lead time', category: 'Billing', valueType: 'QUOTA', unit: 'days', quotaPeriod: null }
+];
+
+export type PaymentGatewaySeed = {
+  provider: string;
+  label: string;
+  enabled: boolean;
+  mode: 'SANDBOX' | 'LIVE';
+  countries: string[];
+  currencies: string[];
+  priority: number;
+  instructions: string | null;
+};
+
+/**
+ * Local/UAT payment gateway configuration fixtures. Availability is data:
+ * platform admins change enabled/mode/country/currency lists at runtime, and
+ * provider secrets stay in the environment, never in these rows.
+ */
+export const paymentGatewaySeeds: PaymentGatewaySeed[] = [
+  {
+    provider: 'stripe',
+    label: 'Stripe (cards and wallets)',
+    enabled: true,
+    mode: 'SANDBOX',
+    countries: [],
+    currencies: ['USD', 'EUR', 'GBP', 'BDT'],
+    priority: 10,
+    instructions: null
+  },
+  {
+    provider: 'paypal',
+    label: 'PayPal',
+    enabled: true,
+    mode: 'SANDBOX',
+    countries: [],
+    currencies: ['USD', 'EUR', 'GBP'],
+    priority: 20,
+    instructions: null
+  },
+  {
+    provider: 'sslcommerz',
+    label: 'SSLCOMMERZ',
+    enabled: true,
+    mode: 'SANDBOX',
+    countries: ['BD'],
+    currencies: ['BDT', 'USD'],
+    priority: 30,
+    instructions: null
+  },
+  {
+    provider: 'bkash',
+    label: 'bKash',
+    enabled: true,
+    mode: 'SANDBOX',
+    countries: ['BD'],
+    currencies: ['BDT'],
+    priority: 40,
+    instructions: null
+  },
+  {
+    provider: 'nagad',
+    label: 'Nagad',
+    enabled: true,
+    mode: 'SANDBOX',
+    countries: ['BD'],
+    currencies: ['BDT'],
+    priority: 50,
+    instructions: null
+  },
+  {
+    provider: 'bank_transfer',
+    label: 'Manual bank transfer',
+    enabled: true,
+    mode: 'SANDBOX',
+    countries: [],
+    currencies: [],
+    priority: 100,
+    instructions: 'Transfer the invoice amount to the GMMS bank account shown on the invoice, then submit the transfer reference for verification.'
+  }
 ];
 
 type PlanSeed = {
@@ -566,7 +647,9 @@ export function planFeatureState(audience: 'INDIVIDUAL' | 'COMPANY'): Record<str
   const state: Record<string, { enabled: boolean; limitValue: string | null }> = {};
   for (const feature of featureSeeds) {
     if (feature.valueType === 'QUOTA') {
-      state[feature.key] = { enabled: true, limitValue: null };
+      if (feature.key === 'billing.grace.days') state[feature.key] = { enabled: true, limitValue: '7' };
+      else if (feature.key === 'billing.renewal_lead_days') state[feature.key] = { enabled: true, limitValue: '3' };
+      else state[feature.key] = { enabled: true, limitValue: null };
       continue;
     }
     const isTeam = feature.key === 'module.team';

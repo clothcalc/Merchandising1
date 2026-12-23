@@ -9,6 +9,7 @@ import { requireUuid } from '../team/shared';
 import { getEntitlementSnapshot, type EntitlementFeature, type EntitlementSnapshot } from '../subscriptions/entitlements';
 import type { WorkspaceAccess } from '../auth/access';
 import { enqueueMail } from '../mail/outbox';
+import { sendWhatsAppMessage } from '../mail/whatsapp';
 import { logWorkflowEvent, requireWorkflowAccess } from './shared';
 import { seedNotificationDefaults } from './defaults';
 import { getTnaNotificationCandidates } from './tna';
@@ -28,7 +29,7 @@ export const REMINDER_RULE_TYPES = [
   'ESCALATION',
   'DAILY_DIGEST'
 ] as const;
-export const NOTIFICATION_CHANNELS = ['IN_APP', 'EMAIL'] as const;
+export const NOTIFICATION_CHANNELS = ['IN_APP', 'EMAIL', 'WHATSAPP'] as const;
 
 export type NotificationQuotaView = {
   limit: number | null;
@@ -193,6 +194,7 @@ export async function markAllNotificationsRead(userId: string, workspaceId: stri
 const preferenceSchema = z.object({
   inAppEnabled: z.boolean().optional(),
   emailEnabled: z.boolean().optional(),
+  whatsappEnabled: z.boolean().optional(),
   remindersEnabled: z.boolean().optional(),
   escalationsEnabled: z.boolean().optional(),
   dailyDigestEnabled: z.boolean().optional(),
@@ -249,6 +251,7 @@ export async function updateNotificationPreferences(
     const update: Prisma.NotificationPreferenceUpdateInput = {};
     if (data.inAppEnabled !== undefined) update.inAppEnabled = data.inAppEnabled;
     if (data.emailEnabled !== undefined) update.emailEnabled = data.emailEnabled;
+    if (data.whatsappEnabled !== undefined) update.whatsappEnabled = data.whatsappEnabled;
     if (data.remindersEnabled !== undefined) update.remindersEnabled = data.remindersEnabled;
     if (data.escalationsEnabled !== undefined) update.escalationsEnabled = data.escalationsEnabled;
     if (data.dailyDigestEnabled !== undefined) update.dailyDigestEnabled = data.dailyDigestEnabled;
@@ -260,6 +263,7 @@ export async function updateNotificationPreferences(
         userId,
         inAppEnabled: data.inAppEnabled ?? true,
         emailEnabled: data.emailEnabled ?? false,
+        whatsappEnabled: data.whatsappEnabled ?? false,
         remindersEnabled: data.remindersEnabled ?? true,
         escalationsEnabled: data.escalationsEnabled ?? true,
         dailyDigestEnabled: data.dailyDigestEnabled ?? false,
@@ -307,6 +311,7 @@ const ruleSchema = z.object({
   ),
   inAppEnabled: z.boolean().optional(),
   emailEnabled: z.boolean().optional(),
+  whatsappEnabled: z.boolean().optional(),
   escalateToManagers: z.boolean().optional()
 });
 
@@ -333,6 +338,7 @@ export async function createReminderRule(userId: string, workspaceId: string, in
           offsetDays: data.offsetDays,
           inAppEnabled: data.inAppEnabled ?? true,
           emailEnabled: data.emailEnabled ?? false,
+          whatsappEnabled: data.whatsappEnabled ?? false,
           escalateToManagers: data.escalateToManagers ?? data.ruleType === 'ESCALATION',
           isActive: true,
           isSystem: false,
@@ -396,6 +402,7 @@ export async function updateReminderRule(
       if (data.offsetDays !== undefined) update.offsetDays = data.offsetDays;
       if (data.inAppEnabled !== undefined) update.inAppEnabled = data.inAppEnabled;
       if (data.emailEnabled !== undefined) update.emailEnabled = data.emailEnabled;
+      if (data.whatsappEnabled !== undefined) update.whatsappEnabled = data.whatsappEnabled;
       if (data.escalateToManagers !== undefined) update.escalateToManagers = data.escalateToManagers;
       const updated = await tx.reminderRule.update({ where: { id: existing.id }, data: update });
       await logWorkflowEvent(tx, {
@@ -514,12 +521,20 @@ type QueuedMail = {
   subject: string;
   text: string;
   category: string;
+  workspaceId?: string;
+};
+
+type QueuedWhatsApp = {
+  deliveryId: string;
+  to: string;
+  text: string;
 };
 
 type ActiveMember = {
   id: string;
   email: string;
   name: string;
+  phone: string | null;
   roleKeys: string[];
 };
 
@@ -529,6 +544,7 @@ type PreferenceRow = Prisma.NotificationPreferenceGetPayload<Record<string, neve
 const DEFAULT_PREFERENCE = {
   inAppEnabled: true,
   emailEnabled: false,
+  whatsappEnabled: false,
   remindersEnabled: true,
   escalationsEnabled: true,
   dailyDigestEnabled: false,
@@ -537,7 +553,7 @@ const DEFAULT_PREFERENCE = {
 
 function activeMemberMaps(
   memberships: Array<{
-    user: { id: string; email: string; name: string; isActive: boolean };
+    user: { id: string; email: string; name: string; phone: string | null; isActive: boolean };
     membershipRoles: Array<{ role: { key: string } }>;
   }>
 ): { byId: Map<string, ActiveMember>; managers: string[] } {
@@ -550,6 +566,7 @@ function activeMemberMaps(
       id: membership.user.id,
       email: membership.user.email,
       name: membership.user.name,
+      phone: membership.user.phone ?? null,
       roleKeys
     });
     if (roleKeys.some((key) => key === 'owner' || key === 'individual_owner' || key === 'manager')) {
@@ -782,11 +799,12 @@ async function processWorkspaceNotifications(
     snapshot: EntitlementSnapshot;
     forceDigest: boolean;
   }
-): Promise<{ result: Omit<SchedulerRunResult, 'emailsQueued'>; mails: QueuedMail[] }> {
+): Promise<{ result: Omit<SchedulerRunResult, 'emailsQueued'>; mails: QueuedMail[]; whatsapps: QueuedWhatsApp[] }> {
   const { workspaceId, actorUserId, timeZone, now, snapshot, forceDigest } = params;
   const today = todayInTimeZone(timeZone, now);
   const errors: string[] = [];
   const mails: QueuedMail[] = [];
+  const whatsapps: QueuedWhatsApp[] = [];
 
   let ruleCount = await tx.reminderRule.count({ where: { workspaceId } });
   if (ruleCount === 0) {
@@ -801,7 +819,7 @@ async function processWorkspaceNotifications(
   const memberships = await tx.workspaceMembership.findMany({
     where: { workspaceId, status: 'ACTIVE' },
     include: {
-      user: { select: { id: true, email: true, name: true, isActive: true } },
+      user: { select: { id: true, email: true, name: true, phone: true, isActive: true } },
       membershipRoles: { include: { role: { select: { key: true } } } }
     }
   });
@@ -850,6 +868,7 @@ async function processWorkspaceNotifications(
     const channels: NotificationChannel[] = [];
     if (rule?.inAppEnabled) channels.push('IN_APP');
     if (rule?.emailEnabled) channels.push('EMAIL');
+    if (rule?.whatsappEnabled) channels.push('WHATSAPP');
     for (const recipientId of trigger.recipients) {
       const member = members.get(recipientId);
       if (!member) continue;
@@ -885,9 +904,15 @@ async function processWorkspaceNotifications(
             if (channel === 'EMAIL' && !pref.emailEnabled) {
               skipReason = 'Skipped by recipient email preference.';
             }
+            if (channel === 'WHATSAPP' && !pref.whatsappEnabled) {
+              skipReason = 'Skipped by recipient WhatsApp preference.';
+            }
           }
           if (!skipReason && channel === 'EMAIL' && !member.email) {
             skipReason = 'Recipient has no email address.';
+          }
+          if (!skipReason && channel === 'WHATSAPP' && !member.phone) {
+            skipReason = 'Recipient has no phone number.';
           }
 
           if (skipReason) {
@@ -987,7 +1012,10 @@ async function processWorkspaceNotifications(
               }
             });
             deliveriesCreated += 1;
-          } else {
+          } else if (channel === 'EMAIL') {
+            const mailText =
+              'Hello ' + member.name + ',\n\n' + trigger.body + '\n\nOpen in GMMS: ' +
+              (process.env.APP_URL ?? '') + trigger.actionUrl + '\n';
             await tx.notificationDelivery.create({
               data: {
                 workspaceId,
@@ -1000,18 +1028,47 @@ async function processWorkspaceNotifications(
                 bucketKey: trigger.bucketKey,
                 dedupeKey: deliveryDedupeKey,
                 attempts: 1,
-                processedAt: new Date(now)
+                processedAt: new Date(now),
+                payload: {
+                  to: member.email,
+                  subject: '[GMMS] ' + trigger.title,
+                  text: mailText,
+                  category: 'NOTIFICATION_REMINDER'
+                } as Prisma.InputJsonValue
               }
             });
             deliveriesCreated += 1;
             mails.push({
               to: member.email,
               subject: '[GMMS] ' + trigger.title,
-              text:
-                'Hello ' + member.name + ',\n\n' + trigger.body + '\n\nOpen in GMMS: ' +
-                (process.env.APP_URL ?? '') + trigger.actionUrl + '\n',
-              category: 'NOTIFICATION_REMINDER'
+              text: mailText,
+              category: 'NOTIFICATION_REMINDER',
+              workspaceId
             });
+          } else {
+            // WHATSAPP: delivery is attempted after the tenant transaction commits.
+            const whatsappText =
+              trigger.title + '\n' + trigger.body +
+              (trigger.actionUrl ? '\n' + (process.env.APP_URL ?? '') + trigger.actionUrl : '');
+            const whatsappPhone = member.phone ?? '';
+            const delivery = await tx.notificationDelivery.create({
+              data: {
+                workspaceId,
+                ruleId: trigger.ruleId,
+                channel: 'WHATSAPP',
+                status: 'PENDING',
+                entityType: trigger.entityType,
+                entityId: trigger.entityId,
+                recipientUserId: recipientId,
+                bucketKey: trigger.bucketKey,
+                dedupeKey: deliveryDedupeKey,
+                attempts: 0,
+                nextAttemptAt: new Date(now),
+                payload: { to: whatsappPhone, text: whatsappText } as Prisma.InputJsonValue
+              }
+            });
+            deliveriesCreated += 1;
+            whatsapps.push({ deliveryId: delivery.id, to: whatsappPhone, text: whatsappText });
           }
         } catch (error) {
           if (isUniqueViolation(error)) {
@@ -1084,7 +1141,8 @@ async function processWorkspaceNotifications(
               'Hello ' + membership.user.name + ',\n\nYou have ' + unread +
               ' unread notification' + (unread === 1 ? '' : 's') + ' in GMMS.\n\nOpen GMMS: ' +
               (process.env.APP_URL ?? '') + '/app/' + workspaceId + '/notifications\n',
-            category: 'NOTIFICATION_DIGEST'
+            category: 'NOTIFICATION_DIGEST',
+            workspaceId
           });
         }
       } catch (error) {
@@ -1122,7 +1180,8 @@ async function processWorkspaceNotifications(
       },
       errors
     },
-    mails
+    mails,
+    whatsapps
   };
 }
 
@@ -1216,6 +1275,7 @@ export async function runWorkspaceNotificationScheduler(
   const actorUserId = tenantActorId;
 
   let mails: QueuedMail[] = [];
+  let whatsapps: QueuedWhatsApp[] = [];
   let resultWithoutMails: Omit<SchedulerRunResult, 'emailsQueued'>;
   try {
     const processed = await withTenant(workspaceId, actorUserId, (tx) =>
@@ -1230,6 +1290,7 @@ export async function runWorkspaceNotificationScheduler(
     );
     resultWithoutMails = processed.result;
     mails = processed.mails;
+    whatsapps = processed.whatsapps;
   } catch (error) {
     if (options.actorUserId) throw error;
     return {
@@ -1248,7 +1309,120 @@ export async function runWorkspaceNotificationScheduler(
       resultWithoutMails.errors.push(error instanceof Error ? error.message : String(error));
     }
   }
+
+  // WhatsApp deliveries are attempted after the tenant transaction commits so a
+  // slow or failing relay never holds a database transaction open.
+  for (const message of whatsapps) {
+    try {
+      const sent = await sendWhatsAppMessage({ to: message.to, text: message.text });
+      await system.notificationDelivery.updateMany({
+        where: { id: message.deliveryId, workspaceId },
+        data: {
+          status: 'SENT',
+          attempts: 1,
+          error: null,
+          processedAt: new Date(now),
+          nextAttemptAt: null
+        }
+      });
+      void sent;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      await system.notificationDelivery.updateMany({
+        where: { id: message.deliveryId, workspaceId },
+        data: {
+          status: 'FAILED',
+          attempts: 1,
+          error: detail.slice(0, 1000),
+          processedAt: new Date(now),
+          nextAttemptAt: new Date(now.getTime() + NOTIFICATION_RETRY_BASE_MINUTES * 60_000)
+        }
+      });
+      resultWithoutMails.failed += 1;
+      if (!resultWithoutMails.errors.includes(detail)) resultWithoutMails.errors.push(detail);
+    }
+  }
   return { ...resultWithoutMails, emailsQueued };
+}
+
+export const MAX_NOTIFICATION_ATTEMPTS = 5;
+export const NOTIFICATION_RETRY_BASE_MINUTES = 5;
+
+export type NotificationRetryResult = {
+  picked: number;
+  sent: number;
+  failed: number;
+  exhausted: number;
+};
+
+/**
+ * Retries FAILED external notification deliveries (EMAIL and WHATSAPP) that
+ * carry a stored payload. Attempts are bounded and spaced with a linear
+ * backoff; once MAX_NOTIFICATION_ATTEMPTS is reached the delivery stays FAILED
+ * with no further automatic retry.
+ */
+export async function retryFailedNotificationDeliveries(
+  options: { now?: Date; limit?: number; workspaceId?: string } = {}
+): Promise<NotificationRetryResult> {
+  const system = getSystemPrisma();
+  const now = options.now ?? new Date();
+  const maxAttempts = MAX_NOTIFICATION_ATTEMPTS;
+  const due = await system.notificationDelivery.findMany({
+    where: {
+      ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),
+      status: 'FAILED',
+      channel: { in: ['EMAIL', 'WHATSAPP'] },
+      attempts: { lt: maxAttempts },
+      OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }]
+    },
+    orderBy: [{ createdAt: 'asc' }],
+    take: options.limit ?? 50
+  });
+  let sent = 0;
+  let failed = 0;
+  let exhausted = 0;
+  for (const delivery of due) {
+    const attempts = delivery.attempts + 1;
+    const payload = (delivery.payload ?? {}) as { to?: string; text?: string; subject?: string; category?: string };
+    try {
+      if (!payload.to || !payload.text) throw new Error('Delivery payload is missing recipient details.');
+      if (delivery.channel === 'WHATSAPP') {
+        await sendWhatsAppMessage({ to: payload.to, text: payload.text });
+      } else {
+        await enqueueMail(
+          {
+            to: payload.to,
+            subject: payload.subject ?? '[GMMS] Notification',
+            text: payload.text,
+            category: payload.category ?? 'NOTIFICATION_RETRY',
+            workspaceId: delivery.workspaceId
+          },
+          system
+        );
+      }
+      await system.notificationDelivery.update({
+        where: { id: delivery.id },
+        data: { status: 'SENT', attempts, error: null, processedAt: now, nextAttemptAt: null }
+      });
+      sent += 1;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      const terminal = attempts >= maxAttempts;
+      await system.notificationDelivery.update({
+        where: { id: delivery.id },
+        data: {
+          status: 'FAILED',
+          attempts,
+          error: detail.slice(0, 1000),
+          processedAt: now,
+          nextAttemptAt: terminal ? null : new Date(now.getTime() + NOTIFICATION_RETRY_BASE_MINUTES * attempts * 60_000)
+        }
+      });
+      if (terminal) exhausted += 1;
+      failed += 1;
+    }
+  }
+  return { picked: due.length, sent, failed, exhausted };
 }
 
 export async function runNotificationScheduler(

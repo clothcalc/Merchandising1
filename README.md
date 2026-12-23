@@ -1,8 +1,8 @@
 # GMMS — Garments Merchandising Management System
 
-**Stage: Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6 and Phase 7 implemented and tested locally.** Phase 0 (architecture, workflows, data model, design direction) was approved. Phase 1 is deployed at **https://gmms.clothcalc.workers.dev** (subject to the Cloudflare Workers Free plan CPU limit noted below). Phases 2, 3, 4, 5, 6 and 7 are implemented and verified against the local PostgreSQL database, documented in [docs/phase-2-report.md](docs/phase-2-report.md), [docs/phase-3-report.md](docs/phase-3-report.md), [docs/phase-4-report.md](docs/phase-4-report.md), [docs/phase-5-report.md](docs/phase-5-report.md), [docs/phase-6-report.md](docs/phase-6-report.md) and [docs/phase-7-report.md](docs/phase-7-report.md), and have not been deployed live yet. Phase 8 has not started. The eight-phase roadmap is preserved in [docs/09-delivery-roadmap.md](docs/09-delivery-roadmap.md): no phase is skipped, merged or reordered.
+**Stage: Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7 and Phase 8 implemented and tested locally.** Phase 0 (architecture, workflows, data model, design direction) was approved. Phase 1 is deployed at **https://gmms.clothcalc.workers.dev** (subject to the Cloudflare Workers Free plan CPU limit noted below). Phases 2, 3, 4, 5, 6, 7 and 8 are implemented and verified against the local PostgreSQL database, documented in [docs/phase-2-report.md](docs/phase-2-report.md), [docs/phase-3-report.md](docs/phase-3-report.md), [docs/phase-4-report.md](docs/phase-4-report.md), [docs/phase-5-report.md](docs/phase-5-report.md), [docs/phase-6-report.md](docs/phase-6-report.md), [docs/phase-7-report.md](docs/phase-7-report.md) and [docs/phase-8-report.md](docs/phase-8-report.md), and have not been deployed live yet. The eight-phase roadmap is preserved in [docs/09-delivery-roadmap.md](docs/09-delivery-roadmap.md): no phase is skipped, merged or reordered.
 
-GMMS is a subscription-based, multi-tenant SaaS ERP for individual apparel merchandisers, garment manufacturers (factory merchandising) and buying houses. The Phase 1 foundation covers the account, workspace, team, RBAC, subscription and CRM base that every later merchandising module depends on. Phase 2 adds the inquiry-to-order merchandising workflow for both factory and buying-house workspaces. Phase 3 adds T&A management, the daily follow-up log and the in-app reminder/notification system. Phase 4 adds samples, buyer approvals, lab dips, fabric and trims with material delivery reconciliation and storage usage enforcement. Phase 5 adds production plans and daily reports, quality inspections and corrective actions, and combined order risk across T&A, approvals, materials, production and quality. Phase 6 adds partial/consolidated shipments, printable commercial documents and invoice/receipt payment follow-up with aging.
+GMMS is a subscription-based, multi-tenant SaaS ERP for individual apparel merchandisers, garment manufacturers (factory merchandising) and buying houses. The Phase 1 foundation covers the account, workspace, team, RBAC, subscription and CRM base that every later merchandising module depends on. Phase 2 adds the inquiry-to-order merchandising workflow for both factory and buying-house workspaces. Phase 3 adds T&A management, the daily follow-up log and the in-app reminder/notification system. Phase 4 adds samples, buyer approvals, lab dips, fabric and trims with material delivery reconciliation and storage usage enforcement. Phase 5 adds production plans and daily reports, quality inspections and corrective actions, and combined order risk across T&A, approvals, materials, production and quality. Phase 6 adds partial/consolidated shipments, printable commercial documents and invoice/receipt payment follow-up with aging. Phase 7 adds the reconciled reporting engine, server-side exports, dashboard delivery signals and platform analytics. Phase 8 adds provider-agnostic email with inbound reply association, advanced notifications with delivery retries, and the subscription payment rail (gateways, checkout, webhooks, manual transfers, invoicing, dunning and grace).
 
 ## Phase 1 delivered
 
@@ -96,6 +96,17 @@ The detailed Phase 6 review package is [docs/phase-6-report.md](docs/phase-6-rep
 
 The detailed Phase 7 review package is [docs/phase-7-report.md](docs/phase-7-report.md).
 
+## Phase 8 delivered
+
+- **Provider-agnostic mail with retries** - every transactional message is written to `mail_outbox` and delivered by a dispatcher that resolves a provider from configuration (`outbox` default, `resend`, generic `webhook` relay). Delivery state, attempt count, provider message id and the last error live on the row; failures back off linearly (5 min x attempts) and stop at `MAX_MAIL_ATTEMPTS` (5), with a manual requeue path and an optional per-category run filter. `/api/jobs/mail` drives the queue.
+- **Inbound email association** - outbound mail sets `Reply-To: reply+<workspaceId>@<domain>` when `INBOUND_EMAIL_DOMAIN` is configured. `POST /api/webhooks/inbound-email` verifies a shared secret or HMAC-SHA256 signature over the raw body, routes the reply by address, matches the sender against active buyer/factory/supplier contacts and an `ORD-YYYY-NNNN` reference, then records an INBOUND communication linked to those records with an audit row. Forged signatures are refused; unknown senders are accepted but not associated.
+- **Advanced notifications and delivery retries** - channels are IN_APP, EMAIL and WHATSAPP. WhatsApp is an optional relay adapter configured by `WHATSAPP_WEBHOOK_URL`/`WHATSAPP_WEBHOOK_TOKEN`; deliveries are created PENDING inside the tenant transaction, attempted after commit and retried with bounded backoff. Preferences and reminder rules gained WhatsApp toggles on the notifications page.
+- **Payment gateways and checkout** - Stripe, PayPal, SSLCOMMERZ, bKash, Nagad and manual bank transfer share one adapter contract. All gateways ship in SANDBOX mode (fully local, signed simulator at `/api/payments/sandbox/checkout`); LIVE mode reads credentials only from environment variables and stays inert until they exist. Gateway availability by country and currency is checked per invoice, and gateway configuration is platform-admin-only reference data.
+- **Webhooks, invoices and settlement** - payment amounts are always recomputed from the invoice, webhooks are signature-verified and deduplicated by `(provider, eventId)` in `webhook_events`, and settlement applies in one transaction: `OPEN -> PARTIALLY_PAID -> PAID` with a recorded payment, activating or renewing the subscription on full payment. Invoices are generated from stored plan prices and seat counts with a full billing snapshot.
+- **Manual transfers, dunning and plan changes** - tenants submit a bank transfer against an invoice (the amount comes from the invoice, never the form); only platform admins can verify or reject, once, with decision audit rows. The billing job applies scheduled downgrades at period end, issues renewal invoices inside `billing.renewal_lead_days`, moves overdue subscriptions to PAST_DUE with `billing.grace.days`, and expires them to read-only EXPIRED without deleting data. Upgrades apply immediately; downgrades are scheduled. The billing page adds per-invoice gateway checkout, a transfer form, payment/transfer history and plan-change cards.
+
+The detailed Phase 8 review package is [docs/phase-8-report.md](docs/phase-8-report.md).
+
 ## Stack as built
 
 | Layer | Phase 1 implementation |
@@ -164,7 +175,7 @@ Copy-Item .env.test.example .env.test
 npm run test
 ```
 
-The script compiles all seven integration suites to `.test-dist` and runs `phase1.integration.test.js`, then `phase2.integration.test.js`, then `phase3.integration.test.js`, then `phase4.integration.test.js`, then `phase5.integration.test.js`, then `phase6.integration.test.js`, then `phase7.integration.test.js` in one process with `--env-file=.env.test`. This avoids test runner child-process isolation in the Windows sandbox. On a normal workstation the same script works with Node 24; use Node 20.6+ for `--env-file`.
+The script compiles all seven integration suites to `.test-dist` and runs `phase1.integration.test.js`, then `phase2.integration.test.js`, then `phase3.integration.test.js`, then `phase4.integration.test.js`, then `phase5.integration.test.js`, then `phase6.integration.test.js`, then `phase7.integration.test.js`, then `phase8.integration.test.js` in one process with `--env-file=.env.test`. This avoids test runner child-process isolation in the Windows sandbox. On a normal workstation the same script works with Node 24; use Node 20.6+ for `--env-file`.
 
 Current verified result (2026-12-23):
 
@@ -177,9 +188,10 @@ Current verified result (2026-12-23):
 | Phase 5 integration suite | 5 tests passed, 0 failed |
 | Phase 6 integration suite | 6 tests passed, 0 failed |
 | Phase 7 integration suite | 7 tests passed, 0 failed |
+| Phase 8 integration suite | 5 tests passed, 0 failed (mail queue, inbound email, sandbox payments, manual transfers, billing job) |
 | Application typecheck | 0 errors |
-| Next.js production build (`npm run build`) | Passed; all application routes including Phase 7 `/reports` and `/platform/analytics` compiled |
-| OpenNext Cloudflare build (`npm run cf:build`) | Passed after Phase 7; worker saved to `.open-next/worker.js` |
+| Next.js production build (`npm run build`) | Passed; all application routes including Phase 7 `/reports`, `/platform/analytics` and the Phase 8 billing, job and webhook routes compiled |
+| OpenNext Cloudflare build (`npm run cf:build`) | Passed after Phase 8; worker saved to `.open-next/worker.js` |
 | Workers runtime preview (`workerd`) | Phase 1: 34 signed-in route checks and login → dashboard → buyer-creation Server Action passed. Phases 2-7 have not yet been HTTP-smoke-tested in `workerd` |
 | Live Cloudflare deployment (`https://gmms.clothcalc.workers.dev`) | Phase 1 deployed with dedicated Supabase project `gmms` (`yaklmsdsveaxucrhnyoi`) + Hyperdrive. Live registration, email verification, dashboard, team pages and buyer creation verified; buyer detail, CSV exports and other requests intermittently hit Workers Free plan CPU error 1102/503 (Workers Paid required). Phases 2-7 are local only and not deployed |
 | Wrangler deploy dry-run | Phase 1 bundle accepted (9.5 MB upload / 2.27 MB gzip) |
@@ -248,6 +260,14 @@ The seven Phase 7 integration tests cover:
 6. dashboard delivery signals: on-time and delayed definitions matching the delivery-performance report, drill-down ids resolving to existing orders/activities, pending approval counts and `null` when both linked modules are disabled;
 7. platform analytics: SUPER_ADMIN gate via `isPlatformAdmin`, MRR/ARR from monthly and yearly prices normalised to a month × seats, per-currency and per-plan revenue lines, seats, notes and churn window.
 
+The five Phase 8 integration tests cover:
+
+1. mail queue: enqueue normalisation, successful dispatch with provider/message id, linear backoff after a send failure, not-due rows skipped, recovery on retry, terminal FAILED after five attempts and manual requeue;
+2. inbound email: reply-address parsing, HMAC verification and forged-signature refusal, INBOUND communication linked to a matching buyer contact with an audit row, and cross-tenant replies that never appear in the receiving workspace;
+3. sandbox payments: checkout created from the invoice amount and currency, short payment refused with AMOUNT_MISMATCH, unsigned webhook refused, successful settlement to PAID with a single SUCCEEDED payment, replay idempotency, failed payment leaving a fresh invoice unpaid, and platform-admin-only gateway configuration;
+4. manual transfers: submission pinned to the invoice amount and currency, owner verification refused, platform verification settling the invoice, single-shot decisions and rejection audit row;
+5. billing job: renewal invoice inside the lead window with a billing email, idempotent re-run, PAST_DUE with a grace window after the due date, and read-only EXPIRED after grace with invoices and workspace intact.
+
 The production build and OpenNext Cloudflare build both pass on this workstation without temporary sandbox flags. The live deployment, Supabase database setup, Hyperdrive bindings and the Workers Free plan CPU limitation are documented in [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md).
 
 Other useful checks:
@@ -293,9 +313,10 @@ npm run preview
 | 19 | Phase 5 implementation report | [docs/phase-5-report.md](docs/phase-5-report.md) |
 | 20 | Phase 6 implementation report | [docs/phase-6-report.md](docs/phase-6-report.md) |
 | 21 | Phase 7 implementation report | [docs/phase-7-report.md](docs/phase-7-report.md) |
+| 22 | Phase 8 implementation report | [docs/phase-8-report.md](docs/phase-8-report.md) |
 
 The relational diagram source is [docs/diagrams/gmms.dbml](docs/diagrams/gmms.dbml). The approved visual references live in [design-refs/](design-refs/README.md).
 
 ## What happens next
 
-Review the [Phase 1 report](docs/phase-1-report.md), the [Phase 2 report](docs/phase-2-report.md), the [Phase 3 report](docs/phase-3-report.md), the [Phase 4 report](docs/phase-4-report.md), the [Phase 5 report](docs/phase-5-report.md), the [Phase 6 report](docs/phase-6-report.md), the [Phase 7 report](docs/phase-7-report.md) and the delivered application. Phase 8 (email integration, advanced notifications, performance/security work and payment gateway go-live) starts only after explicit Phase 7 approval and does not begin automatically from this report. Before a live Phase 2-7 deployment, apply the Phase 2-6 migrations/RLS to the production database, address defaults/backfill for existing workspaces and resolve the Cloudflare Workers Free plan CPU limit (see [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md)).
+Review the [Phase 1 report](docs/phase-1-report.md), the [Phase 2 report](docs/phase-2-report.md), the [Phase 3 report](docs/phase-3-report.md), the [Phase 4 report](docs/phase-4-report.md), the [Phase 5 report](docs/phase-5-report.md), the [Phase 6 report](docs/phase-6-report.md), the [Phase 7 report](docs/phase-7-report.md), the [Phase 8 report](docs/phase-8-report.md) and the delivered application. Phase 8 is implemented and verified locally in sandbox mode: live email and payment credentials, the production scheduler for the mail, notification-retry and billing job endpoints, and live deployment are the remaining operational steps. Before a live Phase 2-8 deployment, apply the Phase 2-8 migrations/RLS to the production database, address defaults/backfill for existing workspaces and resolve the Cloudflare Workers Free plan CPU limit (see [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md)).

@@ -15,7 +15,7 @@
     "cf:build": "node scripts/cf-build.mjs",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node node_modules/typescript/bin/tsc -p tsconfig.test.json && node --env-file=.env.test .test-dist/tests/phase1.integration.test.js && node --env-file=.env.test .test-dist/tests/phase2.integration.test.js && node --env-file=.env.test .test-dist/tests/phase3.integration.test.js && node --env-file=.env.test .test-dist/tests/phase4.integration.test.js && node --env-file=.env.test .test-dist/tests/phase5.integration.test.js && node --env-file=.env.test .test-dist/tests/phase6.integration.test.js && node --env-file=.env.test .test-dist/tests/phase7.integration.test.js",
+    "test": "node node_modules/typescript/bin/tsc -p tsconfig.test.json && node --env-file=.env.test .test-dist/tests/phase1.integration.test.js && node --env-file=.env.test .test-dist/tests/phase2.integration.test.js && node --env-file=.env.test .test-dist/tests/phase3.integration.test.js && node --env-file=.env.test .test-dist/tests/phase4.integration.test.js && node --env-file=.env.test .test-dist/tests/phase5.integration.test.js && node --env-file=.env.test .test-dist/tests/phase6.integration.test.js && node --env-file=.env.test .test-dist/tests/phase7.integration.test.js && node --env-file=.env.test .test-dist/tests/phase8.integration.test.js",
     "test:watch": "npm run test:build && node --env-file=.env.test --watch .test-dist/tests/phase1.integration.test.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

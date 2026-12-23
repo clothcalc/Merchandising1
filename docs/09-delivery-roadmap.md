@@ -150,6 +150,8 @@ No phase begins with production code until the preceding phase has been accepted
 
 ## Phase 8 — Email integration, advanced notifications, optimization, and payment go-live
 
+> **Implementation status (2026-12-23):** Implemented and verified locally against local PostgreSQL (Phase 8 integration suite 5/5; Phase 1 7/7, Phase 2 5/5, Phase 3 7/7, Phase 4 6/6, Phase 5 5/5, Phase 6 6/6 and Phase 7 7/7 regression suites still pass; typecheck, Next.js production build and OpenNext Cloudflare build pass). Two migrations added (`20261223000000_phase8_billing_email`, `20261223001000_phase8_rls`). Payment gateways run in SANDBOX mode by default; LIVE mode reads credentials only from environment variables and is not yet activated. Not yet applied/deployed to the live Supabase/Cloudflare environment. See [phase-8-report.md](phase-8-report.md).
+
 ### Outcomes
 - Provider-agnostic email sending; inbound email association to buyers/factories/orders where provider capability allows; communication history links.
 - Advanced notifications and manager escalation; configurable reminder rules; optional WhatsApp adapter where a supported provider is contracted; delivery retries and failure handling.

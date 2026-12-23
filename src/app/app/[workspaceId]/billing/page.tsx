@@ -7,7 +7,19 @@ import { formatDate, formatDateTime } from '@/lib/dates';
 import { AccessDenied } from '@/components/app/access-denied';
 import { PageHeader } from '@/components/app/page-header';
 import { SeatQuantityForm } from '@/components/billing/seat-quantity-form';
+import { ActionForm } from '@/components/forms/action-form';
+import { SelectField, TextAreaField, TextField } from '@/components/forms/fields';
+import { SubmitButton } from '@/components/forms/submit-button';
 import { adjustSeatQuantityAction } from '@/app/actions/team';
+import { changePlanAction, startCheckoutAction, submitManualTransferAction } from '@/app/actions/billing';
+import {
+  PAYABLE_INVOICE_STATUSES,
+  gatewaySupports,
+  getPlanChangeOptions,
+  listGatewayConfigs,
+  listWorkspaceManualTransfers,
+  listWorkspacePayments
+} from '@/lib/billing/service';
 
 export const metadata: Metadata = { title: 'Subscription & billing' };
 
@@ -42,7 +54,17 @@ export default async function BillingPage({ params }: { params: Promise<{ worksp
   if (!canAccess(access, { permission: 'subscription.read', mode: 'read' })) {
     return <AccessDenied workspaceId={workspaceId} />;
   }
-  const overview = await getBillingOverview(session.userId, workspaceId);
+  const canPay = canAccess(access, { permission: 'subscription.manage', mode: 'write' });
+  const [overview, gateways, payments, transfers, planOptions] = await Promise.all([
+    getBillingOverview(session.userId, workspaceId),
+    listGatewayConfigs().catch((error) => {
+      console.error('Gateway list unavailable on billing page', error);
+      return [];
+    }),
+    listWorkspacePayments(session.userId, workspaceId).catch(() => []),
+    listWorkspaceManualTransfers(session.userId, workspaceId).catch(() => []),
+    canPay ? getPlanChangeOptions(session.userId, workspaceId).catch(() => null) : Promise.resolve(null)
+  ]);
   const entitlement = access.entitlement;
   const subscription = entitlement.subscription;
   const plan = entitlement.plan;
@@ -53,12 +75,29 @@ export default async function BillingPage({ params }: { params: Promise<{ worksp
   const status = entitlement.access.subscriptionStatus;
   const statusTone = status === 'ACTIVE' || status === 'TRIALING' ? 'border-green/20 bg-greenSoft text-green' : status === 'GRACE' || status === 'PAST_DUE' ? 'border-amber/25 bg-amberSoft text-[#6E4E14]' : 'border-red/20 bg-redSoft text-red';
 
+  // Only invoices that can still take money are offered to the payer. Provider
+  // eligibility (country/currency) is decided by the same helper the service
+  // uses, so the buttons shown always match what the server will accept.
+  const payableInvoices = overview.invoices
+    .filter((invoice) => PAYABLE_INVOICE_STATUSES.includes(invoice.status as never) && Number(invoice.amountDue) > 0)
+    .map((invoice) => ({ id: invoice.id, label: invoice.invoiceNumber + ' — ' + money(invoice.amountDue, invoice.currency), currency: invoice.currency }));
+  const eligibleGateways = gateways.filter((gateway) => {
+    if (!gateway.enabled) return false;
+    const country = overview.billingAccount?.countryCode ?? null;
+    if (payableInvoices.length === 0) return true;
+    return payableInvoices.some((invoice) => gatewaySupports(gateway, country, invoice.currency));
+  });
+  const transferGateway = gateways.find((gateway) => gateway.provider === 'bank_transfer' && gateway.enabled) ?? null;
+  const sandboxGateways = eligibleGateways.filter((gateway) => gateway.mode === 'SANDBOX' && gateway.provider !== 'bank_transfer');
+  const liveGateways = eligibleGateways.filter((gateway) => gateway.mode === 'LIVE' && gateway.provider !== 'bank_transfer');
+  const scheduledPlan = planOptions?.options.find((option) => !option.isCurrent && option.effect === 'DOWNGRADE');
+
   return (
     <div className="space-y-7">
       <PageHeader
         overline="Administration"
         title="Subscription & billing"
-        description="Plan, seat and entitlement foundations for the workspace. Checkout and payment gateway confirmation arrive in a later phase; Phase 1 stores plans, invoices and events without charging a card."
+        description="Plan, seats, invoices and payment methods for this workspace. Checkout runs through the enabled gateways; amounts are always recalculated from the invoice on the server."
         actions={<Link href={'/app/' + workspaceId + '/settings'} className="gmms-button-secondary">Workspace settings</Link>}
       />
 
@@ -234,11 +273,218 @@ export default async function BillingPage({ params }: { params: Promise<{ worksp
         )}
       </section>
 
+      {canPay && payableInvoices.length > 0 ? (
+        <section className="gmms-card p-5 sm:p-6" id="pay">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl tracking-tight text-ink">Pay an open invoice</h2>
+              <p className="mt-1 text-sm text-muted">
+                Choose an invoice and a gateway. Amounts are recalculated from the invoice on the server; a gateway is only
+                offered when it supports this billing country and currency.
+              </p>
+            </div>
+            <span className="gmms-chip">{payableInvoices.length} payable</span>
+          </div>
+
+          <div className="mt-5 space-y-4">
+            {payableInvoices.map((invoice) => {
+              const country = overview.billingAccount?.countryCode ?? null;
+              const providers = eligibleGateways.filter(
+                (gateway) => gateway.provider !== 'bank_transfer' && gatewaySupports(gateway, country, invoice.currency)
+              );
+              return (
+                <div key={invoice.id} className="rounded-md border border-line bg-white/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-ink">{invoice.label}</p>
+                    <span className="text-[11px] text-faint">Invoice currency {invoice.currency}</span>
+                  </div>
+                  {providers.length === 0 ? (
+                    <p className="mt-3 text-xs leading-5 text-muted">
+                      No enabled gateway supports {invoice.currency} billing for this country. Use the manual bank transfer
+                      option below, or ask a platform administrator to enable a gateway.
+                    </p>
+                  ) : (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {providers.map((gateway) => (
+                        <ActionForm key={gateway.provider} action={startCheckoutAction.bind(null, workspaceId)} className="inline">
+                          <input type="hidden" name="invoiceId" value={invoice.id} />
+                          <input type="hidden" name="provider" value={gateway.provider} />
+                          <SubmitButton className="gmms-button-secondary gmms-button-small" pendingText="Opening…">
+                            {gateway.label}
+                            {gateway.mode === 'SANDBOX' ? ' · sandbox' : ''}
+                          </SubmitButton>
+                        </ActionForm>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {sandboxGateways.length > 0 ? (
+            <p className="mt-5 rounded-md border border-amber/30 bg-amberSoft/60 px-3.5 py-3 text-xs leading-5 text-[#6E4E14]">
+              {sandboxGateways.length} gateway(s) run in sandbox mode on this environment. Sandbox checkouts settle locally
+              through <code className="font-mono">/api/payments/sandbox/checkout</code> and never move real money.
+            </p>
+          ) : null}
+          {liveGateways.length > 0 ? (
+            <p className="mt-3 text-xs leading-5 text-faint">
+              Live gateways require their provider secret keys in the environment; a missing key returns a gateway error
+              rather than a silent failure.
+            </p>
+          ) : null}
+
+          {transferGateway && payableInvoices.length > 0 ? (
+            <details className="mt-6 border-t border-line pt-5">
+              <summary className="cursor-pointer text-sm font-semibold text-ink">Pay by manual bank transfer</summary>
+              {transferGateway.instructions ? (
+                <p className="mt-3 rounded-md border border-line bg-surface2/60 px-3.5 py-3 text-xs leading-5 text-muted">{transferGateway.instructions}</p>
+              ) : null}
+              <ActionForm action={submitManualTransferAction.bind(null, workspaceId)} className="mt-4 space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <SelectField
+                    name="invoiceId"
+                    label="Invoice"
+                    required
+                    options={payableInvoices.map((invoice) => ({ value: invoice.id, label: invoice.label }))}
+                  />
+                  <TextField name="reference" label="Transfer reference" required maxLength={120} hint="The reference shown by your bank or the transaction ID." />
+                  <TextField name="bankReference" label="Bank transaction ID" maxLength={200} hint="Optional; helps the platform match the transfer." />
+                  <TextField name="senderName" label="Sender name" maxLength={200} hint="Name on the sending account, if different from the legal name." />
+                  <TextField name="paidAt" label="Paid on" type="date" hint="Date the money left your account." />
+                </div>
+                <TextAreaField name="proofNote" label="Note for the finance team" rows={3} hint="Optional context, for example the bank branch or a remittance note." />
+                <SubmitButton>Submit transfer for verification</SubmitButton>
+              </ActionForm>
+            </details>
+          ) : null}
+        </section>
+      ) : null}
+
+      {canPay && planOptions && planOptions.options.length > 1 ? (
+        <section className="gmms-card p-5 sm:p-6" id="plan-change">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl tracking-tight text-ink">Change plan</h2>
+              <p className="mt-1 text-sm text-muted">
+                Upgrades apply immediately. Downgrades are scheduled and applied by the billing job at the end of the
+                current period, so paid time is never lost.
+              </p>
+            </div>
+            {scheduledPlan ? <span className="gmms-chip">Scheduled: {scheduledPlan.planName}</span> : null}
+          </div>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {planOptions.options.map((option) => {
+              const seatBlocked = seats.quantity < option.minSeats || (option.maxSeats !== null && seats.quantity > option.maxSeats);
+              return (
+                <div key={option.planVersionId} className={'rounded-md border px-3.5 py-3 ' + (option.isCurrent ? 'border-accent/40 bg-accentSoft/40' : 'border-line bg-white/50')}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-ink">{option.planName}</p>
+                      <p className="mt-0.5 text-[11px] text-faint">v{option.versionNo} · seats {option.minSeats}–{option.maxSeats === null ? 'unlimited' : option.maxSeats}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-line bg-surface2 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
+                      {option.effect === 'CURRENT' ? 'Current' : option.effect === 'DOWNGRADE' ? 'Downgrade' : 'Upgrade'}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs text-muted">
+                    {option.monthlyAmount !== null ? money(option.monthlyAmount, option.currency) + ' / month' : 'No monthly price'}
+                    {option.yearlyAmount !== null ? ' · ' + money(option.yearlyAmount, option.currency) + ' / year' : ''}
+                  </p>
+                  {seatBlocked ? (
+                    <p className="mt-2 text-[11px] leading-4 text-[#6E4E14]">Your seat quantity ({seats.quantity}) is outside this plan range.</p>
+                  ) : null}
+                  {!option.isCurrent && !seatBlocked ? (
+                    <ActionForm action={changePlanAction.bind(null, workspaceId)} className="mt-3">
+                      <input type="hidden" name="planVersionId" value={option.planVersionId} />
+                      <SelectField
+                        name="billingInterval"
+                        label="Interval"
+                        defaultValue={subscription?.billingInterval ?? 'MONTHLY'}
+                        options={[
+                          ...(option.monthlyAmount !== null ? [{ value: 'MONTHLY', label: 'Monthly' }] : []),
+                          ...(option.yearlyAmount !== null ? [{ value: 'YEARLY', label: 'Yearly' }] : [])
+                        ]}
+                      />
+                      <div className="mt-3">
+                        <SubmitButton className="gmms-button-secondary gmms-button-small" pendingText="Saving…">
+                          {option.effect === 'DOWNGRADE' ? 'Schedule downgrade' : 'Upgrade now'}
+                        </SubmitButton>
+                      </div>
+                    </ActionForm>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      <div className="grid gap-6 xl:grid-cols-2">
+        <section className="gmms-card overflow-hidden">
+          <div className="border-b border-line px-5 py-4">
+            <h2 className="font-display text-xl tracking-tight text-ink">Payments</h2>
+            <p className="mt-1 text-xs text-faint">Gateway settlements recorded against this workspace.</p>
+          </div>
+          {payments.length === 0 ? (
+            <p className="px-5 py-6 text-sm text-muted">No payments have been recorded.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="gmms-table">
+                <thead><tr><th>Provider</th><th>Status</th><th>Amount</th><th>When</th></tr></thead>
+                <tbody>
+                  {payments.map((payment) => (
+                    <tr key={payment.id}>
+                      <td className="text-ink">{payment.provider}</td>
+                      <td className="text-muted">{payment.status.replaceAll('_', ' ').toLowerCase()}</td>
+                      <td className="text-muted">{money(payment.amount, payment.currency)}</td>
+                      <td className="text-faint">{formatDateTime(payment.paidAt ?? payment.createdAt, access.workspace.timezone)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section className="gmms-card overflow-hidden">
+          <div className="border-b border-line px-5 py-4">
+            <h2 className="font-display text-xl tracking-tight text-ink">Manual transfers</h2>
+            <p className="mt-1 text-xs text-faint">Bank transfers awaiting or past platform verification.</p>
+          </div>
+          {transfers.length === 0 ? (
+            <p className="px-5 py-6 text-sm text-muted">No manual transfers have been submitted.</p>
+          ) : (
+            <ul className="divide-y divide-line/70">
+              {transfers.map((transfer) => (
+                <li key={transfer.id} className="px-5 py-3.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-ink">{transfer.reference}</p>
+                      <p className="mt-0.5 text-xs text-faint">
+                        {money(transfer.amount, transfer.currency)}
+                        {transfer.bankReference ? ' · bank ' + transfer.bankReference : ''}
+                        {transfer.paidAt ? ' · paid ' + formatDate(transfer.paidAt, access.workspace.timezone) : ''}
+                      </p>
+                    </div>
+                    <span className={'rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] ' + (transfer.status === 'VERIFIED' ? 'border-green/20 bg-greenSoft text-green' : transfer.status === 'REJECTED' ? 'border-red/20 bg-redSoft text-red' : 'border-amber/30 bg-amberSoft text-[#6E4E14]')}>
+                      {transfer.status}
+                    </span>
+                  </div>
+                  {transfer.decisionNote ? <p className="mt-1.5 text-xs leading-5 text-muted">{transfer.decisionNote}</p> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
       <div className="grid gap-6 xl:grid-cols-2">
         <section className="gmms-card overflow-hidden">
           <div className="border-b border-line px-5 py-4">
             <h2 className="font-display text-xl tracking-tight text-ink">Invoices</h2>
-            <p className="mt-1 text-xs text-faint">Invoice records are stored for future payment follow-up.</p>
+            <p className="mt-1 text-xs text-faint">Issued invoices and their settlement state.</p>
           </div>
           {overview.invoices.length === 0 ? (
             <p className="px-5 py-6 text-sm text-muted">No invoices have been generated.</p>

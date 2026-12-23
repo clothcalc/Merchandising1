@@ -150,6 +150,7 @@ export default async function NotificationsPage({ params }: { params: Promise<{ 
           <ActionForm action={updateNotificationPreferencesAction.bind(null, workspaceId)} className="mt-5 space-y-4">
             <CheckboxField name="inAppEnabled" label="In-app notifications" description="Show reminders in your GMMS inbox." defaultChecked={preference.inAppEnabled} />
             <CheckboxField name="emailEnabled" label="Email notifications" description="Queue reminder emails through the mail outbox." defaultChecked={preference.emailEnabled} />
+            <CheckboxField name="whatsappEnabled" label="WhatsApp notifications" description="Queue WhatsApp messages through the configured relay when your profile has a phone number." defaultChecked={preference.whatsappEnabled} />
             <CheckboxField name="remindersEnabled" label="Reminder rules" description="Receive due and overdue reminders." defaultChecked={preference.remindersEnabled} />
             <CheckboxField name="escalationsEnabled" label="Escalations" description="Receive escalation alerts when work is overdue." defaultChecked={preference.escalationsEnabled} />
             <CheckboxField name="dailyDigestEnabled" label="Daily digest" description="Create one digest per day with the unread count." defaultChecked={preference.dailyDigestEnabled} />
@@ -176,6 +177,7 @@ export default async function NotificationsPage({ params }: { params: Promise<{ 
                       {statusLabel(rule.ruleType)} - offset {rule.offsetDays >= 0 ? '+' : ''}{rule.offsetDays}d
                       {' - '}{rule.inAppEnabled ? 'in-app' : 'no in-app'}
                       {rule.emailEnabled ? ' + email' : ''}
+                      {rule.whatsappEnabled ? ' + WhatsApp' : ''}
                       {rule.escalateToManagers ? ' - escalates to managers' : ''}
                     </p>
                   </div>
@@ -211,6 +213,7 @@ export default async function NotificationsPage({ params }: { params: Promise<{ 
                 </div>
                 <CheckboxField name="inAppEnabled" label="Create in-app notifications" defaultChecked />
                 <CheckboxField name="emailEnabled" label="Queue email notifications" description="Requires the recipient to enable email notifications." />
+                <CheckboxField name="whatsappEnabled" label="Queue WhatsApp notifications" description="Requires the recipient to enable WhatsApp and have a phone number on their profile." />
                 <CheckboxField name="escalateToManagers" label="Escalate to owner and manager roles" />
                 <SubmitButton>Create reminder rule</SubmitButton>
               </ActionForm>

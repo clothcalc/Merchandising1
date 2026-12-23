@@ -299,6 +299,7 @@ export async function updateNotificationPreferencesAction(
     await updateNotificationPreferences(session.userId, workspaceId, {
       inAppEnabled: checked(formData, 'inAppEnabled'),
       emailEnabled: checked(formData, 'emailEnabled'),
+      whatsappEnabled: checked(formData, 'whatsappEnabled'),
       remindersEnabled: checked(formData, 'remindersEnabled'),
       escalationsEnabled: checked(formData, 'escalationsEnabled'),
       dailyDigestEnabled: checked(formData, 'dailyDigestEnabled'),
@@ -325,6 +326,7 @@ export async function createReminderRuleAction(
       offsetDays: text(formData, 'offsetDays'),
       inAppEnabled: checked(formData, 'inAppEnabled'),
       emailEnabled: checked(formData, 'emailEnabled'),
+      whatsappEnabled: checked(formData, 'whatsappEnabled'),
       escalateToManagers: checked(formData, 'escalateToManagers')
     });
     revalidateWorkspace(workspaceId);
@@ -349,6 +351,7 @@ export async function updateReminderRuleAction(
       offsetDays: text(formData, 'offsetDays'),
       inAppEnabled: checked(formData, 'inAppEnabled'),
       emailEnabled: checked(formData, 'emailEnabled'),
+      whatsappEnabled: checked(formData, 'whatsappEnabled'),
       escalateToManagers: checked(formData, 'escalateToManagers')
     });
     revalidateWorkspace(workspaceId);

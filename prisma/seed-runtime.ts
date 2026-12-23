@@ -3,6 +3,7 @@ import { hashPassword } from '../src/lib/crypto';
 import {
   accessPolicySeeds,
   featureSeeds,
+  paymentGatewaySeeds,
   permissionSeeds,
   planFeatureState,
   planSeeds
@@ -178,6 +179,31 @@ export async function seedCatalog(prisma: PrismaClient): Promise<void> {
         update: { amount: price.amount, isActive: true }
       });
     }
+  }
+
+  // Payment gateway availability is platform data seeded with local/UAT
+  // sandbox fixtures. Provider secrets are never stored in these rows.
+  for (const gateway of paymentGatewaySeeds) {
+    await prisma.paymentGatewayConfig.upsert({
+      where: { provider: gateway.provider },
+      create: {
+        provider: gateway.provider,
+        label: gateway.label,
+        enabled: gateway.enabled,
+        mode: gateway.mode,
+        countries: gateway.countries,
+        currencies: gateway.currencies,
+        priority: gateway.priority,
+        instructions: gateway.instructions
+      },
+      update: {
+        label: gateway.label,
+        countries: gateway.countries,
+        currencies: gateway.currencies,
+        priority: gateway.priority,
+        instructions: gateway.instructions
+      }
+    });
   }
 }
 
