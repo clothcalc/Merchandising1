@@ -1,4 +1,4 @@
-﻿-- GMMS Phase 6 shipments, commercial invoices and payment receipts tables.
+-- GMMS Phase 6 shipments, commercial invoices and payment receipts tables.
 
 -- CreateEnum
 CREATE TYPE "ShipmentStatus" AS ENUM ('DRAFT', 'BOOKED', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED');
