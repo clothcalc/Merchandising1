@@ -132,6 +132,8 @@ No phase begins with production code until the preceding phase has been accepted
 
 ## Phase 7 — Reports, analytics, and management dashboard
 
+> **Implementation status (2026-12-23):** Implemented and verified locally against local PostgreSQL (Phase 7 integration suite 7/7; Phase 1 7/7, Phase 2 5/5, Phase 3 7/7, Phase 4 6/6, Phase 5 5/5 and Phase 6 6/6 regression suites still pass; typecheck, Next.js production build and OpenNext Cloudflare build pass). No new migrations were required. Not yet applied/deployed to the live Supabase/Cloudflare environment. See [phase-7-report.md](phase-7-report.md).
+
 ### Outcomes
 - Management reports: buyer-wise orders, factory-wise orders, merchandiser performance, delivery performance, on-time shipment percentage, delayed orders, pending T&A.
 - Merchandising reports: daily/weekly/monthly activity, pending approvals, sample, fabric, trims, production, shipment.

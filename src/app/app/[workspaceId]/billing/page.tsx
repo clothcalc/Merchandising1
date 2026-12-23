@@ -97,6 +97,72 @@ export default async function BillingPage({ params }: { params: Promise<{ worksp
 
         <aside className="space-y-6">
           <section className="gmms-card p-5">
+            <h2 className="font-display text-xl tracking-tight text-ink">Recurring revenue</h2>
+            {(() => {
+              // Monthly recurring revenue uses the same rule as platform
+              // analytics: current plan price normalised to a month, multiplied
+              // by the subscription seat quantity. Figures stay per currency.
+              if (!subscription || !subscription.currentPrice) {
+                return (
+                  <p className="mt-3 text-sm leading-6 text-muted">
+                    No priced subscription is recorded. MRR appears once the plan carries an active price.
+                  </p>
+                );
+              }
+              const unit = Number(subscription.currentPrice.amount);
+              const interval = subscription.currentPrice.billingInterval;
+              const monthly = interval === 'YEARLY' ? unit / 12 : unit;
+              const seats = subscription.seatQuantity;
+              const mrr = Math.round(monthly * seats * 100) / 100;
+              const arr = Math.round(mrr * 12 * 100) / 100;
+              const currency = subscription.currentPrice.currency;
+              const isPaying =
+                subscription.status === 'ACTIVE' ||
+                subscription.status === 'PAST_DUE' ||
+                subscription.status === 'GRACE';
+              return (
+                <>
+                  <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                    <div className="rounded-md border border-line bg-white/50 px-3 py-3">
+                      <dt className="text-xs text-muted">MRR</dt>
+                      <dd className="mt-0.5 text-2xl font-semibold text-ink">
+                        {currency} {mrr.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </dd>
+                    </div>
+                    <div className="rounded-md border border-line bg-white/50 px-3 py-3">
+                      <dt className="text-xs text-muted">ARR</dt>
+                      <dd className="mt-0.5 text-2xl font-semibold text-ink">
+                        {currency} {arr.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </dd>
+                    </div>
+                    <div className="rounded-md border border-line bg-white/50 px-3 py-3">
+                      <dt className="text-xs text-muted">Paid seats</dt>
+                      <dd className="mt-0.5 text-2xl font-semibold text-ink">{isPaying ? seats : 0}</dd>
+                    </div>
+                    <div className="rounded-md border border-line bg-white/50 px-3 py-3">
+                      <dt className="text-xs text-muted">Billing interval</dt>
+                      <dd className="mt-0.5 text-sm font-semibold text-ink">
+                        {interval === 'YEARLY' ? 'Yearly' : 'Monthly'}
+                      </dd>
+                    </div>
+                  </dl>
+                  {!isPaying ? (
+                    <p className="mt-3 text-xs leading-5 text-faint">
+                      This subscription is not currently paying, so it contributes nothing to recurring revenue until it
+                      becomes active.
+                    </p>
+                  ) : null}
+                  <p className="mt-3 border-t border-line pt-3 text-xs leading-5 text-faint">
+                    MRR is the run rate for the current period (plan price normalised to a month, times paid seats).
+                    Collected revenue is reported from paid invoices and will differ from MRR because it reflects billing
+                    history rather than the forward run rate.
+                  </p>
+                </>
+              );
+            })()}
+          </section>
+
+          <section className="gmms-card p-5">
             <h2 className="font-display text-xl tracking-tight text-ink">Licence seats</h2>
             <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
               <div className="rounded-md border border-line bg-white/50 px-3 py-3"><dt className="text-xs text-muted">Assigned</dt><dd className="mt-0.5 text-2xl font-semibold text-ink">{seats.assigned}</dd></div>

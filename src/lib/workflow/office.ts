@@ -292,6 +292,10 @@ export function buildPdf(title: string, lines: string[]): Uint8Array {
 
 export function pdfResponse(filename: string, title: string, lines: string[]): Response {
   const body = buildPdf(title, lines);
+  return pdfResult(filename, body);
+}
+
+function pdfResult(filename: string, body: Uint8Array): Response {
   return new Response(body as unknown as BodyInit, {
     status: 200,
     headers: {
@@ -300,6 +304,259 @@ export function pdfResponse(filename: string, title: string, lines: string[]): R
       'Cache-Control': 'no-store'
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// Multi-column table PDF renderer (reports and exports)
+// ---------------------------------------------------------------------------
+
+export type PdfColumn = { header: string; width: number; align?: 'left' | 'right' };
+export type PdfOrientation = 'portrait' | 'landscape';
+
+export type PdfTableOptions = {
+  title: string;
+  subtitle?: string[];
+  columns: PdfColumn[];
+  rows: string[][];
+  footer?: string[];
+  orientation?: PdfOrientation;
+  generatedAt?: Date;
+};
+
+const PDF_APPROX_CHAR_WIDTH = 0.52;
+
+function pdfTextWidth(text: string, size: number): number {
+  return text.length * size * PDF_APPROX_CHAR_WIDTH;
+}
+
+function pdfClip(text: string, width: number, size: number): string {
+  if (pdfTextWidth(text, size) <= width) return text;
+  let result = text;
+  while (result.length > 1 && pdfTextWidth(result + '...', size) > width) {
+    result = result.slice(0, -1);
+  }
+  return result + '...';
+}
+
+function pdfWrapCell(text: string, width: number, size: number): string[] {
+  const maxChars = Math.max(1, Math.floor(width / (size * PDF_APPROX_CHAR_WIDTH)));
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [''];
+  const lines: string[] = [];
+  let line = '';
+  for (const rawWord of words) {
+    let word = rawWord;
+    while (word.length > maxChars) {
+      if (line) {
+        lines.push(line);
+        line = '';
+      }
+      lines.push(word.slice(0, maxChars));
+      word = word.slice(maxChars);
+    }
+    if (!line) line = word;
+    else if (line.length + 1 + word.length <= maxChars) line += ' ' + word;
+    else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, 12);
+}
+
+function pdfText(x: number, y: number, size: number, text: string, bold = false): string {
+  return (
+    'BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf 1 0 0 1 ' +
+    x.toFixed(2) + ' ' + y.toFixed(2) + ' Tm (' + pdfEscape(text) + ') Tj ET'
+  );
+}
+
+function pdfRule(x1: number, y1: number, x2: number, y2: number, gray = 0.82): string {
+  return gray + ' ' + gray + ' ' + gray + ' RG 0.6 w ' + x1.toFixed(2) + ' ' + y1.toFixed(2) + ' m ' + x2.toFixed(2) + ' ' + y2.toFixed(2) + ' l S';
+}
+
+function pdfFill(x: number, y: number, width: number, height: number, gray: number): string {
+  return gray + ' ' + gray + ' ' + gray + ' rg ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' ' + width.toFixed(2) + ' ' + height.toFixed(2) + ' re f';
+}
+
+/**
+ * Builds an A4 table PDF with a title, filter summary, repeated column header
+ * and page footers. All drawing is hand-rolled (no PDF dependency) so it runs
+ * inside the Cloudflare Workers CPU budget.
+ */
+export function buildTablePdf(options: PdfTableOptions): Uint8Array {
+  const landscape = (options.orientation ?? 'landscape') === 'landscape';
+  const pageWidth = landscape ? 842 : 595;
+  const pageHeight = landscape ? 595 : 842;
+  const margin = 34;
+  const contentWidth = pageWidth - margin * 2;
+  const bodySize = 7.6;
+  const lineHeight = 9.4;
+  const cellPadX = 3.5;
+  const cellPadY = 3;
+  const headerHeight = 15;
+  const bottomLimit = margin + 26;
+
+  const widthTotal = options.columns.reduce((total, column) => total + Math.max(column.width, 0.5), 0);
+  const widths = options.columns.map((column) => (Math.max(column.width, 0.5) / widthTotal) * contentWidth);
+  const offsets: number[] = [];
+  let cursor = margin;
+  for (const width of widths) {
+    offsets.push(cursor);
+    cursor += width;
+  }
+
+  const pages: string[][] = [];
+  let current: string[] = [];
+  let y = pageHeight - margin;
+
+  const startPage = (first: boolean) => {
+    current = [];
+    y = pageHeight - margin;
+    if (first) {
+      current.push(pdfText(margin, y - 4, 15, pdfClip(options.title, contentWidth, 15), true));
+      y -= 22;
+      for (const line of options.subtitle ?? []) {
+        current.push(pdfText(margin, y - 2, 8.2, pdfClip(line, contentWidth, 8.2)));
+        y -= 11.5;
+      }
+      const stamp = 'Generated ' + (options.generatedAt ?? new Date()).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+      current.push(pdfText(margin, y - 2, 7.6, stamp));
+      y -= 14;
+    } else {
+      current.push(pdfText(margin, y - 4, 10.5, pdfClip(options.title + ' (continued)', contentWidth, 10.5), true));
+      y -= 18;
+    }
+    return y;
+  };
+
+  const drawHeader = () => {
+    current.push(pdfFill(margin, y - headerHeight, contentWidth, headerHeight, 0.92));
+    for (let index = 0; index < options.columns.length; index += 1) {
+      const column = options.columns[index];
+      const alignRight = column.align === 'right';
+      const text = pdfClip(column.header, widths[index] - cellPadX * 2, 7.6);
+      const textX = alignRight
+        ? offsets[index] + widths[index] - cellPadX - pdfTextWidth(text, 7.6)
+        : offsets[index] + cellPadX;
+      current.push(pdfText(textX, y - headerHeight + 4.6, 7.6, text, true));
+    }
+    current.push(pdfRule(margin, y, margin + contentWidth, y, 0.7));
+    current.push(pdfRule(margin, y - headerHeight, margin + contentWidth, y - headerHeight, 0.7));
+    y -= headerHeight;
+  };
+
+  startPage(true);
+  drawHeader();
+
+  const pushRow = (row: string[]) => {
+    const cells = options.columns.map((_, index) => pdfWrapCell(String(row[index] ?? ''), widths[index] - cellPadX * 2, bodySize));
+    const lines = Math.max(1, ...cells.map((cell) => cell.length));
+    const rowHeight = lines * lineHeight + cellPadY * 2;
+    if (y - rowHeight < bottomLimit) {
+      current.push(pdfRule(margin, bottomLimit - 8, margin + contentWidth, bottomLimit - 8, 0.7));
+      pages.push(current);
+      startPage(false);
+      drawHeader();
+    }
+    for (let index = 0; index < cells.length; index += 1) {
+      const column = options.columns[index];
+      const alignRight = column.align === 'right';
+      cells[index].forEach((line, lineIndex) => {
+        const textX = alignRight
+          ? offsets[index] + widths[index] - cellPadX - pdfTextWidth(line, bodySize)
+          : offsets[index] + cellPadX;
+        current.push(pdfText(textX, y - cellPadY - 6.4 - lineIndex * lineHeight, bodySize, line));
+      });
+    }
+    y -= rowHeight;
+    current.push(pdfRule(margin, y, margin + contentWidth, y));
+  };
+
+  if (options.rows.length === 0) {
+    y -= 18;
+    current.push(pdfText(margin + 2, y, 8.6, 'No records match the selected filters.'));
+    y -= 10;
+  }
+  for (const row of options.rows) pushRow(row);
+
+  const footerLines = options.footer ?? [];
+  if (footerLines.length > 0) {
+    y -= 6;
+    for (const line of footerLines) {
+      if (y - 12 < bottomLimit) {
+        pages.push(current);
+        startPage(false);
+      }
+      current.push(pdfText(margin, y, 7.8, pdfClip(line, contentWidth, 7.8), true));
+      y -= 11.5;
+    }
+  }
+  pages.push(current);
+
+  if (pages.length > 400) {
+    throw new Error('The PDF export is too large for this report. Narrow the filters and try again.');
+  }
+
+  const objects: string[] = [];
+  objects.push('<< /Type /Catalog /Pages 2 0 R >>');
+  objects.push('');
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+  const pageObjectIds: number[] = [];
+  pages.forEach((ops, index) => {
+    const pageId = 5 + index * 2;
+    const contentId = pageId + 1;
+    pageObjectIds.push(pageId);
+    objects.push(
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pageWidth + ' ' + pageHeight +
+        '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + contentId + ' 0 R >>'
+    );
+    const pageOps = ops.slice();
+    pageOps.push(pdfRule(margin, margin + 14, margin + contentWidth, margin + 14, 0.85));
+    pageOps.push(
+      pdfText(
+        margin,
+        margin + 4,
+        7.2,
+        (options.subtitle?.[0] ?? options.title).slice(0, 110)
+      )
+    );
+    const pageLabel = 'Page ' + (index + 1) + ' of ' + pages.length;
+    pageOps.push(
+      pdfText(margin + contentWidth - pdfTextWidth(pageLabel, 7.2), margin + 4, 7.2, pageLabel)
+    );
+    const stream = pageOps.join('\n');
+    objects.push('<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream');
+  });
+  objects[1] = '<< /Type /Pages /Count ' + pages.length + ' /Kids [' + pageObjectIds.map((id) => id + ' 0 R').join(' ') + '] >>';
+
+  return pdfSerialize(objects);
+}
+
+function pdfSerialize(objects: string[]): Uint8Array {
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  objects.forEach((body, index) => {
+    offsets.push(pdf.length);
+    pdf += (index + 1) + ' 0 obj\n' + body + '\nendobj\n';
+  });
+  const xrefOffset = pdf.length;
+  pdf += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+  for (let index = 1; index < offsets.length; index += 1) {
+    pdf += String(offsets[index]).padStart(10, '0') + ' 00000 n \n';
+  }
+  pdf +=
+    'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' +
+    xrefOffset + '\n%%EOF\n';
+  const bytes = new Uint8Array(pdf.length);
+  for (let index = 0; index < pdf.length; index += 1) bytes[index] = pdf.charCodeAt(index) & 0xff;
+  return bytes;
+}
+
+export function pdfTableResponse(filename: string, options: PdfTableOptions): Response {
+  return pdfResult(filename, buildTablePdf(options));
 }
 
 export function htmlResponse(title: string, body: string): Response {

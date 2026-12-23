@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { requireWorkspacePageAccess } from '@/lib/workspaces/page-context';
 import { canAccess } from '@/lib/auth/access';
 import { getDashboardSummary } from '@/lib/dashboard/service';
+import { getDeliverySignalsIfAllowed } from '@/lib/dashboard/delivery-signals';
 import { formatDate, formatDateTime } from '@/lib/dates';
 
 export const metadata: Metadata = { title: 'Dashboard' };
@@ -29,6 +30,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
   const { workspaceId } = await params;
   const { session, access } = await requireWorkspacePageAccess(workspaceId);
   const summary = await getDashboardSummary(access);
+  const deliverySignals = await getDeliverySignalsIfAllowed(access);
   const base = '/app/' + workspaceId;
   const workspace = access.workspace;
   const features = access.entitlement.features;
@@ -110,6 +112,196 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
           </div>
         ) : null}
       </header>
+
+      {deliverySignals ? (
+        <section aria-label="Delivery and risk signals" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl tracking-tight text-ink">Delivery and risk signals</h2>
+              <p className="mt-1 text-xs text-faint">
+                As of {deliverySignals.today} · on-time compares the contractual delivery date with the first confirmed shipment
+              </p>
+            </div>
+            {features['module.reports']?.enabled && can('report.read') ? (
+              <Link href={base + '/reports?report=delivery-performance'} className="text-xs font-semibold text-ink underline-offset-4 hover:underline">
+                Open delivery performance
+              </Link>
+            ) : null}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Link
+              href={
+                features['module.reports']?.enabled && can('report.read')
+                  ? base + '/reports?report=delivery-performance'
+                  : base + '/orders'
+              }
+              className="gmms-card group p-5 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift"
+            >
+              <p className="gmms-label">On-time shipment</p>
+              <p
+                className={
+                  'mt-2 font-display text-[2.1rem] font-semibold leading-none tracking-[-0.03em] ' +
+                  (deliverySignals.onTimePercent >= 90
+                    ? 'text-green'
+                    : deliverySignals.onTimePercent >= 70
+                      ? 'text-[#6E4E14]'
+                      : 'text-red')
+                }
+              >
+                {deliverySignals.onTimePercent}%
+              </p>
+              <p className="mt-3 text-xs text-faint">
+                {deliverySignals.onTimeMeasured} shipped order{deliverySignals.onTimeMeasured === 1 ? '' : 's'} measured ·{' '}
+                {deliverySignals.onTimeLate} late
+              </p>
+            </Link>
+            <Link
+              href={
+                features['module.reports']?.enabled && can('report.read')
+                  ? base + '/reports?report=distressed-orders'
+                  : base + '/risk'
+              }
+              className="gmms-card group p-5 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift"
+            >
+              <p className="gmms-label">Delayed orders</p>
+              <p
+                className={
+                  'mt-2 font-display text-[2.1rem] font-semibold leading-none tracking-[-0.03em] ' +
+                  (deliverySignals.delayedOrderCount > 0 ? 'text-red' : 'text-ink')
+                }
+              >
+                {deliverySignals.delayedOrderCount}
+              </p>
+              <p className="mt-3 text-xs text-faint">Past contract date with an unshipped balance</p>
+            </Link>
+            <Link
+              href={
+                features['module.reports']?.enabled && can('report.read')
+                  ? base + '/reports?report=pending-tna'
+                  : base + '/tna'
+              }
+              className="gmms-card group p-5 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift"
+            >
+              <p className="gmms-label">Overdue T&amp;A</p>
+              <p
+                className={
+                  'mt-2 font-display text-[2.1rem] font-semibold leading-none tracking-[-0.03em] ' +
+                  (deliverySignals.overdueActivityCount > 0 ? 'text-red' : 'text-green')
+                }
+              >
+                {deliverySignals.overdueActivityCount}
+              </p>
+              <p className="mt-3 text-xs text-faint">Open activities past their effective planned date</p>
+            </Link>
+            <Link
+              href={
+                features['module.reports']?.enabled && can('report.read')
+                  ? base + '/reports?report=pending-approvals'
+                  : base + '/approvals'
+              }
+              className="gmms-card group p-5 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift"
+            >
+              <p className="gmms-label">Pending approvals</p>
+              <p className="mt-2 font-display text-[2.1rem] font-semibold leading-none tracking-[-0.03em] text-ink">
+                {deliverySignals.pendingApprovalCount}
+              </p>
+              <p className="mt-3 text-xs text-faint">
+                {deliverySignals.pendingApprovalOverdueCount} past the buyer deadline
+              </p>
+            </Link>
+          </div>
+
+          {deliverySignals.delayedOrders.length > 0 || deliverySignals.overdueActivities.length > 0 ? (
+            <div className="grid gap-4 xl:grid-cols-2">
+              {deliverySignals.delayedOrders.length > 0 ? (
+                <div className="gmms-card overflow-hidden">
+                  <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
+                    <div>
+                      <h3 className="font-display text-lg tracking-tight text-ink">Most overdue orders</h3>
+                      <p className="mt-0.5 text-xs text-faint">Opens the order in a new tab</p>
+                    </div>
+                    <Link
+                      href={
+                        features['module.reports']?.enabled && can('report.read')
+                          ? base + '/reports?report=distressed-orders'
+                          : base + '/orders'
+                      }
+                      className="text-xs font-semibold text-ink underline-offset-4 hover:underline"
+                    >
+                      Full report
+                    </Link>
+                  </div>
+                  <ul className="divide-y divide-line/70">
+                    {deliverySignals.delayedOrders.map((order) => (
+                      <li key={order.orderId}>
+                        <a
+                          href={base + '/orders/' + order.orderId}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm transition hover:bg-surface2/70"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-ink">{order.orderNo}</p>
+                            <p className="mt-0.5 text-xs text-faint">
+                              {order.buyerName} · due {order.dueDate ?? '-'} · shipped{' '}
+                              {order.shippedQuantity.toLocaleString('en-US')} of {order.orderedQuantity.toLocaleString('en-US')}
+                            </p>
+                          </div>
+                          <span className="inline-flex shrink-0 rounded-full border border-red/20 bg-redSoft px-2.5 py-1 text-[11px] font-semibold text-red">
+                            {order.overdueDays}d overdue
+                          </span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {deliverySignals.overdueActivities.length > 0 ? (
+                <div className="gmms-card overflow-hidden">
+                  <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
+                    <div>
+                      <h3 className="font-display text-lg tracking-tight text-ink">Most overdue T&amp;A</h3>
+                      <p className="mt-0.5 text-xs text-faint">Opens the activity in a new tab</p>
+                    </div>
+                    <Link
+                      href={
+                        features['module.reports']?.enabled && can('report.read')
+                          ? base + '/reports?report=pending-tna'
+                          : base + '/tna'
+                      }
+                      className="text-xs font-semibold text-ink underline-offset-4 hover:underline"
+                    >
+                      Full report
+                    </Link>
+                  </div>
+                  <ul className="divide-y divide-line/70">
+                    {deliverySignals.overdueActivities.map((activity) => (
+                      <li key={activity.activityId}>
+                        <a
+                          href={base + '/tna/' + activity.activityId}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm transition hover:bg-surface2/70"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-ink">{activity.name}</p>
+                            <p className="mt-0.5 text-xs text-faint">
+                              {activity.orderNo} · {activity.department} · planned {activity.effectiveDate ?? '-'}
+                            </p>
+                          </div>
+                          <span className="inline-flex shrink-0 rounded-full border border-red/20 bg-redSoft px-2.5 py-1 text-[11px] font-semibold text-red">
+                            {activity.overdueDays}d overdue
+                          </span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {countCards.length > 0 ? (
         <section aria-label="Workspace counts" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

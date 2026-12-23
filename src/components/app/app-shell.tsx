@@ -9,6 +9,7 @@ import {
   Building2,
   CalendarClock,
   Calculator,
+  ChartColumn,
   ChevronDown,
   ClipboardCheck,
   ClipboardList,

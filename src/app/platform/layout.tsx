@@ -1,0 +1,22 @@
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = { title: 'Platform' };
+
+/**
+ * Minimal shell for platform-only screens. Deliberately separate from
+ * /app/[workspaceId] so Super Admin tooling never renders inside a tenant's
+ * workspace chrome.
+ */
+export default function PlatformLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-screen bg-paper">
+      <header className="border-b border-line bg-paper/90">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
+          <span className="font-display text-[15px] font-semibold tracking-[-0.01em] text-ink">GMMS platform</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-faint">Super Admin</span>
+        </div>
+      </header>
+      <main>{children}</main>
+    </div>
+  );
+}
