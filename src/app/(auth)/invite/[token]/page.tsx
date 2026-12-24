@@ -108,7 +108,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ tok
           {signedInEmailMatches ? (
             <div className="border-t border-line pt-6">
               <p className="mb-4 text-sm text-muted">You are signed in as <span className="font-semibold text-ink">{session?.user.email}</span>.</p>
-              <ActionForm action={acceptInvitationAction} className="space-y-4">
+              <ActionForm action={acceptInvitationAction} name="acceptInvitation" className="space-y-4">
                 <input type="hidden" name="token" value={token} />
                 <SubmitButton className="gmms-button w-full" pendingText="Joining workspace…">Accept invitation</SubmitButton>
               </ActionForm>
@@ -132,7 +132,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ tok
             <div className="border-t border-line pt-6">
               <h2 className="font-display text-lg tracking-tight text-ink">Create your account and join</h2>
               <p className="mt-1 text-sm leading-6 text-muted">Your email address will be verified by this invitation. You will also receive a private personal workspace.</p>
-              <ActionForm action={acceptInvitationAction} className="mt-5 space-y-4">
+              <ActionForm action={acceptInvitationAction} name="acceptInvitation" className="mt-5 space-y-4">
                 <input type="hidden" name="token" value={token} />
                 <TextField name="name" label="Your full name" required autoComplete="name" />
                 <TextField name="password" label="Password" type="password" required autoComplete="new-password" hint="At least 10 characters." />

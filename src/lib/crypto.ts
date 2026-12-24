@@ -1,18 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { argon2idAsync } from '@noble/hashes/argon2.js';
 
-// Argon2id parameters follow the OWASP Password Storage Cheat Sheet
-// recommendation (19 MiB memory, 2 iterations, 1 degree of parallelism).
-// The implementation is pure JavaScript (@noble/hashes) so the same code runs
-// on Node.js and on the Cloudflare Workers runtime, where native addons and
-// dynamically compiled WebAssembly are not available.
-// Hashes use the standard PHC string format and stay compatible with hashes
-// produced earlier by @node-rs/argon2 ($argon2id$v=19$m=19456,t=2,p=1$...).
-const ARGON2_MEMORY_KIB = 19456;
-const ARGON2_ITERATIONS = 2;
-const ARGON2_PARALLELISM = 1;
-const ARGON2_HASH_LENGTH = 32;
-const ARGON2_SALT_LENGTH = 16;
+// Opaque tokens (sessions, email verification, invitations) are random bytes
+// stored as SHA-256 hashes. Password hashing lives in `passwords.ts` and runs
+// inside PostgreSQL; this module keeps only the legacy Argon2id verifier so
+// accounts created before that change can still sign in once and be upgraded.
 
 // Bounds applied when reading an encoded hash before re-computing it.
 const MAX_MEMORY_KIB = 262144;
@@ -26,10 +18,6 @@ type ParsedHash = {
   salt: Uint8Array;
   hash: Uint8Array;
 };
-
-function encodeBase64(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString('base64').replace(/=+$/, '');
-}
 
 function decodeBase64(value: string): Uint8Array | null {
   if (!/^[A-Za-z0-9+/]+$/.test(value)) return null;
@@ -67,31 +55,18 @@ export function hashOpaqueToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(ARGON2_SALT_LENGTH);
-  const derived = await argon2idAsync(password, salt, {
-    t: ARGON2_ITERATIONS,
-    m: ARGON2_MEMORY_KIB,
-    p: ARGON2_PARALLELISM,
-    dkLen: ARGON2_HASH_LENGTH
-  });
-  return (
-    '$argon2id$v=19$m=' +
-    ARGON2_MEMORY_KIB +
-    ',t=' +
-    ARGON2_ITERATIONS +
-    ',p=' +
-    ARGON2_PARALLELISM +
-    '$' +
-    encodeBase64(salt) +
-    '$' +
-    encodeBase64(derived)
-  );
+/** True for the Argon2id PHC strings written before PostgreSQL bcrypt. */
+export function isLegacyArgon2Hash(encoded: string): boolean {
+  return encoded.startsWith('$argon2id$');
 }
 
-export async function verifyPassword(passwordHash: string, password: string): Promise<boolean> {
+/**
+ * Verifies an Argon2id PHC hash produced by the previous implementation.
+ * Retained only for the one-time upgrade path; new hashes are bcrypt.
+ */
+export async function verifyLegacyArgon2Password(encoded: string, password: string): Promise<boolean> {
   try {
-    const parsed = parseArgon2idHash(passwordHash);
+    const parsed = parseArgon2idHash(encoded);
     if (!parsed) return false;
     const derived = await argon2idAsync(password, parsed.salt, {
       t: parsed.iterations,

@@ -20,7 +20,7 @@ export function RegisterForm() {
   }, []);
 
   return (
-    <ActionForm action={registerAction} className="space-y-6">
+    <ActionForm action={registerAction} name="register" className="space-y-6">
       <div>
         <p className="gmms-label">Account type</p>
         <div className="grid gap-3 sm:grid-cols-2">

@@ -14,7 +14,7 @@ import { archiveContact, createContact, getContact } from '../src/lib/crm/contac
 import { archiveCommunication, createCommunication, getCommunication, listCommunications } from '../src/lib/crm/communications';
 import { getEntitlementSnapshot } from '../src/lib/subscriptions/entitlements';
 import { adjustSeatQuantity } from '../src/lib/subscriptions/service';
-import { hashPassword, verifyPassword } from '../src/lib/crypto';
+import { hashPassword, verifyPassword } from '../src/lib/passwords';
 
 const PASSWORD = 'CorrectHorse!1';
 const MEMBER_PASSWORD = 'MemberPass!2026';
@@ -162,16 +162,27 @@ test('auth: verification, password reset and session revocation work end to end'
   assert.ok(await getSessionByToken(third.token));
   assert.equal(await getSessionByToken(fourth.token), null);
 
-  // Password hashes use Argon2id in PHC format and remain compatible with
-  // hashes created by the previous native @node-rs/argon2 implementation.
+  // Passwords are hashed with bcrypt inside PostgreSQL (pgcrypto) so that the
+  // Workers runtime never spends CPU on password hashing. Legacy Argon2id
+  // hashes from earlier accounts are still accepted and upgraded on sign-in.
   const legacyHash = '$argon2id$v=19$m=19456,t=2,p=1$77ko+ULJYdlTqz/yj77xug$7PxtLPxAP3c0utjAt5cwHPb7JzjxveZLK/nR6gRWhsQ';
   assert.equal(await verifyPassword(legacyHash, 'LegacyArgon2!2026'), true);
   assert.equal(await verifyPassword(legacyHash, 'WrongLegacy!2026'), false);
   const freshHash = await hashPassword('FreshPassword!2026');
-  assert.match(freshHash, /^\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$/);
+  assert.match(freshHash, /^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/);
   assert.equal(await verifyPassword(freshHash, 'FreshPassword!2026'), true);
   assert.equal(await verifyPassword(freshHash, 'AnotherPassword!2026'), false);
   assert.equal(await verifyPassword('not-a-valid-hash', 'FreshPassword!2026'), false);
+
+  // An account holding an old Argon2id hash is upgraded to bcrypt on sign-in.
+  const legacyEmail = 'legacy-hash@example.test';
+  const legacyUser = await registerVerified({ email: legacyEmail });
+  await getSystemPrisma().user.update({ where: { id: legacyUser.userId }, data: { passwordHash: legacyHash } });
+  await login({ email: legacyEmail, password: 'LegacyArgon2!2026' });
+  const upgraded = await getSystemPrisma().user.findUniqueOrThrow({ where: { id: legacyUser.userId } });
+  assert.match(upgraded.passwordHash, /^\$2[aby]\$12\$/);
+  assert.equal(await verifyPassword(upgraded.passwordHash, 'LegacyArgon2!2026'), true);
+  assert.equal(await verifyPassword(upgraded.passwordHash, 'LegacyLogin!2026'), false);
 });
 
 test('auth: repeated failures from one email and IP are throttled without blocking another IP', async () => {

@@ -16,7 +16,7 @@ export default async function VerifyEmailPage({
   const params = await searchParams;
   const token = typeof params.token === 'string' ? params.token : '';
   const resendForm = (
-    <ActionForm action={resendVerificationAction} className="space-y-4">
+    <ActionForm action={resendVerificationAction} name="resendVerification" className="space-y-4">
       <TextField name="email" label="Email address" type="email" autoComplete="email" required placeholder="you@company.com" />
       <SubmitButton className="gmms-button w-full" pendingText="Sending…">Send a new verification link</SubmitButton>
     </ActionForm>
@@ -30,7 +30,7 @@ export default async function VerifyEmailPage({
       {token ? (
         <>
           <p className="mt-3 text-sm leading-6 text-muted">Confirm this email address to activate your account and open your workspace.</p>
-          <ActionForm action={verifyEmailAction} className="mt-7 space-y-4 rounded-lg border border-line bg-surface p-5">
+          <ActionForm action={verifyEmailAction} name="verifyEmail" className="mt-7 space-y-4 rounded-lg border border-line bg-surface p-5">
             <input type="hidden" name="token" value={token} />
             <SubmitButton className="gmms-button w-full" pendingText="Verifying…">Verify email and continue</SubmitButton>
           </ActionForm>

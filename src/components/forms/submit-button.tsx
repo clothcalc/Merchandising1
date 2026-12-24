@@ -1,6 +1,8 @@
 'use client';
 
+import { useContext } from 'react';
 import { useFormStatus } from 'react-dom';
+import { ActionFormContext } from './form-context';
 
 export function SubmitButton({
   children,
@@ -11,7 +13,11 @@ export function SubmitButton({
   pendingText?: string;
   className?: string;
 }) {
-  const { pending } = useFormStatus();
+  // `useFormStatus` only reports React-managed submissions, so forms posted over
+  // JSON fall back to the pending flag published by `ActionForm`.
+  const formStatus = useFormStatus();
+  const { pending: contextPending } = useContext(ActionFormContext);
+  const pending = formStatus.pending || contextPending;
   return (
     <button type="submit" disabled={pending} className={className}>
       {pending ? pendingText : children}

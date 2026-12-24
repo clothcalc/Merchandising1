@@ -31,7 +31,7 @@ export default async function ResetPasswordPage({
       <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Account recovery</p>
       <h1 className="mt-3 font-display text-[2.1rem] font-semibold leading-tight tracking-[-0.02em] text-ink">Choose a new password</h1>
       <p className="mt-3 text-sm leading-6 text-muted">Resetting your password signs out every active session on this account.</p>
-      <ActionForm action={resetPasswordAction} className="mt-7 space-y-5">
+      <ActionForm action={resetPasswordAction} name="resetPassword" className="mt-7 space-y-5">
         <input type="hidden" name="token" value={token} />
         <TextField name="newPassword" label="New password" type="password" autoComplete="new-password" required hint="At least 10 characters." />
         <TextField name="confirmPassword" label="Confirm new password" type="password" autoComplete="new-password" required />

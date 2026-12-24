@@ -1,4 +1,5 @@
 import type { ActionState, FieldErrors } from './action-state';
+import { describeFieldErrors } from './field-labels';
 
 export class AppError extends Error {
   readonly code: string;
@@ -56,9 +57,13 @@ export function isAppError(error: unknown): error is AppError {
 
 export function toActionState(error: unknown): ActionState {
   if (error instanceof AppError) {
+    // A generic banner ("Please check the highlighted fields.") leaves the user
+    // guessing. When the error carries field-level messages, name the fields and
+    // repeat the reason so the fix is obvious without hunting for red text.
+    const described = describeFieldErrors(error.fieldErrors);
     return {
       status: 'error',
-      message: error.message,
+      message: described ?? error.message,
       code: error.code,
       fieldErrors: error.fieldErrors
     };

@@ -14,7 +14,7 @@ export default function ForgotPasswordPage() {
       <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Account recovery</p>
       <h1 className="mt-3 font-display text-[2.1rem] font-semibold leading-tight tracking-[-0.02em] text-ink">Forgot your password?</h1>
       <p className="mt-3 text-sm leading-6 text-muted">Enter your account email address. If it matches an active account, we will send a reset link.</p>
-      <ActionForm action={requestPasswordResetAction} className="mt-7 space-y-4">
+      <ActionForm action={requestPasswordResetAction} name="requestPasswordReset" className="mt-7 space-y-4">
         <TextField name="email" label="Email address" type="email" autoComplete="email" required placeholder="you@company.com" />
         <SubmitButton className="gmms-button w-full" pendingText="Sending…">Send reset link</SubmitButton>
       </ActionForm>

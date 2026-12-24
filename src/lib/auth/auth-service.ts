@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { env } from '../env';
 import { getSystemPrisma } from '../prisma';
 import { addHours } from '../dates';
-import { generateOpaqueToken, hashOpaqueToken, hashPassword, verifyPassword } from '../crypto';
+import { generateOpaqueToken, hashOpaqueToken } from '../crypto';
+import { dummyPasswordHash, hashPassword, passwordNeedsRehash, verifyPassword } from '../passwords';
 import { AppError, ConflictError, ValidationError } from '../errors';
 import { isValidTimeZone, zodFieldErrors } from '../validation';
 import { normalizeIpAddress, type RequestContext } from './context';
@@ -97,14 +98,6 @@ export type RegistrationResult = {
   verificationExpiresAt: Date;
 };
 
-let dummyPasswordHashPromise: Promise<string> | null = null;
-function getDummyPasswordHash(): Promise<string> {
-  if (!dummyPasswordHashPromise) {
-    dummyPasswordHashPromise = hashPassword(generateOpaqueToken(24));
-  }
-  return dummyPasswordHashPromise;
-}
-
 function isUniqueViolation(error: unknown, targetFragment: string): boolean {
   if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
   if (error.code !== 'P2002') return false;
@@ -126,6 +119,8 @@ export async function registerAccount(input: RegisterAccountInput): Promise<Regi
     });
   }
 
+  // bcrypt runs in PostgreSQL and takes a few hundred milliseconds; hashing
+  // before the transaction keeps the interactive transaction short.
   const passwordHash = await hashPassword(data.password);
   const now = new Date();
   const verificationToken = generateOpaqueToken();
@@ -308,7 +303,7 @@ export async function login(
   }
 
   const user = await getSystemPrisma().user.findUnique({ where: { email } });
-  const hashForVerification = user?.passwordHash ?? (await getDummyPasswordHash());
+  const hashForVerification = user?.passwordHash ?? dummyPasswordHash();
   const passwordValid = await verifyPassword(hashForVerification, password);
   if (!user || !passwordValid || !user.isActive) {
     await recordLoginFailure(email, ipAddress, user?.id ?? null, context);
@@ -318,13 +313,27 @@ export async function login(
     throw new AppError('EMAIL_NOT_VERIFIED', 'Verify your email address before signing in.', { httpStatus: 403 });
   }
 
+  // Accounts created before hashing moved to PostgreSQL still hold Argon2id
+  // hashes. Upgrading them here means the expensive path runs at most once per
+  // account instead of on every sign-in.
+  const rehashed = passwordNeedsRehash(user.passwordHash)
+    ? await hashPassword(password).catch(() => null)
+    : null;
+
   const session = await getSystemPrisma().$transaction(
     async (tx) => {
-      await tx.loginAttempt.create({
+      const loginAttempt = await tx.loginAttempt.create({
         data: { emailNormalized: email, ipAddress, succeeded: true }
       });
       const createdSession = await createSessionRecord(tx, user.id, context);
-      await tx.user.update({ where: { id: user.id }, data: { lastLoginAt: now } });
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          emailVerifiedAt: user.emailVerifiedAt ?? now,
+          lastLoginAt: now,
+          ...(rehashed ? { passwordHash: rehashed } : {})
+        }
+      });
       await writeAudit(tx, {
         actorUserId: user.id,
         actorType: 'USER',
@@ -333,7 +342,11 @@ export async function login(
         entityId: user.id,
         ipAddress,
         userAgent: context?.userAgent ?? null,
-        afterData: { sessionId: createdSession.sessionId }
+        afterData: {
+          sessionId: createdSession.sessionId,
+          loginAttemptId: loginAttempt.id,
+          passwordRehashed: Boolean(rehashed)
+        }
       });
       return createdSession;
     },
@@ -516,7 +529,6 @@ export async function resetPassword(
   const tokenHash = hashOpaqueToken(rawToken);
   const passwordHash = await hashPassword(parsed.data.newPassword);
   const now = new Date();
-
   await getSystemPrisma().$transaction(
     async (tx) => {
       const token = await tx.authToken.findUnique({ where: { tokenHash }, include: { user: true } });

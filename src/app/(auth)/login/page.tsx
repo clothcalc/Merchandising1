@@ -37,7 +37,7 @@ export default async function LoginPage({
         </div>
       ) : null}
 
-      <ActionForm action={loginAction} className="mt-7 space-y-5">
+      <ActionForm action={loginAction} name="login" className="mt-7 space-y-5">
         {next ? <input type="hidden" name="next" value={next} /> : null}
         <TextField name="email" label="Email address" type="email" autoComplete="email" required placeholder="you@company.com" />
         <div>

@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { hashPassword } from '../src/lib/crypto';
+import { hashPassword } from '../src/lib/passwords';
 import {
   accessPolicySeeds,
   featureSeeds,
@@ -222,7 +222,7 @@ export async function seedPlatformAdmin(prisma: PrismaClient, input: SeedPlatfor
       data: {
         email,
         name: input.name ?? 'Platform Admin',
-        passwordHash: await hashPassword(input.password),
+        passwordHash: await hashPassword(input.password, prisma),
         emailVerifiedAt: new Date(),
         isActive: true
       }
