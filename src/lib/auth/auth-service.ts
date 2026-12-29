@@ -219,6 +219,8 @@ export type LoginResult = {
   token: string;
   expiresAt: Date;
   sessionId: string;
+  /** First active workspace, used to land the user straight on the dashboard. */
+  firstWorkspaceId: string | null;
 };
 
 function retryAfterFor(
@@ -330,21 +332,28 @@ export async function login(
   const userAgentForSession = context?.userAgent ? context.userAgent.slice(0, 1000) : null;
 
   const created = await withSystemTransaction(async (tx) => {
-    const attempt = await tx.loginAttempt.create({
-      data: { emailNormalized: email, ipAddress, succeeded: true },
-      select: { id: true }
-    });
-    const session = await tx.session.create({
-      data: {
-        userId: user.id,
-        tokenHash: hashOpaqueToken(token),
-        expiresAt,
-        ipAddress: ipAddressForSession,
-        userAgent: userAgentForSession,
-        lastSeenAt: now
-      },
-      select: { id: true, expiresAt: true }
-    });
+    const [attempt, session, firstWorkspace] = await Promise.all([
+      tx.loginAttempt.create({
+        data: { emailNormalized: email, ipAddress, succeeded: true },
+        select: { id: true }
+      }),
+      tx.session.create({
+        data: {
+          userId: user.id,
+          tokenHash: hashOpaqueToken(token),
+          expiresAt,
+          ipAddress: ipAddressForSession,
+          userAgent: userAgentForSession,
+          lastSeenAt: now
+        },
+        select: { id: true, expiresAt: true }
+      }),
+      tx.workspaceMembership.findFirst({
+        where: { userId: user.id, status: 'ACTIVE' },
+        orderBy: { createdAt: 'asc' },
+        select: { workspaceId: true }
+      })
+    ]);
     await tx.user.update({
       where: { id: user.id },
       data: {
@@ -369,7 +378,7 @@ export async function login(
         }
       }
     });
-    return session;
+    return { session, firstWorkspaceId: firstWorkspace?.workspaceId ?? null };
   });
 
   return {
@@ -377,8 +386,9 @@ export async function login(
     email: user.email,
     name: user.name,
     token,
-    expiresAt: created.expiresAt,
-    sessionId: created.id
+    expiresAt: created.session.expiresAt,
+    sessionId: created.session.id,
+    firstWorkspaceId: created.firstWorkspaceId
   };
 }
 

@@ -16,7 +16,12 @@ export async function getCurrentSession(): Promise<SessionWithUser | null> {
   if (!token) return null;
   const session = await getSessionByToken(token);
   if (!session) return null;
-  await touchSessionIfStale(session);
+  // Best-effort touch: it only refreshes an analytics timestamp, so it must not
+  // add a write round trip to the critical path of every page navigation. On
+  // Workers the request stays alive long enough for the write to finish.
+  void touchSessionIfStale(session).catch((error) => {
+    console.error('Could not update session last-seen timestamp', error);
+  });
   return session;
 }
 

@@ -96,8 +96,9 @@ function JsonActionForm({
       });
       const payload = (await response.json()) as JsonOutcome;
       if (payload && typeof payload.redirect === 'string') {
+        // The push fetches the destination route with fresh server data, so a
+        // refresh afterwards would render the page a second time for nothing.
         router.push(payload.redirect);
-        router.refresh();
         return;
       }
       setState(payload ?? { status: 'error', message: 'Something went wrong. Please try again.' });

@@ -78,7 +78,9 @@ export async function loginAction(_previous: ActionState, formData: FormData): P
       context
     );
     await setSessionCookie(result.token, result.expiresAt);
-    destination = next ?? (await landingPathFor(result.userId));
+    // The login transaction already resolved the landing workspace, so signing
+    // in does not need a separate membership query before the redirect.
+    destination = next ?? (result.firstWorkspaceId ? '/app/' + result.firstWorkspaceId + '/dashboard' : '/workspaces');
   } catch (error) {
     return toActionState(error);
   }
