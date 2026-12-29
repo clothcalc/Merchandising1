@@ -102,6 +102,127 @@ input[type='radio'] {
   }
 }
 
+/* ---- Auth and form motion ---- */
+
+@keyframes gmms-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gmms-progress-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(410%);
+  }
+}
+
+@keyframes gmms-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gmms-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+  }
+}
+
+@keyframes gmms-sweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@keyframes gmms-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.gmms-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: gmms-spin 0.7s linear infinite;
+}
+
+.gmms-progress-bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 60;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  background: rgba(220, 75, 43, 0.12);
+  box-shadow: 0 0 12px rgba(220, 75, 43, 0.25);
+}
+
+.gmms-progress-bar::after {
+  content: '';
+  display: block;
+  height: 100%;
+  width: 28%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #DC4B2B 45%, #F09A6B 60%, transparent);
+  animation: gmms-progress-slide 1.1s ease-in-out infinite;
+}
+
+.gmms-rise {
+  animation: gmms-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gmms-float-a {
+  animation: gmms-float 16s ease-in-out infinite;
+}
+
+.gmms-float-b {
+  animation: gmms-float 20s ease-in-out infinite reverse;
+}
+
+.gmms-sweep {
+  animation: gmms-sweep 2.8s ease-in-out infinite;
+}
+
+.gmms-breathe {
+  animation: gmms-breathe 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gmms-spinner,
+  .gmms-progress-bar::after,
+  .gmms-rise,
+  .gmms-float-a,
+  .gmms-float-b,
+  .gmms-sweep,
+  .gmms-breathe {
+    animation: none !important;
+  }
+}
+
 .gmms-side-nav {
   scrollbar-width: thin;
   scrollbar-color: rgba(250, 247, 238, 0.28) transparent;

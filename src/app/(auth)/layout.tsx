@@ -14,8 +14,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
     <div className="min-h-screen lg:grid lg:grid-cols-[minmax(400px,46%)_1fr]">
       <aside className="relative hidden overflow-hidden bg-dark text-[#F3EFE6] lg:sticky lg:top-0 lg:flex lg:h-screen">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <div className="absolute -left-24 top-[22%] h-[360px] w-[360px] rounded-full bg-accent/15 blur-[110px]" />
-          <div className="absolute -right-20 -top-16 h-[320px] w-[320px] rounded-full bg-[#7FA187]/15 blur-[110px]" />
+          <div className="gmms-float-a absolute -left-24 top-[22%] h-[360px] w-[360px] rounded-full bg-accent/15 blur-[110px]" />
+          <div className="gmms-float-b absolute -right-20 -top-16 h-[320px] w-[320px] rounded-full bg-[#7FA187]/15 blur-[110px]" />
           <div className="absolute inset-0 opacity-[0.045] [background-image:linear-gradient(rgba(255,255,255,0.5)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.5)_1px,transparent_1px)] [background-size:48px_48px]" />
         </div>
 
@@ -30,7 +30,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             </span>
           </div>
 
-          <div className="my-auto max-w-[32rem] py-10">
+          <div className="gmms-rise my-auto max-w-[32rem] py-10">
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#B8AF9D]">Apparel merchandising operations</p>
             <h1 className="mt-5 font-display text-[2.45rem] font-semibold leading-[1.06] tracking-[-0.025em] text-[#FAF7EE] xl:text-[3rem]">
               From first inquiry to final shipment.
@@ -46,28 +46,35 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
                   <p className="mt-1 truncate font-display text-[17px] font-semibold tracking-[-0.01em] text-[#FAF7EE]">Autumn knitwear · PO 2418</p>
                 </div>
                 <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#7FA187]/30 bg-[#7FA187]/10 px-2.5 py-1 text-[10px] font-semibold text-[#BFD5C5]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#7FA187]" aria-hidden="true" />
+                  <span className="gmms-breathe h-1.5 w-1.5 rounded-full bg-[#7FA187]" aria-hidden="true" />
                   On track
                 </span>
               </div>
 
               <div className="relative mt-5">
                 <div className="absolute left-[10%] right-[10%] top-[3.5px] h-px bg-white/10" aria-hidden="true" />
-                <div className="absolute left-[10%] top-[3.5px] h-px w-[60%] bg-[#7FA187]/70" aria-hidden="true" />
+                <div className="absolute left-[10%] top-[3.5px] h-px w-[60%] overflow-hidden bg-[#7FA187]/70" aria-hidden="true">
+                  <span className="gmms-sweep block h-full w-1/4 bg-gradient-to-r from-transparent via-[#D6E8DB] to-transparent" />
+                </div>
                 <ol className="relative grid grid-cols-5 gap-2">
                   {workflowSteps.map((step) => (
                     <li key={step.label} className="min-w-0">
-                      <span
-                        className={
-                          'block h-2 w-2 rounded-full ' +
-                          (step.state === 'done'
-                            ? 'bg-[#7FA187] ring-4 ring-[#7FA187]/15'
-                            : step.state === 'active'
-                              ? 'bg-accent ring-4 ring-accent/20'
-                              : 'bg-[#FAF7EE]/20')
-                        }
-                        aria-hidden="true"
-                      />
+                      <span className="relative block h-2 w-2">
+                        {step.state === 'active' ? (
+                          <span className="absolute inset-0 animate-ping rounded-full bg-accent/55" aria-hidden="true" />
+                        ) : null}
+                        <span
+                          className={
+                            'relative block h-2 w-2 rounded-full ' +
+                            (step.state === 'done'
+                              ? 'bg-[#7FA187] ring-4 ring-[#7FA187]/15'
+                              : step.state === 'active'
+                                ? 'bg-accent ring-4 ring-accent/20'
+                                : 'bg-[#FAF7EE]/20')
+                          }
+                          aria-hidden="true"
+                        />
+                      </span>
                       <span
                         className={
                           'mt-2 block truncate text-[10px] font-medium ' +
@@ -123,7 +130,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           ) : null}
         </div>
 
-        <div className="relative flex flex-1 items-center justify-center px-5 pb-14 pt-2 sm:px-8 lg:px-12">{children}</div>
+        <div className="gmms-rise relative flex flex-1 items-center justify-center px-5 pb-14 pt-2 sm:px-8 lg:px-12">{children}</div>
 
         <div className="relative px-5 pb-5 text-[11px] text-faint sm:px-8 lg:px-12">GMMS · Apparel merchandising management</div>
       </main>

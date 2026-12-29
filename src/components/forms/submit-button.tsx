@@ -19,8 +19,15 @@ export function SubmitButton({
   const { pending: contextPending } = useContext(ActionFormContext);
   const pending = formStatus.pending || contextPending;
   return (
-    <button type="submit" disabled={pending} className={className}>
-      {pending ? pendingText : children}
+    <button type="submit" disabled={pending} aria-busy={pending || undefined} className={className}>
+      {pending ? (
+        <>
+          <span className="gmms-spinner" aria-hidden="true" />
+          <span>{pendingText}</span>
+        </>
+      ) : (
+        children
+      )}
     </button>
   );
 }

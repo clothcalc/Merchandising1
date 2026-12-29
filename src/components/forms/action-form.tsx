@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { initialActionState, type ActionState } from '@/lib/action-state';
 import { describeFieldErrors } from '@/lib/field-labels';
 import { ActionFormContext } from './form-context';
+import { PendingProgress } from './pending-progress';
 
 export type FormAction = (state: ActionState, formData: FormData) => Promise<ActionState>;
 
@@ -54,6 +55,7 @@ function FlightActionForm({
   const [state, formAction, pending] = useActionState(action, initialActionState);
   return (
     <ActionFormContext.Provider value={{ state, pending }}>
+      <PendingProgress />
       <form action={formAction} className={className} noValidate encType={encType}>
         {children}
         <FormMessages state={state} />
@@ -116,6 +118,7 @@ function JsonActionForm({
 
   return (
     <ActionFormContext.Provider value={{ state, pending }}>
+      <PendingProgress />
       <form ref={formRef} onSubmit={onSubmit} className={className} noValidate encType={encType} method="post">
         {children}
         <FormMessages state={state} />
