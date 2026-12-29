@@ -84,6 +84,10 @@ minor = workmanship fault that does not materially reduce usability.
   workspace scoping via `withTenant`, and mirror any schema change in both Prisma schemas
   plus a D1/SQLite migration.
 
+For evidence-based QA control plans, AQL lot disposition, RCA/CAPA and denim wash trial
+validation see `nosk-garment-tech`; for rejection/rework/FPY/good-piece cost formulas and
+compliance checklists see `apparel-toolkits-and-sourcing`.
+
 ## References
 
 - `references/aql-chart.md` — full code-letter and Ac/Re tables, worked examples.

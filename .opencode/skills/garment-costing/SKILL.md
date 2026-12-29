@@ -112,7 +112,9 @@ Alternative, simpler convention (see `references/textilesuite-costing-formulas.m
   `total/pc = (wash + special process) × (1 + reject%)`.
 
 For SMV/CMT capacity and workforce formulas use `garment-production-planning`; for
-export/incoterm pricing use `textile-export-trade`.
+export/incoterm pricing use `textile-export-trade`. For SourceTrue's proprietary knit
+consumption formula (`((Body + Sleeve + 4) × (Chest + 2) × GSM) ÷ 788`) and open-book BOM
+audit method see `apparel-toolkits-and-sourcing`.
 
 ## GMMS context
 

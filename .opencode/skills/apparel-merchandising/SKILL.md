@@ -79,6 +79,10 @@ and owner/admin approval and produce a cutting slip with rolls by shade band.
   mirror schema changes in `prisma/schema.prisma` and `prisma/schema.sqlite.prisma` plus a
   migration under `prisma/sqlite-migrations/`.
 
+For course outlines, competency frameworks, buyer-office career roadmaps and ISO 4915 stitch
+classes see `apparel-merchandising-curriculum`; for sourcing/BOM audit and calculator
+directories see `apparel-toolkits-and-sourcing`.
+
 ## References
 
 - `references/tna-calendar.md` — back-planning rules and worked example.

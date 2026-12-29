@@ -1,0 +1,1108 @@
+[
+  {
+    "slug": "fabric-consumption-calculator",
+    "name": "Fabric Consumption Calculator",
+    "shortDescription": "Calculate accurate fabric consumption per garment (grams/piece and kg/dozen) using SourceTrue’s proprietary knitwear engineering formula.",
+    "category": "core",
+    "categoryLabel": "Core Manufacturing",
+    "iconName": "Calculator",
+    "badge": "Proprietary Formula",
+    "inputsSummary": [
+      "Garment Body Length (in)",
+      "Sleeve Length (in)",
+      "Chest / Half-Chest Width (in)",
+      "Fabric GSM (g/m²)",
+      "Order Quantity (pcs)"
+    ],
+    "outputsSummary": [
+      "Grams per Piece (g/pc)",
+      "Kilograms per Piece (kg/pc)",
+      "Kilograms per Dozen (kg/dz)",
+      "Total Bulk Order Fabric (kg)"
+    ],
+    "metaTitle": "Free Fabric Consumption Calculator — Knitwear & Garment Engineering | SourceTrue",
+    "metaDescription": "Accurately estimate fabric consumption for T-shirts, polos, hoodies, track pants, and tops with SourceTrue’s proprietary knitwear calculation engine. Export PDF reports.",
+    "industryContext": "Fabric consumption accounts for 60% to 70% of total garment FOB costs. Miscalculating consumption by even 15 grams per piece results in fabric shortages or deadstock fabric waste across bulk manufacturing runs.",
+    "assumptions": [
+      "Body length, sleeve, and chest width are measured in inches.",
+      "Fabric weight is specified in metric GSM (grams per square meter).",
+      "The engine executes the owner’s exact proprietary calculation model with standard knitwear seam and hem allowances.",
+      "Does not inject arbitrary wastage buffers, allowing users to enter actual planned order cutting quantities."
+    ],
+    "limitations": [
+      "Applies primarily to circular knitwear silhouettes (T-shirts, polo shirts, sweatshirts, hoodies, trackpants).",
+      "Complex engineered panels, raglan cuts, and all-over placement prints may require separate marker estimation.",
+      "Always verify sample pattern markers before initiating bulk knitting yarn procurement."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Understanding GSM in Knitted Fabrics",
+        "slug": "understanding-gsm-in-knitted-fabrics"
+      },
+      {
+        "title": "Garment Costing & Consumption Master Guide",
+        "slug": "garment-costing-consumption-master-guide"
+      },
+      {
+        "title": "Fabric Wastage & Marker Efficiency Analysis",
+        "slug": "fabric-wastage-marker-efficiency-analysis"
+      }
+    ],
+    "relatedTools": [
+      "fabric-gsm-calculator",
+      "garment-costing-calculator",
+      "fabric-wastage-calculator",
+      "size-ratio-calculator"
+    ],
+    "ctaHeadline": "Need Fabric Sourcing Assistance for Bulk Production?",
+    "ctaSubtext": "SourceTrue connects brands and factories directly with certified knit fabric mills in Tiruppur, Surat, and Ludhiana with verified GSM, color fastness, and competitive factory rates."
+  },
+  {
+    "slug": "fabric-gsm-calculator",
+    "name": "Fabric GSM & Yield Calculator",
+    "shortDescription": "Calculate fabric weight in GSM (grams per square meter) from sample weight and dimensions. Compare target vs actual GSM with percentage deviation.",
+    "category": "core",
+    "categoryLabel": "Core Manufacturing",
+    "iconName": "Scale",
+    "badge": "Essential QC",
+    "inputsSummary": [
+      "Sample Weight (grams / oz)",
+      "Sample Length (cm / in / mm)",
+      "Sample Width (cm / in / mm)",
+      "Target Fabric GSM (g/m²)"
+    ],
+    "outputsSummary": [
+      "Measured GSM (g/m²)",
+      "Fabric Weight in oz/yd²",
+      "Area in m²",
+      "Deviation from Target (%)",
+      "Pass / Warning Flag"
+    ],
+    "metaTitle": "Fabric GSM Calculator — Weight, Area & oz/yd² Conversion | SourceTrue",
+    "metaDescription": "Calculate fabric GSM from sample swatches or 100 cm² round GSM cutter discs. Convert between GSM and oz/yd² with tolerance deviation auditing.",
+    "industryContext": "GSM (Grams per Square Meter) is the universal metric defining fabric density and thickness. Under-weight fabric compromises opacity and garment drape, while over-weight fabric inflates raw material costs.",
+    "assumptions": [
+      "Sample is conditioned at standard textile room humidity and temperature.",
+      "Cut edges are clean and free of unravelled yarns.",
+      "Standard round GSM cutter area is 100 cm² (0.01 m²), meaning sample weight in grams × 100 equals GSM directly."
+    ],
+    "limitations": [
+      "Heavily finished or elastane fabrics can shrink during cutting, creating local tension variations.",
+      "Testing a single swatch is susceptible to selvedge vs center knit variations; average 3–5 samples across the roll."
+    ],
+    "relatedArticles": [
+      {
+        "title": "What is GSM in Fabric & How to Measure It",
+        "slug": "what-is-gsm-in-fabric-how-to-measure"
+      },
+      {
+        "title": "Knitted vs Woven Fabrics: Complete Comparison",
+        "slug": "knitted-vs-woven-fabrics-comparison"
+      }
+    ],
+    "relatedTools": [
+      "gsm-glm-calculator",
+      "fabric-consumption-calculator",
+      "fabric-inspection-4point"
+    ],
+    "ctaHeadline": "Looking for Laboratory-Verified Fabric Quality?",
+    "ctaSubtext": "SourceTrue tests and inspects fabric lots at source with calibrated GSM cutters and AATCC/ISO wash durability testing."
+  },
+  {
+    "slug": "garment-costing-calculator",
+    "name": "Garment Costing & FOB Price Calculator",
+    "shortDescription": "Build comprehensive garment manufacturing cost sheets. Calculate Fabric, Trims, Processing (CMT), Commercial Overheads, and Net FOB Margin.",
+    "category": "costing",
+    "categoryLabel": "Costing & Merchandising",
+    "iconName": "DollarSign",
+    "badge": "Merchandiser Tool",
+    "inputsSummary": [
+      "Fabric Consumption & Rate/kg",
+      "Trims & Accessories BOM",
+      "Cutting & Stitching CMT",
+      "Printing & Embroidery",
+      "Packing & Factory Overhead",
+      "Target Margin %"
+    ],
+    "outputsSummary": [
+      "Fabric Cost / Piece",
+      "Total Trims Cost / Piece",
+      "Total Processing Cost",
+      "Total Cost of Manufacturing",
+      "Factory FOB Quoted Price",
+      "Gross Margin Value"
+    ],
+    "metaTitle": "Garment Costing Calculator — Apparel Manufacturing & FOB Price Builder | SourceTrue",
+    "metaDescription": "Free apparel costing tool for merchandisers and fashion brands. Calculate fabric, trims, processing, CMT labor, overheads, and target profit margins.",
+    "industryContext": "Accurate apparel costing separates profitable brands from factory defaults. Concealed costs such as carton packaging, inland freight, and thread consumption often erode factory margins.",
+    "assumptions": [
+      "Input values reflect actual landed vendor rates in USD or INR.",
+      "Wastage allowances are factored transparently per category.",
+      "Does not fabricate market pricing; provides a transparent mathematical cost aggregation."
+    ],
+    "limitations": [
+      "Exchange rate fluctuations must be monitored for export orders.",
+      "Specialized washing treatments (garment dye, acid wash, stone wash) should include sample shrinkage trials."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Garment Costing & Consumption Master Guide",
+        "slug": "garment-costing-consumption-master-guide"
+      },
+      {
+        "title": "Understanding CM vs FOB Sourcing Contracts",
+        "slug": "understanding-cm-vs-fob-sourcing-contracts"
+      }
+    ],
+    "relatedTools": [
+      "trims-cost-calculator",
+      "fabric-consumption-calculator",
+      "export-cost-estimator"
+    ],
+    "ctaHeadline": "Need Transparent Factory Cost Audits?",
+    "ctaSubtext": "SourceTrue offers line-item cost auditing and open-book manufacturer quoting across our network of audited Indian apparel factories."
+  },
+  {
+    "slug": "garment-quality-checklist",
+    "name": "Garment Quality Inspection Checklist & Audit Generator",
+    "shortDescription": "Interactive 9-stage quality inspection system covering Fabric, Cutting, Sewing, Inline, Endline, Finishing, Measurements, and Final AQL Audits.",
+    "category": "quality",
+    "categoryLabel": "Quality Control & AQL",
+    "iconName": "CheckSquare",
+    "badge": "Audit Ready",
+    "inputsSummary": [
+      "Factory & PO Details",
+      "9-Stage Inspection Checkpoints",
+      "Defect Tally (Critical, Major, Minor)",
+      "Measurement Tolerance Pass/Fail",
+      "Inspector Sign-off"
+    ],
+    "outputsSummary": [
+      "Overall Audit Score (%)",
+      "Defect Summary Matrix",
+      "AQL Compliance Status",
+      "Downloadable PDF Audit Report"
+    ],
+    "metaTitle": "Interactive Garment Quality Inspection Checklist & Report Tool | SourceTrue",
+    "metaDescription": "Standardized apparel quality control checklist covering fabric, sewing, inline, finishing, and packing inspections. Generate downloadable audit reports.",
+    "industryContext": "Apparel quality inspection ensures garments match approved Golden Samples and buyer specifications prior to factory dispatch, preventing expensive port rejections and chargebacks.",
+    "assumptions": [
+      "Audits follow standard international garment QC criteria.",
+      "Defects are categorized by severity: Critical (safety/compliance), Major (aesthetic/functional fail), Minor (minor workmanship deviation)."
+    ],
+    "limitations": [
+      "Serves as an operational checklist and digital report builder; does not replace the buyer’s legally mandated inspection protocol."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Garment Inspection Standards: AQL 2.5 Explained",
+        "slug": "garment-inspection-standards-aql-explained"
+      },
+      {
+        "title": "Top 25 Apparel Sewing Defects & Prevention",
+        "slug": "top-25-apparel-sewing-defects-prevention"
+      }
+    ],
+    "relatedTools": [
+      "aql-sampler",
+      "dhu-calculator",
+      "fabric-inspection-4point"
+    ],
+    "ctaHeadline": "Require On-Ground Third-Party QC in India?",
+    "ctaSubtext": "Deploy SourceTrue’s seasoned textile engineers and quality controllers to conduct inline, endline, and final AQL 2.5 factory inspections."
+  },
+  {
+    "slug": "garment-tech-pack-generator",
+    "name": "Garment Tech Pack & Specification Builder",
+    "shortDescription": "Build professional, export-ready apparel tech packs with design details, POM measurement charts (XS–5XL), Bill of Materials (BOM), and stitch specifications.",
+    "category": "core",
+    "categoryLabel": "Core Manufacturing",
+    "iconName": "FileSpreadsheet",
+    "badge": "Design & Production",
+    "inputsSummary": [
+      "Style Name, Season & Product Category",
+      "Fabric Specs & Finish",
+      "Graded Measurement Chart (XS–5XL)",
+      "BOM Trims & Thread Details",
+      "Stitch & Seam Specs"
+    ],
+    "outputsSummary": [
+      "Export-Grade Tech Pack",
+      "Formatted Measurement Table",
+      "Structured Bill of Materials (BOM)",
+      "Printable Specification PDF"
+    ],
+    "metaTitle": "Garment Tech Pack Generator — Free Apparel Spec Sheet Builder | SourceTrue",
+    "metaDescription": "Generate complete garment tech packs for clothing factories. Includes measurements, grading, BOM, stitching specs, and downloadable tech pack summaries.",
+    "industryContext": "A Technical Pack (Tech Pack) is the blueprint of a garment. Comprehensive tech packs eliminate misunderstandings between fashion designers and overseas manufacturing plants.",
+    "assumptions": [
+      "Measurements reflect finished garment garment-on-table dimensions.",
+      "Tolerances define allowable manufacturing deviations (+/- cm or inches)."
+    ],
+    "limitations": [
+      "Vector sketches and complex CAD marker patterns should be attached as supplemental vector files."
+    ],
+    "relatedArticles": [
+      {
+        "title": "How to Prepare a Factory-Ready Garment Tech Pack",
+        "slug": "how-to-prepare-garment-tech-pack"
+      },
+      {
+        "title": "Garment Measurement POMs & Grading Protocols",
+        "slug": "garment-measurement-poms-grading-protocols"
+      }
+    ],
+    "relatedTools": [
+      "measurement-chart-generator",
+      "trims-cost-calculator",
+      "fabric-consumption-calculator"
+    ],
+    "ctaHeadline": "Ready to Turn Your Tech Pack Into Real Garments?",
+    "ctaSubtext": "SourceTrue reviews tech packs for manufacturability, sources custom trims, and coordinates sampling with rapid 7-day turnaround."
+  },
+  {
+    "slug": "fabric-shrinkage-calculator",
+    "name": "Fabric Shrinkage & Dimensional Stability Calculator",
+    "shortDescription": "Calculate length (warp/wale) and width (weft/course) dimensional change after washing. Compare against buyer tolerance benchmarks.",
+    "category": "fabric",
+    "categoryLabel": "Fabric & Textile Engineering",
+    "iconName": "Scissors",
+    "badge": "Lab Testing",
+    "inputsSummary": [
+      "Original Benchmarked Length (cm / in)",
+      "Washed Benchmarked Length",
+      "Original Benchmarked Width",
+      "Washed Benchmarked Width",
+      "Fabric Construction"
+    ],
+    "outputsSummary": [
+      "Length Shrinkage (%)",
+      "Width Shrinkage (%)",
+      "Area Dimensional Change (%)",
+      "Pattern Adjustment Recommendation",
+      "Status (Pass/Fail)"
+    ],
+    "metaTitle": "Fabric Shrinkage Calculator — Textile Dimensional Stability Tool | SourceTrue",
+    "metaDescription": "Calculate fabric shrinkage percentage in length and width according to ISO 6330 / AATCC 135 testing standards. Adjust pattern markers accurately.",
+    "industryContext": "Natural fibers like cotton relax and contract after wetting and tumble drying. Unchecked 8% shrinkage turns a Size Large T-shirt into a tight Medium after the first customer wash.",
+    "assumptions": [
+      "Fabric swatches are marked with benchmark distances (typically 250mm, 350mm, or 500mm) before washing.",
+      "Standard knit tolerance is typically within ±5%; wovens within ±3%."
+    ],
+    "limitations": [
+      "Elastane recovery requires at least 4 hours of post-wash flat conditioning before measuring."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Managing Fabric Shrinkage & Spirality in Knitwear",
+        "slug": "managing-fabric-shrinkage-spirality-knitwear"
+      }
+    ],
+    "relatedTools": [
+      "fabric-gsm-calculator",
+      "fabric-consumption-calculator"
+    ],
+    "ctaHeadline": "Need Pre-Shrunk, Compactor-Finished Fabrics?",
+    "ctaSubtext": "SourceTrue supplies zero-shrinkage, heat-set, and open-width stenter-finished fabrics with guaranteed dimensional stability."
+  },
+  {
+    "slug": "fabric-wastage-calculator",
+    "name": "Fabric Wastage & Cutting Allowance Calculator",
+    "shortDescription": "Calculate fabric losses across cutting table end-bits, splicing, sample trials, defective yardage, and roll remnants.",
+    "category": "fabric",
+    "categoryLabel": "Fabric & Textile Engineering",
+    "iconName": "PieChart",
+    "badge": "Procurement Tool",
+    "inputsSummary": [
+      "Net Garment Consumption (kg or yds)",
+      "Order Quantity (pcs)",
+      "Cutting Wastage %",
+      "Splicing & End-loss %",
+      "Defect & Rejection Buffer %"
+    ],
+    "outputsSummary": [
+      "Net Fabric Needed",
+      "Total Wastage Allowance (kg/yds)",
+      "Gross Fabric Requirement",
+      "Fabric Buffer Ratio"
+    ],
+    "metaTitle": "Fabric Wastage Calculator — Apparel Cutting & Splicing Allowance | SourceTrue",
+    "metaDescription": "Calculate total gross fabric purchasing requirements by factoring cutting loss, roll end-bits, splicing, and factory rejection percentages.",
+    "industryContext": "Ordering only net fabric causes factory short-shipments when cutting defects occur. Factoring realistic fabric wastage ensures 100% order fulfillment.",
+    "assumptions": [
+      "Cutting table length and ply height determine end-loss percentages."
+    ],
+    "limitations": [
+      "Striped and check fabrics require higher matching allowances (up to 12–15%)."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Fabric Wastage & Marker Efficiency Analysis",
+        "slug": "fabric-wastage-marker-efficiency-analysis"
+      }
+    ],
+    "relatedTools": [
+      "fabric-consumption-calculator",
+      "size-ratio-calculator"
+    ],
+    "ctaHeadline": "Optimize Your Fabric Buying Quantities",
+    "ctaSubtext": "SourceTrue assists apparel brands in calculating exact yarn and knitted fabric procurement volumes to eliminate deadstock."
+  },
+  {
+    "slug": "fabric-width-converter",
+    "name": "Fabric Width & Cuttable Width Converter",
+    "shortDescription": "Convert between open-width and tubular knits. Calculate cuttable marker width after trimming selvedge and pin-wheel margins.",
+    "category": "fabric",
+    "categoryLabel": "Fabric & Textile Engineering",
+    "iconName": "Maximize2",
+    "inputsSummary": [
+      "Fabric Construction (Tubular / Open Width)",
+      "Nominal Roll Width (in / cm)",
+      "Selvedge Waste Allowance (in / cm)",
+      "Single Garment Marker Width"
+    ],
+    "outputsSummary": [
+      "Total Cuttable Width",
+      "Tubular-to-Open Width Equivalent",
+      "Cutting Table Efficiency Impact",
+      "Marker Fit Advisory"
+    ],
+    "metaTitle": "Fabric Width Converter — Open Width vs Tubular Knits | SourceTrue",
+    "metaDescription": "Convert tubular fabric to open width measurements. Calculate true cuttable width by subtracting selvedge and pin-wheel margins for cutting tables.",
+    "industryContext": "Tubular knits avoid side seams but can have center crease marks. Open width knits provide wider markers and higher lay efficiency.",
+    "assumptions": [
+      "Tubular circumference equals 2 × flattened tube width."
+    ],
+    "limitations": [
+      "Bow and skew along roll edges can reduce usable cuttable width."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Tubular vs Open-Width Knitted Fabrics",
+        "slug": "tubular-vs-open-width-knitted-fabrics"
+      }
+    ],
+    "relatedTools": [
+      "gsm-glm-calculator",
+      "fabric-consumption-calculator"
+    ],
+    "ctaHeadline": "Sourcing Open-Width or Tubular Fabrics?",
+    "ctaSubtext": "SourceTrue procures premium open-width compact circular knits tailored to automatic cutting tables."
+  },
+  {
+    "slug": "gsm-glm-calculator",
+    "name": "GSM to GLM (Grams per Linear Meter) Reference Calculator",
+    "shortDescription": "Convert between GSM (grams per square meter) and GLM (grams per linear meter) across any roll width. Calculate meters and yards per kilogram.",
+    "category": "fabric",
+    "categoryLabel": "Fabric & Textile Engineering",
+    "iconName": "Repeat",
+    "inputsSummary": [
+      "Fabric GSM (g/m²)",
+      "Fabric Cuttable Width (inches / cm)"
+    ],
+    "outputsSummary": [
+      "Grams per Linear Meter (GLM)",
+      "Linear Meters per Kilogram (m/kg)",
+      "Linear Yards per Kilogram (yds/kg)",
+      "Ounces per Linear Yard (oz/yd)"
+    ],
+    "metaTitle": "GSM to GLM Calculator — Fabric Weight & Yield Converter | SourceTrue",
+    "metaDescription": "Convert GSM to Grams per Linear Meter (GLM) and calculate running meters or yards per kg based on fabric width. Free textile engineering tool.",
+    "industryContext": "While fabric thickness is measured in GSM, circular knitting mills and fabric suppliers sell fabric by kilogram, and cutting rooms lay fabric by running meter.",
+    "assumptions": [
+      "GLM = GSM × (Width in cm / 100)."
+    ],
+    "limitations": [
+      "Edge curling in single jersey knits may slightly distort manual roll measurement."
+    ],
+    "relatedArticles": [
+      {
+        "title": "What is GSM in Fabric & How to Measure It",
+        "slug": "what-is-gsm-in-fabric-how-to-measure"
+      }
+    ],
+    "relatedTools": [
+      "fabric-gsm-calculator",
+      "fabric-width-converter"
+    ],
+    "ctaHeadline": "Calculate Your Linear Fabric Yields",
+    "ctaSubtext": "Let SourceTrue inspect your bulk fabric rolls to verify exact linear yardage and weight yield before cutting."
+  },
+  {
+    "slug": "yarn-count-converter",
+    "name": "Yarn Count Converter (Ne, Denier, Tex, Nm, dtex)",
+    "shortDescription": "Universal textile count converter across English Cotton Count (Ne), Filament Denier (D), Direct Tex (g/1000m), Metric (Nm), and Decitex (dtex).",
+    "category": "fabric",
+    "categoryLabel": "Fabric & Textile Engineering",
+    "iconName": "Binary",
+    "inputsSummary": [
+      "Known Count System (Ne, Denier, Tex, Nm, dtex)",
+      "Yarn Count Numerical Value"
+    ],
+    "outputsSummary": [
+      "English Cotton Count (Ne)",
+      "Filament Denier (D)",
+      "Tex (g/km)",
+      "Decitex (dtex)",
+      "Metric Count (Nm)",
+      "Worsted Count (NeK)"
+    ],
+    "metaTitle": "Yarn Count Converter — Ne, Denier, Tex, Nm, dtex | SourceTrue",
+    "metaDescription": "Instantly convert between indirect systems (English Cotton Ne, Metric Nm) and direct systems (Denier, Tex, Decitex) with textile engineering accuracy.",
+    "industryContext": "Yarn count specifies yarn fineness. Cotton knitters use Ne (e.g. 24s, 30s, 40s), while synthetic filament and polyester mills use Denier (e.g. 75D/72F).",
+    "assumptions": [
+      "Standard conversion constants: Tex = 590.5 / Ne; Denier = 5315 / Ne; Nm = 1.693 × Ne."
+    ],
+    "limitations": [
+      "Does not include twist contraction or moisture regain factors in blended yarns."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Yarn Count Systems & Cotton Spinning Guide",
+        "slug": "yarn-count-systems-cotton-spinning-guide"
+      }
+    ],
+    "relatedTools": [
+      "fabric-gsm-calculator",
+      "thread-consumption-calculator"
+    ],
+    "ctaHeadline": "Sourcing Ring-Spun & Compact Cotton Yarns?",
+    "ctaSubtext": "SourceTrue sources 100% combed cotton, organic GOTS, and Siro-spun compact yarns from top spinning mills across India."
+  },
+  {
+    "slug": "trims-cost-calculator",
+    "name": "Garment Trims & Packaging Cost Calculator",
+    "shortDescription": "Detailed Bill of Trims calculator for buttons, zippers, woven labels, care tags, hangtags, polybags, cartons, and hang accessories.",
+    "category": "costing",
+    "categoryLabel": "Costing & Merchandising",
+    "iconName": "Tag",
+    "inputsSummary": [
+      "Labels & Tags (Cost per 1000 pcs)",
+      "Buttons & Fasteners (Cost per Gross / 144 pcs)",
+      "Zippers (Cost per Piece)",
+      "Packaging & Polybags (Cost per 100 pcs)",
+      "Master Cartons"
+    ],
+    "outputsSummary": [
+      "Total Trims Cost per Garment",
+      "Component-wise Cost Breakdown",
+      "Total Trims Investment for Order Batch",
+      "Packaging Share of FOB"
+    ],
+    "metaTitle": "Garment Trims & Accessories Cost Calculator | SourceTrue",
+    "metaDescription": "Calculate per-piece trims and packaging expenses from bulk wholesale rates. Calculate buttons per gross, labels per 1000, and carton costs.",
+    "industryContext": "Trims typically account for 10% to 18% of a garment’s landed cost. Converting non-decimal bulk units (like button gross = 144 pcs) causes frequent costing errors.",
+    "assumptions": [
+      "1 Gross = 144 pieces; 1 Great Gross = 1,728 pieces."
+    ],
+    "limitations": [
+      "Custom metal die casting setup fees are not amortized automatically."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Essential Apparel Trims & Sourcing Checklist",
+        "slug": "essential-apparel-trims-sourcing-checklist"
+      }
+    ],
+    "relatedTools": [
+      "garment-costing-calculator",
+      "garment-tech-pack-generator"
+    ],
+    "ctaHeadline": "Need Custom Branded Woven Labels & Packaging?",
+    "ctaSubtext": "SourceTrue manufactures OEKO-TEX certified woven damask labels, metal shanks, YKK/SBS zippers, and FSC-certified retail packaging."
+  },
+  {
+    "slug": "thread-consumption-calculator",
+    "name": "Sewing Thread Consumption Calculator",
+    "shortDescription": "Calculate thread usage by seam operation based on stitch types (301 Lockstitch, 401 Chainstitch, 504 Overlock, 607 Flatlock) and SPI.",
+    "category": "costing",
+    "categoryLabel": "Costing & Merchandising",
+    "iconName": "Layers",
+    "inputsSummary": [
+      "Seam Length (cm / in)",
+      "Stitch Type (ISO 4915 / ASTM)",
+      "Stitches Per Inch (SPI)",
+      "Thread Waste Allowance %"
+    ],
+    "outputsSummary": [
+      "Needle Thread Required (m/yds)",
+      "Looper / Bobbin Thread Required (m/yds)",
+      "Total Thread Consumption per Garment",
+      "Spools Required for Bulk Run"
+    ],
+    "metaTitle": "Sewing Thread Consumption Calculator — Stitch Types & SPI | SourceTrue",
+    "metaDescription": "Calculate industrial sewing thread consumption based on stitch types (Lockstitch 301, Overlock 504, Flatlock 607), seam lengths, and SPI.",
+    "industryContext": "Underestimating thread consumption halts factory sewing lines; overestimating locks capital in thousands of unused specialty dyed cones.",
+    "assumptions": [
+      "Thread ratios: 301 Lockstitch ≈ 2.5–2.8x seam length; 504 Overlock ≈ 14x seam length; 607 Flatlock ≈ 32x seam length."
+    ],
+    "limitations": [
+      "Heavy fabric thickness increases needle loop travel, slightly raising thread consumption."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Sewing Thread Selection & Consumption Guidelines",
+        "slug": "sewing-thread-selection-consumption-guidelines"
+      }
+    ],
+    "relatedTools": [
+      "garment-costing-calculator",
+      "smv-calculator"
+    ],
+    "ctaHeadline": "Procuring Industrial Spun Poly & Textured Threads?",
+    "ctaSubtext": "SourceTrue partners with certified thread manufacturers to deliver color-matched sewing threads (Tex 24, 27, 40) directly to sewing lines."
+  },
+  {
+    "slug": "production-capacity-calculator",
+    "name": "Garment Factory Production Capacity Calculator",
+    "shortDescription": "Calculate daily, monthly, and annual garment production capacity based on machine lines, operators, work shift hours, and SMV.",
+    "category": "production",
+    "categoryLabel": "Production & Industrial Engineering",
+    "iconName": "Building",
+    "inputsSummary": [
+      "Number of Sewing Lines",
+      "Machines / Operators per Line",
+      "Working Hours per Shift",
+      "Working Days per Month",
+      "Garment SAM / SMV (minutes)",
+      "Planned Efficiency %"
+    ],
+    "outputsSummary": [
+      "Daily Output Capacity (pcs/day)",
+      "Monthly Output Capacity (pcs/month)",
+      "Required Line Man-Hours",
+      "Lead Time for Order Quantity"
+    ],
+    "metaTitle": "Garment Factory Production Capacity Calculator | SourceTrue",
+    "metaDescription": "Calculate apparel sewing line capacity, monthly piece production, and machine operator requirements based on product SMV and target efficiency.",
+    "industryContext": "Accurately assessing factory production capacity prevents factory overbooking and unfulfilled delivery commitments.",
+    "assumptions": [
+      "Capacity = (Total Working Minutes × Operators × Efficiency %) / Garment SMV."
+    ],
+    "limitations": [
+      "Does not factor line changeover downtime or training ramp-up periods for new styles."
+    ],
+    "relatedArticles": [
+      {
+        "title": "How Garment Factory Production Planning Works",
+        "slug": "how-garment-factory-production-planning-works"
+      }
+    ],
+    "relatedTools": [
+      "line-efficiency-calculator",
+      "smv-calculator",
+      "production-planning-calculator"
+    ],
+    "ctaHeadline": "Looking for Audited Production Capacity in India?",
+    "ctaSubtext": "SourceTrue matches your volume requirements with pre-audited apparel manufacturing facilities across Tiruppur, NCR, and Bengaluru."
+  },
+  {
+    "slug": "line-efficiency-calculator",
+    "name": "Garment Sewing Line Efficiency Calculator",
+    "shortDescription": "Calculate actual sewing line productivity and performance percentage against international industrial engineering standards.",
+    "category": "production",
+    "categoryLabel": "Production & Industrial Engineering",
+    "iconName": "Activity",
+    "badge": "IE Metric",
+    "inputsSummary": [
+      "Total Garment Output Produced (pcs)",
+      "Garment SAM / SMV (minutes)",
+      "Total Operators on Line",
+      "Total Line Helpers",
+      "Shift Working Hours"
+    ],
+    "outputsSummary": [
+      "Line Efficiency Percentage (%)",
+      "Standard Allowed Minutes Produced",
+      "Total Labor Minutes Available",
+      "Performance Benchmark Rating"
+    ],
+    "metaTitle": "Garment Line Efficiency Calculator — Apparel Industrial Engineering | SourceTrue",
+    "metaDescription": "Calculate real-time sewing line efficiency percentage using industrial engineering standard formula. Benchmark factory productivity.",
+    "industryContext": "Line efficiency reflects sewing productivity. Indian knitwear factories operate between 45% and 75% efficiency depending on style complexity and floor management.",
+    "assumptions": [
+      "Efficiency % = (Total Output × SAM) / (Total Manpower × Shift Minutes) × 100."
+    ],
+    "limitations": [
+      "Overtime and machine breakdown downtime must be logged accurately to prevent distorted efficiency numbers."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Improving Sewing Line Efficiency in Garment Manufacturing",
+        "slug": "improving-sewing-line-efficiency-garment-manufacturing"
+      }
+    ],
+    "relatedTools": [
+      "production-capacity-calculator",
+      "smv-calculator",
+      "dhu-calculator"
+    ],
+    "ctaHeadline": "Benchmark Your Factory Operations",
+    "ctaSubtext": "SourceTrue deploys industrial engineering specialists to conduct line balancing and lean manufacturing audits on factory floors."
+  },
+  {
+    "slug": "smv-calculator",
+    "name": "Garment SMV / SAM Calculator (Standard Minute Value)",
+    "shortDescription": "Determine Standard Minute Value (SMV/SAM) from basic sewing operation cycle times, operator performance rating, and industrial allowances.",
+    "category": "production",
+    "categoryLabel": "Production & Industrial Engineering",
+    "iconName": "Clock",
+    "inputsSummary": [
+      "Observed Basic Cycle Time (seconds / min)",
+      "Operator Performance Rating (%)",
+      "Machine Delay Allowance (%)",
+      "Fatigue & Personal Allowance (%)"
+    ],
+    "outputsSummary": [
+      "Basic Time (min)",
+      "Standard Allowed Minute (SAM / SMV)",
+      "Target Hourly Output (pcs/hr)",
+      "Line Cost per Minute"
+    ],
+    "metaTitle": "Garment SMV / SAM Calculator — Standard Minute Value | SourceTrue",
+    "metaDescription": "Calculate garment Standard Minute Value (SMV / SAM) from basic cycle times, operator rating, and industrial relaxation allowances.",
+    "industryContext": "SAM (Standard Allowed Minute) is the foundation of apparel costing, piece-rate wages, and line balancing. Without accurate SAM, pricing is mere guesswork.",
+    "assumptions": [
+      "Basic Time = Observed Time × (Rating / 100); SAM = Basic Time × (1 + Total Allowances / 100)."
+    ],
+    "limitations": [
+      "Stopwatch time studies require at least 5–10 observed cycles to eliminate human timing variability."
+    ],
+    "relatedArticles": [
+      {
+        "title": "SMV Calculation & Operation Breakdown in Apparel",
+        "slug": "smv-calculation-operation-breakdown-apparel"
+      }
+    ],
+    "relatedTools": [
+      "line-efficiency-calculator",
+      "production-capacity-calculator"
+    ],
+    "ctaHeadline": "Standardize Your Production SAMs",
+    "ctaSubtext": "SourceTrue provides verified operation breakdowns and standard SAM databases for knitwear, woven shirts, and denim manufacturing."
+  },
+  {
+    "slug": "dhu-calculator",
+    "name": "DHU Calculator (Defects per Hundred Units)",
+    "shortDescription": "Calculate sewing line defect density and defect percentage across inline, endline, and finishing inspection stations.",
+    "category": "quality",
+    "categoryLabel": "Quality Control & AQL",
+    "iconName": "AlertTriangle",
+    "inputsSummary": [
+      "Total Garments Inspected (pcs)",
+      "Critical Defects Count",
+      "Major Defects Count",
+      "Minor Defects Count"
+    ],
+    "outputsSummary": [
+      "Total Defects Found",
+      "DHU (Defects per Hundred Units)",
+      "Defect Percentage (%)",
+      "Quality Level Rating"
+    ],
+    "metaTitle": "DHU Calculator — Defects per Hundred Units in Garment QC | SourceTrue",
+    "metaDescription": "Calculate DHU (Defects per Hundred Units) for garment sewing and finishing lines. Monitor defect density and factory quality levels.",
+    "industryContext": "DHU indicates defect frequency. An endline DHU below 3% indicates a high-performing line, while a DHU above 8% leads to delivery bottlenecks.",
+    "assumptions": [
+      "DHU = (Total Defects Found / Total Garments Checked) × 100."
+    ],
+    "limitations": [
+      "A single garment can contain multiple defects; therefore DHU can exceed 100% in severely defective batches."
+    ],
+    "relatedArticles": [
+      {
+        "title": "How to Measure and Reduce DHU on Sewing Lines",
+        "slug": "how-to-measure-reduce-dhu-sewing-lines"
+      }
+    ],
+    "relatedTools": [
+      "garment-quality-checklist",
+      "aql-sampler"
+    ],
+    "ctaHeadline": "Enforce Rigorous Quality Controls",
+    "ctaSubtext": "SourceTrue maintains strict inline quality monitoring to keep production DHU below 2.5% across all production orders."
+  },
+  {
+    "slug": "aql-sampler",
+    "name": "AQL Sampling Reference Tool (ISO 2859-1 / ANSI Z1.4)",
+    "shortDescription": "Official AQL 1.0, 1.5, 2.5, and 4.0 inspection tables. Enter lot size and inspection level to determine sample size, accept (Ac), and reject (Re) limits.",
+    "category": "quality",
+    "categoryLabel": "Quality Control & AQL",
+    "iconName": "FileCheck",
+    "badge": "International Standard",
+    "inputsSummary": [
+      "Order / Lot Batch Size (pcs)",
+      "General Inspection Level (Level I, II, or III)",
+      "Selected AQL (1.0, 1.5, 2.5, 4.0)"
+    ],
+    "outputsSummary": [
+      "Inspection Code Letter",
+      "Mandatory Sample Size to Pull (pcs)",
+      "Maximum Allowed Defects (Ac)",
+      "Batch Rejection Threshold (Re)",
+      "Inspection Verdict Guide"
+    ],
+    "metaTitle": "AQL Calculator & Sampling Table (ISO 2859-1 / ANSI ASQ Z1.4) | SourceTrue",
+    "metaDescription": "Free AQL sampling table calculator for garment buyers and inspectors. Find exact sample size and Accept/Reject numbers for AQL 2.5 and 1.5.",
+    "industryContext": "AQL (Acceptance Quality Limit) 2.5 is the global standard for consumer apparel. It statistically guarantees quality compliance without inspecting 100% of garments.",
+    "assumptions": [
+      "Conforms strictly to ISO 2859-1 (Normal Single Sampling Plan, General Inspection Level II by default)."
+    ],
+    "limitations": [
+      "Critical defects (broken needles, sharp pins, hazardous components) generally carry an AQL of 0 (Zero Tolerance)."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Garment Inspection Standards: AQL 2.5 Explained",
+        "slug": "garment-inspection-standards-aql-explained"
+      }
+    ],
+    "relatedTools": [
+      "garment-quality-checklist",
+      "fabric-inspection-4point"
+    ],
+    "ctaHeadline": "Book an AQL 2.5 Final Factory Audit",
+    "ctaSubtext": "SourceTrue inspects shipments under strict ISO 2859-1 sampling plans before issuing final shipping release certificates."
+  },
+  {
+    "slug": "fabric-inspection-4point",
+    "name": "Fabric 4-Point System Inspection Calculator (ASTM D5430)",
+    "shortDescription": "Calculate penalty defect points per 100 square yards according to ASTM D5430. Classify roll quality as First Quality or Second Grade.",
+    "category": "quality",
+    "categoryLabel": "Quality Control & AQL",
+    "iconName": "Shield",
+    "badge": "ASTM D5430",
+    "inputsSummary": [
+      "Inspected Roll Length (yards / meters)",
+      "Fabric Cuttable Width (inches)",
+      "Defects 0–3 inches (1 pt)",
+      "Defects 3–6 inches (2 pts)",
+      "Defects 6–9 inches (3 pts)",
+      "Defects >9 inches or holes (4 pts)"
+    ],
+    "outputsSummary": [
+      "Total Penalty Points",
+      "Points per 100 Square Yards",
+      "Roll Classification (First Grade / Rejected)",
+      "Maximum Allowed Points for Lot"
+    ],
+    "metaTitle": "Fabric 4-Point System Calculator (ASTM D5430) | SourceTrue",
+    "metaDescription": "Calculate fabric defect penalty points per 100 square yards using the standard ASTM D5430 4-point inspection system. Audit roll grading.",
+    "industryContext": "The 4-point system is the standard for fabric grading. Rolls with fewer than 40 points per 100 sq yds are graded First Quality; higher scores risk cutting room rejection.",
+    "assumptions": [
+      "Formula: Points per 100 sq yds = (Total Points × 3600) / (Inspected Length in yards × Fabric Width in inches)."
+    ],
+    "limitations": [
+      "Holes larger than 1 inch are penalized 4 points regardless of width."
+    ],
+    "relatedArticles": [
+      {
+        "title": "ASTM D5430 Fabric Inspection: The 4-Point System",
+        "slug": "astm-d5430-fabric-inspection-4-point-system"
+      }
+    ],
+    "relatedTools": [
+      "fabric-gsm-calculator",
+      "garment-quality-checklist"
+    ],
+    "ctaHeadline": "Inspect Fabric Lots Before Spreading",
+    "ctaSubtext": "SourceTrue conducts raw fabric 4-point inspections at knitting and dye mills to prevent defect-ridden rolls from reaching cutting tables."
+  },
+  {
+    "slug": "measurement-chart-generator",
+    "name": "Garment Measurement Chart & Grading Generator",
+    "shortDescription": "Build multi-size specification charts from base size measurements (M) using standard grading increments across sizes XS to 3XL.",
+    "category": "planning",
+    "categoryLabel": "Planning, Logistics & Export",
+    "iconName": "ListOrdered",
+    "inputsSummary": [
+      "Product Type (T-shirt, Hoodie, Jogger, Shirt)",
+      "Base Size (M) Specs (Chest, Length, Sleeve, Hem, Neck)",
+      "Grading Step Increment (in / cm)",
+      "Allowable Tolerances (+/-)"
+    ],
+    "outputsSummary": [
+      "Full Graded Specification Table (XS–3XL)",
+      "POM Reference Guide",
+      "Printable Spec Sheet",
+      "Tech Pack Export Block"
+    ],
+    "metaTitle": "Garment Measurement Chart Generator & Grading Tool | SourceTrue",
+    "metaDescription": "Generate graded garment measurement specification charts across sizes XS to 3XL with POM tolerances for tech packs and sample approval.",
+    "industryContext": "Consistent grading ensures brand fit loyalty. Inaccurate grading formulas result in distorted proportions on extreme sizes like XS and 3XL.",
+    "assumptions": [
+      "Standard apparel grading assumes linear or proportional grade increments between adjacent sizes."
+    ],
+    "limitations": [
+      "Plus sizes (above 2XL) often require adjusted armhole and bicep grade proportions."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Garment Measurement POMs & Grading Protocols",
+        "slug": "garment-measurement-poms-grading-protocols"
+      }
+    ],
+    "relatedTools": [
+      "garment-tech-pack-generator",
+      "size-ratio-calculator"
+    ],
+    "ctaHeadline": "Standardize Your Brand Size Specifications",
+    "ctaSubtext": "SourceTrue creates custom brand fit blocks and grading standards tailored to your target geographic demographics."
+  },
+  {
+    "slug": "production-planning-calculator",
+    "name": "Apparel Production Lead Time & Critical Path Planner",
+    "shortDescription": "Plan milestones across Yarn Spinning, Fabric Knitting/Weaving, Lab Dip Approval, CMT Manufacturing, QC, and Ex-Factory Shipping.",
+    "category": "planning",
+    "categoryLabel": "Planning, Logistics & Export",
+    "iconName": "Calendar",
+    "badge": "Supply Chain",
+    "inputsSummary": [
+      "Target In-Store / Delivery Date",
+      "Fabric Lead Time (days)",
+      "Trims Development Time (days)",
+      "PP Sample Approval Window (days)",
+      "Bulk Sewing & Finishing Days",
+      "Transit Logistics Days"
+    ],
+    "outputsSummary": [
+      "Calculated PO Placement Deadline",
+      "Step-by-step Critical Path Calendar",
+      "Buffer Margin Days",
+      "Critical Bottleneck Warnings"
+    ],
+    "metaTitle": "Garment Production Lead Time & Critical Path Planner | SourceTrue",
+    "metaDescription": "Plan garment manufacturing critical paths from yarn procurement to ex-factory shipment. Calculate required PO placement deadlines.",
+    "industryContext": "Garment manufacturing has a strict critical path. If fabric lab dips are delayed by 5 days, the final garment shipment date is delayed accordingly.",
+    "assumptions": [
+      "Milestones assume concurrent operations where feasible (e.g. trims sourcing running in parallel with bulk knitting)."
+    ],
+    "limitations": [
+      "Custom yarn spinning or overseas trims shipment may add 15–20 days to standard timelines."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Managing Garment Production Critical Path Timelines",
+        "slug": "managing-garment-production-critical-path-timelines"
+      }
+    ],
+    "relatedTools": [
+      "order-tracking-generator",
+      "production-capacity-calculator"
+    ],
+    "ctaHeadline": "Facing Tight Delivery Deadlines?",
+    "ctaSubtext": "SourceTrue specializes in fast-track production, compressing standard 60-day manufacturing cycles into 25–30 days for urgent launches."
+  },
+  {
+    "slug": "order-tracking-generator",
+    "name": "Garment Order Tracking & T&A Sheet Generator (Time & Action)",
+    "shortDescription": "Generate professional Time & Action (T&A) milestone tracking sheets for merchandisers. Monitor planned vs actual dates with delay flags.",
+    "category": "planning",
+    "categoryLabel": "Planning, Logistics & Export",
+    "iconName": "GitCommit",
+    "inputsSummary": [
+      "Order PO Number & Customer Name",
+      "Style Name & Order Quantity",
+      "Planned Milestones Dates (Lab dips, Fabric In-house, Cutting, Sewing, Packing)",
+      "Actual Completion Dates"
+    ],
+    "outputsSummary": [
+      "Interactive T&A Milestone Tracker",
+      "Milestone Delay Status (On-Time, At-Risk, Delayed)",
+      "Days Variance Matrix",
+      "Exportable Tracking Report"
+    ],
+    "metaTitle": "Garment T&A Calendar & Order Tracking Sheet Generator | SourceTrue",
+    "metaDescription": "Create apparel Time & Action (T&A) calendars to track merchandising milestones from sample approvals to final shipping inspection.",
+    "industryContext": "Merchandisers rely on T&A calendars to maintain accountability across fabric mills, trims vendors, and sewing factory managers.",
+    "assumptions": [
+      "Variances calculate positive values as on-time or early, and negative values as shipment delays."
+    ],
+    "limitations": [
+      "Requires regular daily or weekly updates by factory merchandisers to reflect on-ground progress."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Merchandiser’s Guide to Time & Action (T&A) Calendars",
+        "slug": "merchandisers-guide-time-action-calendars"
+      }
+    ],
+    "relatedTools": [
+      "production-planning-calculator",
+      "moq-planner"
+    ],
+    "ctaHeadline": "Need End-to-End Milestone Tracking in India?",
+    "ctaSubtext": "SourceTrue provides real-time digital milestone tracking and weekly factory video updates for every active production order."
+  },
+  {
+    "slug": "moq-planner",
+    "name": "Apparel MOQ & Order Quantity Optimization Planner",
+    "shortDescription": "Balance yarn spinning minimums, fabric dyeing vat minimums, colorway distributions, and garment cut quantities to minimize deadstock.",
+    "category": "planning",
+    "categoryLabel": "Planning, Logistics & Export",
+    "iconName": "Grid",
+    "inputsSummary": [
+      "Target Order Quantity per Style",
+      "Number of Colorways",
+      "Fabric Dyeing Minimum per Color (kg)",
+      "Fabric Consumption per Piece (kg)"
+    ],
+    "outputsSummary": [
+      "Required Pieces per Colorway to Hit MOQ",
+      "Fabric Deadstock Risk (kg)",
+      "Recommended Order Adjustment",
+      "Optimal Color Allocation"
+    ],
+    "metaTitle": "Garment MOQ Planner — Minimum Order Quantity Optimizer | SourceTrue",
+    "metaDescription": "Plan garment minimum order quantities by balancing fabric dyeing vat minimums, colorways, and size breakdowns. Eliminate costly fabric surplus.",
+    "industryContext": "Dyeing vats operate in fixed minimum batch sizes (e.g. 100kg, 250kg, 500kg). Ordering 200 shirts in 5 colors forces high fabric surcharges or wasted yarn.",
+    "assumptions": [
+      "Dyeing lots below 100kg incur small-lot dyeing surcharges."
+    ],
+    "limitations": [
+      "Digital reactive printing allows lower fabric minimums than traditional rotary screen printing."
+    ],
+    "relatedArticles": [
+      {
+        "title": "How MOQ Works in Garment Manufacturing",
+        "slug": "how-moq-works-in-garment-manufacturing"
+      }
+    ],
+    "relatedTools": [
+      "fabric-consumption-calculator",
+      "size-ratio-calculator"
+    ],
+    "ctaHeadline": "Looking for Flexible Low-MOQ Sourcing?",
+    "ctaSubtext": "SourceTrue offers low-MOQ programs starting at just 200–300 pieces per style with mill-finished custom fabrics and custom branding."
+  },
+  {
+    "slug": "size-ratio-calculator",
+    "name": "Garment Size Ratio & Cut Quantity Calculator",
+    "shortDescription": "Calculate size-wise piece distributions from order ratios (e.g. S:M:L:XL = 1:2:2:1) across total order quantity and fabric ply planning.",
+    "category": "planning",
+    "categoryLabel": "Planning, Logistics & Export",
+    "iconName": "Percent",
+    "inputsSummary": [
+      "Total Order Quantity (pcs)",
+      "Size Ratio Breakdown (XS, S, M, L, XL, 2XL)",
+      "Cutting Overcut Allowance %"
+    ],
+    "outputsSummary": [
+      "Exact Pieces per Size",
+      "Percentage Share per Size",
+      "Recommended Fabric Cutting Plies",
+      "Total Cut Quantity with Overcut"
+    ],
+    "metaTitle": "Garment Size Ratio Calculator — Apparel Cutting & Lay Planning | SourceTrue",
+    "metaDescription": "Calculate size-wise piece distribution and marker ply counts from apparel order ratios. Free cutting room planning tool.",
+    "industryContext": "Cutting rooms create markers grouping multiple sizes together according to order ratios. Balanced ratios minimize fabric cutting remnant waste.",
+    "assumptions": [
+      "Pieces per size = (Size Ratio Share / Total Ratio Sum) × Total Order Quantity."
+    ],
+    "limitations": [
+      "Decimal cut quantities are rounded up to the nearest integer."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Cutting Room Lay Planning & Marker Making",
+        "slug": "cutting-room-lay-planning-marker-making"
+      }
+    ],
+    "relatedTools": [
+      "fabric-consumption-calculator",
+      "fabric-wastage-calculator"
+    ],
+    "ctaHeadline": "Optimize Your Cutting Room Yields",
+    "ctaSubtext": "SourceTrue leverages CAD computerized marker planning to achieve fabric utilization rates above 87% across all bulk runs."
+  },
+  {
+    "slug": "carton-cbm-calculator",
+    "name": "Carton Packing, Weight & Shipping CBM Calculator",
+    "shortDescription": "Calculate carton dimensions, gross weight, total shipment CBM (Cubic Meters), and 20ft / 40ft High Cube container loadability.",
+    "category": "planning",
+    "categoryLabel": "Planning, Logistics & Export",
+    "iconName": "Box",
+    "inputsSummary": [
+      "Garment Fold Dimensions (L × W × H in cm / in)",
+      "Pieces per Polybag & per Master Carton",
+      "Total Garment Order Quantity",
+      "Single Garment Weight (g)",
+      "Empty Carton Tare Weight (kg)"
+    ],
+    "outputsSummary": [
+      "Total Master Cartons Required",
+      "Carton Gross Weight (kg)",
+      "Total Shipment CBM (Cubic Meters)",
+      "Volumetric Weight for Air Freight",
+      "20ft / 40ft Container Fill Rate %"
+    ],
+    "metaTitle": "Carton Packing & CBM Calculator — Apparel Freight & Logistics | SourceTrue",
+    "metaDescription": "Calculate carton sizes, total shipment CBM, and ocean container loadability for apparel export shipments. Free freight calculation tool.",
+    "industryContext": "Ocean freight is priced per CBM, while air freight is billed on volumetric weight (L×W×H / 5000 or 6000). Efficient carton packing prevents paying to ship air.",
+    "assumptions": [
+      "CBM = (Length in cm × Width in cm × Height in cm) / 1,000,000 × Total Cartons.",
+      "20ft container capacity ≈ 28–30 CBM; 40ft HC container ≈ 68–72 CBM."
+    ],
+    "limitations": [
+      "Carton bulging during palletization can add 3–5% to physical volume."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Apparel Packaging & Ocean Container Load Optimization",
+        "slug": "apparel-packaging-ocean-container-load-optimization"
+      }
+    ],
+    "relatedTools": [
+      "export-cost-estimator",
+      "garment-costing-calculator"
+    ],
+    "ctaHeadline": "Need Complete Export Logistics & Customs Clearance?",
+    "ctaSubtext": "SourceTrue manages ocean freight booking, container stuffing, Indian customs clearance, and DDP doorstep delivery worldwide."
+  },
+  {
+    "slug": "export-cost-estimator",
+    "name": "Garment Export Cost Estimator (Ex-Factory to FOB, CIF & DDP)",
+    "shortDescription": "Calculate landed export prices from factory cost. Factors inland haulage, customs documentation, sea/air freight, marine insurance, and export incentives (RoDTEP/Duty Drawback).",
+    "category": "planning",
+    "categoryLabel": "Planning, Logistics & Export",
+    "iconName": "Ship",
+    "badge": "International Trade",
+    "inputsSummary": [
+      "Ex-Factory Garment Price ($/pc)",
+      "Order Quantity (pcs)",
+      "Inland Transport & Port Handling ($/order)",
+      "Ocean / Air Freight Rate ($/CBM or kg)",
+      "Marine Insurance %",
+      "Government Export Incentives %"
+    ],
+    "outputsSummary": [
+      "FOB Price per Garment",
+      "CIF Port Price per Garment",
+      "Total Export Order Value",
+      "Incentive Rebate Deduction",
+      "Landed Cost Estimate"
+    ],
+    "metaTitle": "Garment Export Cost Estimator — Ex-Factory, FOB & CIF Builder | SourceTrue",
+    "metaDescription": "Calculate apparel export prices under Incoterms (Ex-Works, FOB, CIF). Factor Indian port charges, container freight, and export duty incentives.",
+    "industryContext": "Export buyers request FOB or CIF quotes. Under-pricing logistics or neglecting Indian export incentive schemes like RoDTEP and RoSCTL erodes exporter profitability.",
+    "assumptions": [
+      "Incoterms 2020 definitions apply.",
+      "RoSCTL and RoDTEP provide government refunds on embedded taxes in Indian apparel exports."
+    ],
+    "limitations": [
+      "Ocean freight bunker adjustment factors (BAF) and peak season surcharges (PSS) fluctuate weekly."
+    ],
+    "relatedArticles": [
+      {
+        "title": "Indian Apparel Export Incentives & Documentation Guide",
+        "slug": "indian-apparel-export-incentives-documentation-guide"
+      }
+    ],
+    "relatedTools": [
+      "garment-costing-calculator",
+      "carton-cbm-calculator"
+    ],
+    "ctaHeadline": "Looking for a Verified Indian Garment Exporter?",
+    "ctaSubtext": "SourceTrue handles end-to-end export compliance, port dispatch from Tuticorin/Chennai/Nhava Sheva, and transparent FOB/CIF pricing."
+  }
+]
