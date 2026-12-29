@@ -83,6 +83,37 @@ is in `references/fob-costing.md`. Key points:
   `FOB = costWithAdj × (1 + profit%) ÷ (1 − commission% × (1 + profit%) + drawback% × (1 + profit%))`,
   then add GST if applicable.
 
+## TextileSuite cost-sheet and component formulas
+
+Alternative, simpler convention (see `references/textilesuite-costing-formulas.md`):
+
+- **Cost sheet to FOB:** `Fabric/pc = fabric cost × consumption × (1 + wastage%)`;
+  `Direct = fabric + trims + processing + manufacturing + packaging + testing + inspection +
+  transport`; `Overhead = Direct × OH%`; `Total = Direct + Overhead`;
+  `Profit = Total × profit%`; `FOB = (Total + Profit) ÷ (1 − commission%)`;
+  `Commission = FOB × commission%`; `Order value = FOB × qty`.
+- **Quick FOB:** `Cost = (fabric + trims + CM + other) × (1 + OH%)`;
+  `FOB = Cost × (1 + profit%) ÷ (1 − commission%)`.
+- **CMT:** `CPM = operator cost/hr ÷ 60`; `Effective CPM = CPM ÷ efficiency%`;
+  `Labour/pc = SMV × effective CPM`;
+  `CMT = Labour × (1 + OH%) × (1 + margin%)`.
+- **Trims:** item = qty/pc × rate; thread = thread m ÷ cone length × cone price;
+  trims/pc = Σ items × (1 + wastage%).
+- **Margin/markup:** `selling price = cost ÷ (1 − margin%)`; `margin% = profit ÷ price × 100`;
+  `markup% = profit ÷ cost × 100`.
+- **Packaging:** `carton/pc = (carton + tape) ÷ pcs/carton`;
+  summary per piece + `cartons = ceil(qty ÷ pcs/carton)`.
+- **Print:** `printing/pc = colours × rate × positions`;
+  `screens/pc = colours × positions × screen charge ÷ qty`;
+  `print/pc = (printing + screens) × (1 + reject%)`.
+- **Embroidery:** `stitching = stitches ÷ 1000 × rate × positions`;
+  `per piece = stitching + applique + digitizing ÷ qty`.
+- **Washing:** `wash/pc = garment weight kg × (rate + chemicals)`;
+  `total/pc = (wash + special process) × (1 + reject%)`.
+
+For SMV/CMT capacity and workforce formulas use `garment-production-planning`; for
+export/incoterm pricing use `textile-export-trade`.
+
 ## GMMS context
 
 - Costing: `src/lib/workflow/costing.ts` (`CostingSheet`, revisions/templates/lines),
@@ -101,4 +132,6 @@ is in `references/fob-costing.md`. Key points:
   allocation rules.
 - `references/garment-categories.json` — machine-readable category definitions.
 - `references/fob-costing.md` — complete FOB/CMT costing equations and breakdown.
+- `references/textilesuite-costing-formulas.md` — TextileSuite cost sheet, CMT, trims,
+  packaging, print, embroidery, washing and margin formulas.
 - `scripts/consumption-calculator.mjs` — cascade calculator with the T-shirt worked example.

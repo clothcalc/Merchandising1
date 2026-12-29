@@ -9,7 +9,37 @@ Practical formulas for fabric weight, length, cost and shade tolerances. Treat c
 GSM/length as estimates; measured values and the buyer's method win.
 
 For garment (pattern-level) fabric consumption and FOB costing build-up, use the
-`garment-costing` skill; for roll grading and bow/skew limits use `fabric-inspection`.
+`garment-costing` skill; for roll grading and bow/skew limits use `fabric-inspection`;
+for SMV/CMT/capacity/manpower see `garment-production-planning`; for export/incoterms see
+`textile-export-trade`.
+
+## Additional formulas (TextileSuite)
+
+- **Unit conversions:** `m = yd × 0.9144`; `cm = in × 2.54`; `lb = kg × 2.20462`;
+  `oz/yd² = GSM × 0.029494`; `GLM = GSM × width (m)`;
+  `Tex = 590.5 ÷ Ne = 1000 ÷ Nm = Denier ÷ 9`; `Nm = Ne × 1.6934`; `Denier = Tex × 9`.
+- **GSM from swatch:** `GSM = sample g ÷ (length m × width m)`; 100 cm² cutter disc × 100.
+- **Fabric weight:** `kg = width(m) × length(m) × GSM ÷ 1000`;
+  `GLM = GSM × width(m)`; `GSM = GLM ÷ width(m)`; `metres/kg = 1000 ÷ GLM`.
+- **Fabric cost from kg price:** `cost/kg = (price + processing + dyeing + finishing + other)
+  × (1 + margin%) × (1 + wastage%)`;
+  `cost/m = wastage-adjusted/kg × GLM ÷ 1000`; `cost/yd = cost/m × 0.9144`.
+- **Fabric consumption from marker:** `base = marker length ÷ garments in marker`;
+  `final = base × (1 + wastage%) × (1 + allowance%)`;
+  `total = final × order qty`; `kg = total m × width(m) × GSM ÷ 1000`.
+- **Fabric requirement:** `garments to cut = order qty × (1 + excess%)`;
+  `net = garments to cut × consumption`;
+  `to book = net × (1 + wastage%) × (1 + shrinkage%)`.
+  Rolls = `ceil(required ÷ roll length)`; roll weight = `roll length × width(m) × GSM ÷ 1000`.
+- **Fabric width:** cuttable = full width − both selvedges.
+- **Yarn counts:** `Ne = 590.5 ÷ Tex = Nm × 0.5905`; `Tex = 590.5 ÷ Ne`;
+  `dtex = Tex × 10`; `ktex = Tex ÷ 1000`; `Denier = Tex × 9 = 5315 ÷ Ne`;
+  `DPF = Denier ÷ filaments`.
+- **Yarn consumption:** `finished = qty × weight × (1 + cutting%)`;
+  `greige = finished ÷ (1 − process loss%)`; `yarn = greige ÷ (1 − knitting loss%)`
+  (divide by `1 − loss`, never multiply by `1 + loss`).
+- **Yarn cost:** `purchase = price×kg + freight×kg + tax%×yarn value`;
+  `landed/kg = purchase ÷ kg`; `effective/kg = purchase ÷ (kg × (1 − wastage%))`.
 
 ## Fabric GSM
 
@@ -81,3 +111,4 @@ For garment (pattern-level) fabric consumption and FOB costing build-up, use the
 ## References
 
 - `references/calculators.md` — worked examples, conversion tables, tolerance notes.
+- `references/textilesuite-material-formulas.md` — TextileSuite fabric/yarn formulas.
