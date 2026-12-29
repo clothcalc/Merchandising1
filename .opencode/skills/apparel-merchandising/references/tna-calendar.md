@@ -46,3 +46,27 @@ with real lead times per buyer/mill.
 When a milestone slips: revise date immediately with reason, keep original planned date,
 protect critical milestones by parallelising, tell buyer early if critical step threatens
 ex-factory.
+
+## Starter milestone template (GarmentCalc, days from shipment)
+
+A merchandising T&A board commonly tracks these milestones with an owner and target offset
+from ship date (days before shipment):
+
+| Days from ship | Milestone | Typical owner |
+| --- | --- | --- |
+| 40 | Order confirmation & tech pack finalized | Buyer |
+| 35 | Lab dip submission & colour approval | Exporter / buyer |
+| 30 | Fit sample submission & resubmissions | Exporter / buyer |
+| 26 | Size set samples ready for grading clearance | Factory |
+| 22 | Pre-production meeting (PPM) clearance | Factory & QA |
+| 19 | Bulk fabric cutting commenced | Factory |
+| 13 | Sewing operations in-line assembly | Factory |
+| 5 | Buyer nominated final quality inspection | Agency QA |
+| 0 | Final handover at loading port / ship out | Logistics |
+
+Milestone statuses on a T&A board: `on-time` (planned future/complete within date),
+`complete` / `complete-late` (actual date recorded before/after planned),
+`at-risk` (approaching or buffer thin), `overdue` (past planned date and incomplete).
+Flags: production lead days and fabric lead days (e.g. 45 / 30), skip weekends/holidays,
+optional size set, PPM, inline and TOP sample checkpoints.
+(Collector source: GarmentCalc TNA template; days are starter offsets, not standards.)

@@ -1,0 +1,2306 @@
+[
+  {
+    "main": "Upper Body Wear",
+    "sub": "T-Shirts",
+    "type": "knit",
+    "unit": "KG/Dozen",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 70,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 50,
+        "hint": "1\" below armhole, front"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 42,
+        "hint": "Point to point across back"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 22,
+        "hint": "Armhole to cuff edge"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 18,
+        "hint": "Widest point of sleeve"
+      },
+      {
+        "id": "NK",
+        "label": "Neck Width (half)",
+        "def": 7.5,
+        "hint": "Half of neck opening"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 2,
+        "hint": "Bottom hem"
+      },
+      {
+        "id": "SLH",
+        "label": "Sleeve Hem",
+        "def": 1.5,
+        "hint": "Sleeve cuff hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 5,
+        "hint": "Wearing ease at chest"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 3,
+        "hint": "Ease at bicep"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "GSM",
+        "label": "GSM",
+        "def": 180,
+        "hint": "Fabric weight g/m²"
+      },
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 60,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 5,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((BL+HEM+SA) * (CW+EA_CW+SA) * 2 * 12 * GSM) / 10000000 * (1+WA/100)"
+  },
+  {
+    "main": "Upper Body Wear",
+    "sub": "Shirts",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 76,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 52,
+        "hint": "1\" below armhole"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 45,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 62,
+        "hint": "Shoulder pt to cuff"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 20,
+        "hint": "Widest sleeve point"
+      },
+      {
+        "id": "CFL",
+        "label": "Cuff Length (half)",
+        "def": 11,
+        "hint": "Half cuff circumference"
+      },
+      {
+        "id": "NK",
+        "label": "Neck/Collar Size",
+        "def": 39,
+        "hint": "Neck circumference"
+      },
+      {
+        "id": "CFW",
+        "label": "Collar Height",
+        "def": 4,
+        "hint": "Band + collar height"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 2.5,
+        "hint": "Bottom hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 6,
+        "hint": "Wearing ease"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 4,
+        "hint": "Ease at bicep"
+      },
+      {
+        "id": "PLK",
+        "label": "Placket Width",
+        "def": 3,
+        "hint": "Front placket"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 58,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 7,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "(((BL+HEM+SA)+(SL+SA)) * (CW+EA_CW+SA) * 2) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Upper Body Wear",
+    "sub": "Blouses & Tunics",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 65,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Bust Width (half)",
+        "def": 46,
+        "hint": "Full bust half"
+      },
+      {
+        "id": "WaistW",
+        "label": "Waist (half)",
+        "def": 38,
+        "hint": "Waist half"
+      },
+      {
+        "id": "HipW",
+        "label": "Hip Width (half)",
+        "def": 48,
+        "hint": "Hip half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 38,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 22,
+        "hint": "Armhole to sleeve end"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 16,
+        "hint": "Widest sleeve point"
+      },
+      {
+        "id": "NK",
+        "label": "Neck Width (half)",
+        "def": 7,
+        "hint": "Half neck opening"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 2.5,
+        "hint": "Bottom hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Bust Ease",
+        "def": 4,
+        "hint": "Wearing ease at bust"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 3,
+        "hint": "Ease at bicep"
+      },
+      {
+        "id": "DART",
+        "label": "Dart Uptake",
+        "def": 2,
+        "hint": "Bust dart total cm"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 58,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 8,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "(((BL+HEM+SA)+(SL+SA)) * (CW+EA_CW+SA) * 2) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Upper Body Wear",
+    "sub": "Tank Tops & Crop Tops",
+    "type": "knit",
+    "unit": "KG/Dozen",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 50,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 44,
+        "hint": "Across front"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 35,
+        "hint": "Point to point"
+      },
+      {
+        "id": "NK",
+        "label": "Neck Width (half)",
+        "def": 7,
+        "hint": "Half neck opening"
+      },
+      {
+        "id": "AH",
+        "label": "Armhole Depth",
+        "def": 20,
+        "hint": "Neck to underarm"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 2,
+        "hint": "Bottom hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 4,
+        "hint": "Wearing ease"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "GSM",
+        "label": "GSM",
+        "def": 160,
+        "hint": "Fabric weight g/m²"
+      },
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 60,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 5,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((BL+HEM+SA) * (CW+EA_CW+SA) * 2 * 12 * GSM) / 10000000 * (1+WA/100)"
+  },
+  {
+    "main": "Lower Body Wear",
+    "sub": "Jeans",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "PL",
+        "label": "Outseam Length",
+        "def": 105,
+        "hint": "Waist to hem"
+      },
+      {
+        "id": "INSEAM",
+        "label": "Inseam Length",
+        "def": 80,
+        "hint": "Crotch to hem"
+      },
+      {
+        "id": "HW",
+        "label": "Hip Width (half)",
+        "def": 28,
+        "hint": "Widest hip half"
+      },
+      {
+        "id": "WW",
+        "label": "Waist Width (half)",
+        "def": 21,
+        "hint": "Waist half"
+      },
+      {
+        "id": "THIGH",
+        "label": "Thigh Width (half)",
+        "def": 28,
+        "hint": "Widest thigh half"
+      },
+      {
+        "id": "KNEE",
+        "label": "Knee Width (half)",
+        "def": 21,
+        "hint": "Knee half"
+      },
+      {
+        "id": "LEG",
+        "label": "Leg Opening (half)",
+        "def": 17,
+        "hint": "Hem half"
+      },
+      {
+        "id": "CD",
+        "label": "Crotch Depth",
+        "def": 28,
+        "hint": "Seat to waistband"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 2,
+        "hint": "Bottom hem"
+      },
+      {
+        "id": "WB",
+        "label": "Waistband Width",
+        "def": 4,
+        "hint": "Waistband height"
+      },
+      {
+        "id": "EA_HW",
+        "label": "Hip Ease",
+        "def": 2,
+        "hint": "Wearing ease at hip"
+      },
+      {
+        "id": "CR_EXT",
+        "label": "Crotch Extension",
+        "def": 3,
+        "hint": "Crotch seam extension"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 58,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 10,
+        "hint": "Cutting wastage (denim)"
+      }
+    ],
+    "formula": "((PL+HEM+SA) * (HW+EA_HW+SA) * 4) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Lower Body Wear",
+    "sub": "Trousers & Chinos",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "PL",
+        "label": "Outseam Length",
+        "def": 110,
+        "hint": "Waist to hem"
+      },
+      {
+        "id": "INSEAM",
+        "label": "Inseam Length",
+        "def": 82,
+        "hint": "Crotch to hem"
+      },
+      {
+        "id": "HW",
+        "label": "Hip Width (half)",
+        "def": 27,
+        "hint": "Widest hip half"
+      },
+      {
+        "id": "WW",
+        "label": "Waist Width (half)",
+        "def": 21,
+        "hint": "Waist half"
+      },
+      {
+        "id": "THIGH",
+        "label": "Thigh Width (half)",
+        "def": 26,
+        "hint": "Thigh half"
+      },
+      {
+        "id": "KNEE",
+        "label": "Knee Width (half)",
+        "def": 20,
+        "hint": "Knee half"
+      },
+      {
+        "id": "LEG",
+        "label": "Leg Opening (half)",
+        "def": 18,
+        "hint": "Hem half"
+      },
+      {
+        "id": "CD",
+        "label": "Crotch Depth",
+        "def": 28,
+        "hint": "Seat to waistband"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 3,
+        "hint": "Trouser hem"
+      },
+      {
+        "id": "WB",
+        "label": "Waistband Width",
+        "def": 4,
+        "hint": "Waistband height"
+      },
+      {
+        "id": "PLEAT",
+        "label": "Pleat Allowance",
+        "def": 3,
+        "hint": "Per pleat (if any)"
+      },
+      {
+        "id": "EA_HW",
+        "label": "Hip Ease",
+        "def": 3,
+        "hint": "Wearing ease at hip"
+      },
+      {
+        "id": "EA_TH",
+        "label": "Thigh Ease",
+        "def": 2,
+        "hint": "Ease at thigh"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 58,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 8,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((PL+HEM+SA) * (HW+EA_HW+SA) * 4) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Lower Body Wear",
+    "sub": "Shorts",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "PL",
+        "label": "Outseam Length",
+        "def": 52,
+        "hint": "Waist to hem"
+      },
+      {
+        "id": "INSEAM",
+        "label": "Inseam Length",
+        "def": 22,
+        "hint": "Crotch to hem"
+      },
+      {
+        "id": "HW",
+        "label": "Hip Width (half)",
+        "def": 27,
+        "hint": "Hip half"
+      },
+      {
+        "id": "WW",
+        "label": "Waist Width (half)",
+        "def": 21,
+        "hint": "Waist half"
+      },
+      {
+        "id": "THIGH",
+        "label": "Thigh Width (half)",
+        "def": 26,
+        "hint": "Thigh half"
+      },
+      {
+        "id": "LEG",
+        "label": "Leg Opening (half)",
+        "def": 23,
+        "hint": "Hem half"
+      },
+      {
+        "id": "CD",
+        "label": "Crotch Depth",
+        "def": 28,
+        "hint": "Seat to waistband"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 2.5,
+        "hint": "Shorts hem"
+      },
+      {
+        "id": "WB",
+        "label": "Waistband Width",
+        "def": 4,
+        "hint": "Waistband height"
+      },
+      {
+        "id": "EA_HW",
+        "label": "Hip Ease",
+        "def": 3,
+        "hint": "Wearing ease"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 58,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 7,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((PL+HEM+SA) * (HW+EA_HW+SA) * 4) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Lower Body Wear",
+    "sub": "Skirts",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "SkirtL",
+        "label": "Skirt Length",
+        "def": 60,
+        "hint": "Waistband to hem"
+      },
+      {
+        "id": "HW",
+        "label": "Hip Width (half)",
+        "def": 26,
+        "hint": "Widest hip half"
+      },
+      {
+        "id": "WW",
+        "label": "Waist Width (half)",
+        "def": 20,
+        "hint": "Waist half"
+      },
+      {
+        "id": "HEM_W",
+        "label": "Hem Width (half)",
+        "def": 28,
+        "hint": "Half hem circumference"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 3,
+        "hint": "Skirt hem"
+      },
+      {
+        "id": "WB",
+        "label": "Waistband Width",
+        "def": 4,
+        "hint": "Waistband height"
+      },
+      {
+        "id": "EA_HW",
+        "label": "Hip Ease",
+        "def": 3,
+        "hint": "Wearing ease"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 58,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 7,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((SkirtL+HEM+SA) * (HW+EA_HW+SA) * 2) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Lower Body Wear",
+    "sub": "Leggings & Joggers",
+    "type": "knit",
+    "unit": "KG/Dozen",
+    "meas": [
+      {
+        "id": "PL",
+        "label": "Outseam Length",
+        "def": 100,
+        "hint": "Waist to ankle"
+      },
+      {
+        "id": "INSEAM",
+        "label": "Inseam Length",
+        "def": 74,
+        "hint": "Crotch to ankle"
+      },
+      {
+        "id": "HW",
+        "label": "Hip Width (half)",
+        "def": 24,
+        "hint": "Hip half"
+      },
+      {
+        "id": "WW",
+        "label": "Waist Width (half)",
+        "def": 18,
+        "hint": "Waist half"
+      },
+      {
+        "id": "THIGH",
+        "label": "Thigh Width (half)",
+        "def": 23,
+        "hint": "Thigh half"
+      },
+      {
+        "id": "KNEE",
+        "label": "Knee Width (half)",
+        "def": 18,
+        "hint": "Knee half"
+      },
+      {
+        "id": "ANKLE",
+        "label": "Ankle Width (half)",
+        "def": 13,
+        "hint": "Ankle/cuff half"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "WB",
+        "label": "Waistband Width",
+        "def": 4,
+        "hint": "Waistband height"
+      },
+      {
+        "id": "EA_HW",
+        "label": "Hip Ease",
+        "def": 2,
+        "hint": "Ease at hip"
+      },
+      {
+        "id": "EA_TH",
+        "label": "Thigh Ease",
+        "def": 1,
+        "hint": "Ease at thigh"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "GSM",
+        "label": "GSM",
+        "def": 220,
+        "hint": "Fabric weight g/m²"
+      },
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 60,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 6,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((PL+SA) * (HW+EA_HW+SA) * 4 * 12 * GSM) / 10000000 * (1+WA/100)"
+  },
+  {
+    "main": "Full-Body / 1-Piece",
+    "sub": "Dresses",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Dress Length",
+        "def": 100,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Bust Width (half)",
+        "def": 48,
+        "hint": "Full bust half"
+      },
+      {
+        "id": "WW",
+        "label": "Waist Width (half)",
+        "def": 38,
+        "hint": "Waist half"
+      },
+      {
+        "id": "HW",
+        "label": "Hip Width (half)",
+        "def": 50,
+        "hint": "Hip half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 38,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 22,
+        "hint": "Armhole to sleeve end"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 16,
+        "hint": "Sleeve widest point"
+      },
+      {
+        "id": "NK",
+        "label": "Neck Width (half)",
+        "def": 7,
+        "hint": "Half neck opening"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 3.5,
+        "hint": "Dress hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Bust Ease",
+        "def": 5,
+        "hint": "Wearing ease"
+      },
+      {
+        "id": "EA_HW",
+        "label": "Hip Ease",
+        "def": 4,
+        "hint": "Ease at hip"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 3,
+        "hint": "Ease at bicep"
+      },
+      {
+        "id": "ZIP",
+        "label": "Zipper Extension",
+        "def": 2,
+        "hint": "Back zip seam extra"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 58,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 10,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "(((BL+HEM+SA)+(SL+SA)) * (CW+EA_CW+SA) * 2) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Full-Body / 1-Piece",
+    "sub": "Jumpsuits & Rompers",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Bodice Length",
+        "def": 58,
+        "hint": "HPS to waist"
+      },
+      {
+        "id": "LEG_L",
+        "label": "Leg Length",
+        "def": 82,
+        "hint": "Waist to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Bust Width (half)",
+        "def": 48,
+        "hint": "Bust half"
+      },
+      {
+        "id": "WW",
+        "label": "Waist Width (half)",
+        "def": 38,
+        "hint": "Waist half"
+      },
+      {
+        "id": "HW",
+        "label": "Hip Width (half)",
+        "def": 50,
+        "hint": "Hip half"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 22,
+        "hint": "Armhole to end"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 16,
+        "hint": "Sleeve widest"
+      },
+      {
+        "id": "CD",
+        "label": "Crotch Depth",
+        "def": 28,
+        "hint": "Seat depth"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 3,
+        "hint": "Leg hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Bust Ease",
+        "def": 5,
+        "hint": "Wearing ease"
+      },
+      {
+        "id": "EA_HW",
+        "label": "Hip Ease",
+        "def": 4,
+        "hint": "Ease at hip"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 58,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 10,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((((BL+LEG_L)+HEM+SA)+(SL+SA)) * (CW+EA_CW+SA) * 2) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Full-Body / 1-Piece",
+    "sub": "Suits & Sets",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Jacket Body Length",
+        "def": 72,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 56,
+        "hint": "Chest half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 46,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Jacket Sleeve Length",
+        "def": 62,
+        "hint": "Shoulder to cuff"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 20,
+        "hint": "Sleeve widest"
+      },
+      {
+        "id": "PL",
+        "label": "Trouser Outseam",
+        "def": 110,
+        "hint": "Waist to hem"
+      },
+      {
+        "id": "HW",
+        "label": "Hip Width (half)",
+        "def": 27,
+        "hint": "Hip half"
+      },
+      {
+        "id": "THIGH",
+        "label": "Thigh Width (half)",
+        "def": 26,
+        "hint": "Thigh half"
+      },
+      {
+        "id": "WW",
+        "label": "Waist Width (half)",
+        "def": 21,
+        "hint": "Waist half"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 3,
+        "hint": "Jacket + trouser hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 8,
+        "hint": "Jacket ease (larger)"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 5,
+        "hint": "Ease at bicep"
+      },
+      {
+        "id": "EA_HW",
+        "label": "Hip Ease",
+        "def": 3,
+        "hint": "Trouser hip ease"
+      },
+      {
+        "id": "WB",
+        "label": "Waistband Width",
+        "def": 4,
+        "hint": "Trouser waistband"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 58,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 12,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "(((BL+HEM+SA)+(SL+SA))*(CW+EA_CW+SA)*2 + ((PL+HEM+SA)*(HW+EA_HW+SA)*4)) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Outerwear",
+    "sub": "Jackets",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 72,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 56,
+        "hint": "Chest half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 46,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 62,
+        "hint": "Shoulder to cuff"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 20,
+        "hint": "Sleeve widest"
+      },
+      {
+        "id": "CFL",
+        "label": "Cuff Width",
+        "def": 14,
+        "hint": "Cuff circumference half"
+      },
+      {
+        "id": "COLH",
+        "label": "Collar Height",
+        "def": 5,
+        "hint": "Collar + stand height"
+      },
+      {
+        "id": "LAPW",
+        "label": "Lapel Width",
+        "def": 9,
+        "hint": "Lapel at widest point"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 4,
+        "hint": "Jacket hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 8,
+        "hint": "Jacket wearing ease"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 5,
+        "hint": "Ease at bicep"
+      },
+      {
+        "id": "FACING",
+        "label": "Facing Allowance",
+        "def": 5,
+        "hint": "Front facing extra"
+      },
+      {
+        "id": "WELT",
+        "label": "Welt Pocket Extra",
+        "def": 4,
+        "hint": "Welt/pocket pieces"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 58,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 10,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "(((BL+HEM+SA)+(SL+SA)) * (CW+EA_CW+SA) * 2) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Outerwear",
+    "sub": "Coats",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Coat Body Length",
+        "def": 110,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 58,
+        "hint": "Chest half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 46,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 62,
+        "hint": "Shoulder to cuff"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 22,
+        "hint": "Sleeve widest"
+      },
+      {
+        "id": "CFL",
+        "label": "Cuff Width",
+        "def": 14,
+        "hint": "Cuff half circumference"
+      },
+      {
+        "id": "COLH",
+        "label": "Collar Height",
+        "def": 7,
+        "hint": "Collar + stand height"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 5,
+        "hint": "Coat hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 10,
+        "hint": "Coat wearing ease (large)"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 6,
+        "hint": "Ease at bicep"
+      },
+      {
+        "id": "FACING",
+        "label": "Facing Allowance",
+        "def": 6,
+        "hint": "Front facing extra"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 58,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 12,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "(((BL+HEM+SA)+(SL+SA)) * (CW+EA_CW+SA) * 2) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Outerwear",
+    "sub": "Sweaters & Knitwear",
+    "type": "knit",
+    "unit": "KG/Dozen",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 65,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 54,
+        "hint": "Chest half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 44,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 58,
+        "hint": "Armhole to cuff"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 22,
+        "hint": "Sleeve widest"
+      },
+      {
+        "id": "RIB_H",
+        "label": "Rib Hem Height",
+        "def": 6,
+        "hint": "Bottom rib height"
+      },
+      {
+        "id": "RIB_C",
+        "label": "Rib Cuff Height",
+        "def": 5,
+        "hint": "Cuff rib height"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 6,
+        "hint": "Wearing ease"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 4,
+        "hint": "Ease at bicep"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "GSM",
+        "label": "GSM",
+        "def": 400,
+        "hint": "Knitwear weight g/m²"
+      },
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 60,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 7,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((BL+SL+SA) * (CW+EA_CW+SA) * 2 * 12 * GSM) / 10000000 * (1+WA/100)"
+  },
+  {
+    "main": "Outerwear",
+    "sub": "Sweatshirts & Hoodies",
+    "type": "knit",
+    "unit": "KG/Dozen",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 68,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 56,
+        "hint": "Chest half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 46,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 58,
+        "hint": "Armhole to cuff"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 22,
+        "hint": "Sleeve widest"
+      },
+      {
+        "id": "HOOD",
+        "label": "Hood Height",
+        "def": 32,
+        "hint": "Top of hood to neckline"
+      },
+      {
+        "id": "HOODW",
+        "label": "Hood Width (half)",
+        "def": 24,
+        "hint": "Hood half width"
+      },
+      {
+        "id": "RIB_H",
+        "label": "Rib Hem Height",
+        "def": 7,
+        "hint": "Bottom rib height"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 7,
+        "hint": "Wearing ease"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 5,
+        "hint": "Ease at bicep"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "GSM",
+        "label": "GSM",
+        "def": 350,
+        "hint": "Fabric weight g/m²"
+      },
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 60,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 8,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((BL+SL+SA) * (CW+EA_CW+SA) * 2 * 12 * GSM) / 10000000 * (1+WA/100)"
+  },
+  {
+    "main": "Innerwear / Sleepwear",
+    "sub": "Underwear",
+    "type": "knit",
+    "unit": "KG/Dozen",
+    "meas": [
+      {
+        "id": "RISE_F",
+        "label": "Front Rise",
+        "def": 24,
+        "hint": "Waistband to crotch front"
+      },
+      {
+        "id": "RISE_B",
+        "label": "Back Rise",
+        "def": 34,
+        "hint": "Waistband to crotch back"
+      },
+      {
+        "id": "WW",
+        "label": "Waist Width (half)",
+        "def": 21,
+        "hint": "Waist half"
+      },
+      {
+        "id": "HW",
+        "label": "Hip Width (half)",
+        "def": 26,
+        "hint": "Hip half"
+      },
+      {
+        "id": "LEG",
+        "label": "Leg Opening (half)",
+        "def": 14,
+        "hint": "Leg hem half"
+      },
+      {
+        "id": "GUSSET",
+        "label": "Gusset Length",
+        "def": 8,
+        "hint": "Crotch gusset length"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1,
+        "hint": "All seams"
+      },
+      {
+        "id": "WB",
+        "label": "Waistband Width",
+        "def": 3,
+        "hint": "Elastic waistband height"
+      },
+      {
+        "id": "EA_HW",
+        "label": "Hip Ease",
+        "def": 2,
+        "hint": "Wearing ease"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "GSM",
+        "label": "GSM",
+        "def": 180,
+        "hint": "Fabric weight g/m²"
+      },
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 60,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 5,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((RISE_F+RISE_B+SA) * (HW+EA_HW+SA) * 2 * 12 * GSM) / 10000000 * (1+WA/100)"
+  },
+  {
+    "main": "Innerwear / Sleepwear",
+    "sub": "Loungewear",
+    "type": "knit",
+    "unit": "KG/Dozen",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 68,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 52,
+        "hint": "Chest half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 42,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 52,
+        "hint": "Armhole to cuff"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 20,
+        "hint": "Sleeve widest"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 2.5,
+        "hint": "Bottom hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 6,
+        "hint": "Wearing ease (relaxed)"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 4,
+        "hint": "Ease at bicep"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "GSM",
+        "label": "GSM",
+        "def": 220,
+        "hint": "Fabric weight g/m²"
+      },
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 60,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 6,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((BL+SL+SA) * (CW+EA_CW+SA) * 2 * 12 * GSM) / 10000000 * (1+WA/100)"
+  },
+  {
+    "main": "Innerwear / Sleepwear",
+    "sub": "Thermals",
+    "type": "knit",
+    "unit": "KG/Dozen",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 68,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 50,
+        "hint": "Chest half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 42,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 58,
+        "hint": "Armhole to wrist"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 20,
+        "hint": "Sleeve widest"
+      },
+      {
+        "id": "WR",
+        "label": "Wrist Width (half)",
+        "def": 9,
+        "hint": "Wrist half"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 2,
+        "hint": "Bottom hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 4,
+        "hint": "Wearing ease (fitted)"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 3,
+        "hint": "Ease at bicep"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "GSM",
+        "label": "GSM",
+        "def": 280,
+        "hint": "Thermal weight g/m²"
+      },
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 60,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 5,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((BL+SL+SA) * (CW+EA_CW+SA) * 2 * 12 * GSM) / 10000000 * (1+WA/100)"
+  },
+  {
+    "main": "Activewear",
+    "sub": "Performance Wear",
+    "type": "knit",
+    "unit": "KG/Dozen",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 65,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 46,
+        "hint": "Chest half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 38,
+        "hint": "Point to point"
+      },
+      {
+        "id": "NK",
+        "label": "Neck Width (half)",
+        "def": 7,
+        "hint": "Half neck opening"
+      },
+      {
+        "id": "AH",
+        "label": "Armhole Depth",
+        "def": 21,
+        "hint": "Neck to underarm"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1,
+        "hint": "Flatlock seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 1.5,
+        "hint": "Bottom hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 2,
+        "hint": "Athletic ease (minimal)"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "GSM",
+        "label": "GSM",
+        "def": 160,
+        "hint": "Performance fabric g/m²"
+      },
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 60,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 6,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((BL+HEM+SA) * (CW+EA_CW+SA) * 2 * 12 * GSM) / 10000000 * (1+WA/100)"
+  },
+  {
+    "main": "Activewear",
+    "sub": "Sports Apparel",
+    "type": "knit",
+    "unit": "KG/Dozen",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 70,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 50,
+        "hint": "Chest half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 42,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 30,
+        "hint": "Armhole to cuff"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 18,
+        "hint": "Sleeve widest"
+      },
+      {
+        "id": "NK",
+        "label": "Neck Width (half)",
+        "def": 7,
+        "hint": "Half neck opening"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1,
+        "hint": "Flatlock seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 1.5,
+        "hint": "Bottom hem"
+      },
+      {
+        "id": "SLH",
+        "label": "Sleeve Hem",
+        "def": 1.5,
+        "hint": "Cuff hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 3,
+        "hint": "Athletic ease"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 2,
+        "hint": "Ease at bicep"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "GSM",
+        "label": "GSM",
+        "def": 180,
+        "hint": "Sports fabric g/m²"
+      },
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 60,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 6,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((BL+SL+SA) * (CW+EA_CW+SA) * 2 * 12 * GSM) / 10000000 * (1+WA/100)"
+  },
+  {
+    "main": "Ethnic Wear",
+    "sub": "Men's Ethnic (Kurta)",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 104,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Chest Width (half)",
+        "def": 54,
+        "hint": "Chest half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 44,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 56,
+        "hint": "Shoulder to cuff"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 18,
+        "hint": "Sleeve widest"
+      },
+      {
+        "id": "NK",
+        "label": "Neck Width (half)",
+        "def": 8,
+        "hint": "Half neck opening"
+      },
+      {
+        "id": "SLIT_L",
+        "label": "Side Slit Length",
+        "def": 20,
+        "hint": "Side slit length"
+      },
+      {
+        "id": "KALI",
+        "label": "Kali Panel Width",
+        "def": 8,
+        "hint": "Extra flare panel width"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 3,
+        "hint": "Kurta hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Chest Ease",
+        "def": 6,
+        "hint": "Wearing ease"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 4,
+        "hint": "Ease at bicep"
+      },
+      {
+        "id": "PLK",
+        "label": "Placket Width",
+        "def": 2.5,
+        "hint": "Front placket"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 44,
+        "hint": "Ethnic fabric width (in)"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 8,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "(((BL+HEM+SA)+(SL+SA)) * (CW+EA_CW+SA) * 2) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Ethnic Wear",
+    "sub": "Women's Ethnic",
+    "type": "woven",
+    "unit": "Yards/Piece",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 120,
+        "hint": "HPS to hem"
+      },
+      {
+        "id": "CW",
+        "label": "Bust Width (half)",
+        "def": 46,
+        "hint": "Bust half"
+      },
+      {
+        "id": "WW",
+        "label": "Waist Width (half)",
+        "def": 37,
+        "hint": "Waist half"
+      },
+      {
+        "id": "HW",
+        "label": "Hip Width (half)",
+        "def": 50,
+        "hint": "Hip half"
+      },
+      {
+        "id": "SHW",
+        "label": "Shoulder Width",
+        "def": 36,
+        "hint": "Point to point"
+      },
+      {
+        "id": "SL",
+        "label": "Sleeve Length",
+        "def": 18,
+        "hint": "Armhole to end"
+      },
+      {
+        "id": "BCP",
+        "label": "Bicep Width (half)",
+        "def": 15,
+        "hint": "Sleeve widest"
+      },
+      {
+        "id": "YOKE",
+        "label": "Yoke Height",
+        "def": 14,
+        "hint": "Neck to yoke seam"
+      },
+      {
+        "id": "NK",
+        "label": "Neck Width (half)",
+        "def": 7,
+        "hint": "Half neck opening"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1.5,
+        "hint": "All seams"
+      },
+      {
+        "id": "HEM",
+        "label": "Hem Allowance",
+        "def": 4,
+        "hint": "Bottom hem"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Bust Ease",
+        "def": 4,
+        "hint": "Wearing ease"
+      },
+      {
+        "id": "EA_BCP",
+        "label": "Bicep Ease",
+        "def": 3,
+        "hint": "Ease at bicep"
+      },
+      {
+        "id": "DART",
+        "label": "Dart Uptake",
+        "def": 2,
+        "hint": "Bust dart total"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 44,
+        "hint": "Ethnic fabric width (in)"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 10,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "(((BL+HEM+SA)+(SL+SA)) * (CW+EA_CW+SA) * 2) / (FabWidth*36) * (1+WA/100)"
+  },
+  {
+    "main": "Swimwear",
+    "sub": "Swimwear",
+    "type": "knit",
+    "unit": "KG/Dozen",
+    "meas": [
+      {
+        "id": "BL",
+        "label": "Body Length",
+        "def": 55,
+        "hint": "Shoulder to leg opening"
+      },
+      {
+        "id": "CW",
+        "label": "Chest/Bust (half)",
+        "def": 38,
+        "hint": "Bust half"
+      },
+      {
+        "id": "HW",
+        "label": "Hip Width (half)",
+        "def": 42,
+        "hint": "Hip half"
+      },
+      {
+        "id": "WW",
+        "label": "Waist Width (half)",
+        "def": 33,
+        "hint": "Waist half"
+      },
+      {
+        "id": "LEG",
+        "label": "Leg Opening (half)",
+        "def": 22,
+        "hint": "Leg half"
+      },
+      {
+        "id": "NK",
+        "label": "Neck Width (half)",
+        "def": 6,
+        "hint": "Neck half"
+      }
+    ],
+    "allow": [
+      {
+        "id": "SA",
+        "label": "Seam Allowance",
+        "def": 1,
+        "hint": "Flatlock/coverstitch"
+      },
+      {
+        "id": "EA_CW",
+        "label": "Bust Ease",
+        "def": 1,
+        "hint": "Minimal ease (form fit)"
+      },
+      {
+        "id": "EA_HW",
+        "label": "Hip Ease",
+        "def": 1,
+        "hint": "Minimal ease at hip"
+      }
+    ],
+    "fabric": [
+      {
+        "id": "GSM",
+        "label": "GSM",
+        "def": 200,
+        "hint": "Swimwear fabric g/m²"
+      },
+      {
+        "id": "FabWidth",
+        "label": "Fabric Width",
+        "def": 60,
+        "hint": "Roll width in inches"
+      },
+      {
+        "id": "WA",
+        "label": "Wastage %",
+        "def": 7,
+        "hint": "Cutting wastage"
+      }
+    ],
+    "formula": "((BL+SA) * (CW+EA_CW+SA) * 2 * 12 * GSM) / 10000000 * (1+WA/100)"
+  }
+]

@@ -8,6 +8,9 @@ description: Calculate fabric GSM (cutter sample, woven construction, knit stitc
 Practical formulas for fabric weight, length, cost and shade tolerances. Treat calculated
 GSM/length as estimates; measured values and the buyer's method win.
 
+For garment (pattern-level) fabric consumption and FOB costing build-up, use the
+`garment-costing` skill; for roll grading and bow/skew limits use `fabric-inspection`.
+
 ## Fabric GSM
 
 **Cutter sample (measured, ASTM D3776 / ISO 3801 method per buyer):**
