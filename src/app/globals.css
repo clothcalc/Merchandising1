@@ -211,6 +211,86 @@ input[type='radio'] {
   animation: gmms-breathe 2.4s ease-in-out infinite;
 }
 
+@keyframes gmms-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gmms-button-sheen {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.gmms-fade-in {
+  animation: gmms-fade-in 0.22s ease-out both;
+}
+
+.gmms-button-busy {
+  position: relative;
+  overflow: hidden;
+}
+
+.gmms-button-busy::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  animation: gmms-button-sheen 1.15s ease-in-out infinite;
+}
+
+/* Interactive form feedback: focus accents, hover borders and tactile buttons. */
+.gmms-field .gmms-label {
+  transition: color 180ms ease;
+}
+
+.gmms-field:focus-within .gmms-label {
+  color: #DC4B2B;
+}
+
+.gmms-input:hover:not(:focus):not(:disabled),
+.gmms-textarea:hover:not(:focus):not(:disabled) {
+  border-color: #BDB4A2;
+}
+
+.gmms-button,
+.gmms-button-secondary,
+.gmms-button-danger {
+  transition:
+    transform 150ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 200ms ease,
+    opacity 180ms ease;
+}
+
+.gmms-button:not(:disabled):hover,
+.gmms-button-secondary:not(:disabled):hover,
+.gmms-button-danger:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px -12px rgba(24, 28, 25, 0.5);
+}
+
+.gmms-button:not(:disabled):active,
+.gmms-button-secondary:not(:disabled):active,
+.gmms-button-danger:not(:disabled):active {
+  transform: translateY(0) scale(0.985);
+  box-shadow: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gmms-spinner,
   .gmms-progress-bar::after,
@@ -218,8 +298,18 @@ input[type='radio'] {
   .gmms-float-a,
   .gmms-float-b,
   .gmms-sweep,
-  .gmms-breathe {
+  .gmms-breathe,
+  .gmms-fade-in,
+  .gmms-button-busy::after {
     animation: none !important;
+  }
+
+  .gmms-button,
+  .gmms-button-secondary,
+  .gmms-button-danger,
+  .gmms-button-busy::after {
+    transition: none !important;
+    transform: none !important;
   }
 }
 

@@ -1,13 +1,6 @@
 import Link from 'next/link';
 import { env } from '@/lib/env';
-
-const workflowSteps: Array<{ label: string; state: 'done' | 'active' | 'todo' }> = [
-  { label: 'Inquiry', state: 'done' },
-  { label: 'Costing', state: 'done' },
-  { label: 'Order', state: 'done' },
-  { label: 'Production', state: 'active' },
-  { label: 'Shipment', state: 'todo' }
-];
+import { WorkflowPreview } from '@/components/auth/workflow-preview';
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -39,70 +32,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
               One shared workspace for factory and buying-house teams to keep buyers, orders, production and delivery in step.
             </p>
 
-            <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.055] p-4 shadow-[0_30px_70px_-36px_rgba(0,0,0,0.9)] backdrop-blur-sm xl:p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A9A191]">Order overview</p>
-                  <p className="mt-1 truncate font-display text-[17px] font-semibold tracking-[-0.01em] text-[#FAF7EE]">Autumn knitwear · PO 2418</p>
-                </div>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#7FA187]/30 bg-[#7FA187]/10 px-2.5 py-1 text-[10px] font-semibold text-[#BFD5C5]">
-                  <span className="gmms-breathe h-1.5 w-1.5 rounded-full bg-[#7FA187]" aria-hidden="true" />
-                  On track
-                </span>
-              </div>
-
-              <div className="relative mt-5">
-                <div className="absolute left-[10%] right-[10%] top-[3.5px] h-px bg-white/10" aria-hidden="true" />
-                <div className="absolute left-[10%] top-[3.5px] h-px w-[60%] overflow-hidden bg-[#7FA187]/70" aria-hidden="true">
-                  <span className="gmms-sweep block h-full w-1/4 bg-gradient-to-r from-transparent via-[#D6E8DB] to-transparent" />
-                </div>
-                <ol className="relative grid grid-cols-5 gap-2">
-                  {workflowSteps.map((step) => (
-                    <li key={step.label} className="min-w-0">
-                      <span className="relative block h-2 w-2">
-                        {step.state === 'active' ? (
-                          <span className="absolute inset-0 animate-ping rounded-full bg-accent/55" aria-hidden="true" />
-                        ) : null}
-                        <span
-                          className={
-                            'relative block h-2 w-2 rounded-full ' +
-                            (step.state === 'done'
-                              ? 'bg-[#7FA187] ring-4 ring-[#7FA187]/15'
-                              : step.state === 'active'
-                                ? 'bg-accent ring-4 ring-accent/20'
-                                : 'bg-[#FAF7EE]/20')
-                          }
-                          aria-hidden="true"
-                        />
-                      </span>
-                      <span
-                        className={
-                          'mt-2 block truncate text-[10px] font-medium ' +
-                          (step.state === 'done'
-                            ? 'text-[#DED7C8]'
-                            : step.state === 'active'
-                              ? 'text-[#FAF7EE]'
-                              : 'text-[#FAF7EE]/35')
-                        }
-                      >
-                        {step.label}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <div className="rounded-lg border border-white/10 bg-black/10 px-3 py-2.5">
-                  <p className="text-[10px] text-[#A9A191]">Next milestone</p>
-                  <p className="mt-0.5 truncate text-xs font-semibold text-[#F3EFE6]">PP sample approval</p>
-                </div>
-                <div className="rounded-lg border border-white/10 bg-black/10 px-3 py-2.5">
-                  <p className="text-[10px] text-[#A9A191]">Open follow-ups</p>
-                  <p className="mt-0.5 truncate text-xs font-semibold text-[#F3EFE6]">4 due this week</p>
-                </div>
-              </div>
-            </div>
+            <WorkflowPreview />
           </div>
 
           <div className="relative flex shrink-0 items-center gap-3 border-t border-white/10 pt-5 text-xs text-[#A9A191]">

@@ -1,7 +1,9 @@
 'use client';
 
+import { useState } from 'react';
 import type { ReactNode, InputHTMLAttributes, TextareaHTMLAttributes, SelectHTMLAttributes } from 'react';
 import clsx from 'clsx';
+import { Eye, EyeOff } from 'lucide-react';
 import { useActionForm } from './form-context';
 
 function errorFor(stateErrors: Record<string, string> | undefined, name: string): string | undefined {
@@ -49,30 +51,60 @@ export function TextField({
   const { state } = useActionForm();
   const error = errorFor(state.fieldErrors, name);
   const id = 'field-' + name;
+  const [showPassword, setShowPassword] = useState(false);
+  const isPassword = type === 'password';
+  const inputType = isPassword ? (showPassword ? 'text' : 'password') : type;
+  const input = (
+    <input
+      id={id}
+      name={name}
+      type={inputType}
+      defaultValue={defaultValue ?? ''}
+      placeholder={placeholder}
+      required={required}
+      autoComplete={autoComplete}
+      readOnly={readOnly}
+      disabled={disabled}
+      step={step}
+      min={min}
+      max={max}
+      maxLength={maxLength}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error ? id + '-error' : hint ? id + '-hint' : undefined}
+      className={clsx(
+        'gmms-input',
+        isPassword && 'pr-10',
+        error && 'border-red-400 focus:border-red-500 focus:ring-red-200',
+        readOnly && 'bg-surface2 text-muted'
+      )}
+    />
+  );
   return (
-    <div>
+    <div className="gmms-field">
       <label htmlFor={id} className="gmms-label">
         {label}
         {required ? <span className="ml-1 text-accent">*</span> : null}
       </label>
-      <input
-        id={id}
-        name={name}
-        type={type}
-        defaultValue={defaultValue ?? ''}
-        placeholder={placeholder}
-        required={required}
-        autoComplete={autoComplete}
-        readOnly={readOnly}
-        disabled={disabled}
-        step={step}
-        min={min}
-        max={max}
-        maxLength={maxLength}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? id + '-error' : hint ? id + '-hint' : undefined}
-        className={clsx('gmms-input', error && 'border-red-400 focus:border-red-500 focus:ring-red-200', readOnly && 'bg-surface2 text-muted')}
-      />
+      {isPassword ? (
+        <div className="relative">
+          {input}
+          <button
+            type="button"
+            onClick={() => setShowPassword((value) => !value)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            aria-pressed={showPassword}
+            className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted transition hover:bg-surface2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          >
+            {showPassword ? (
+              <EyeOff key="hide" size={16} className="gmms-fade-in" aria-hidden="true" />
+            ) : (
+              <Eye key="show" size={16} className="gmms-fade-in" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      ) : (
+        input
+      )}
       {hint ? <p id={id + '-hint'} className="mt-1.5 text-xs text-faint">{hint}</p> : null}
       {error ? <p id={id + '-error'} className="mt-1.5 text-xs font-medium text-red-700">{error}</p> : null}
     </div>
@@ -100,7 +132,7 @@ export function TextAreaField({
   const error = errorFor(state.fieldErrors, name);
   const id = 'field-' + name;
   return (
-    <div>
+    <div className="gmms-field">
       <label htmlFor={id} className="gmms-label">
         {label}
         {required ? <span className="ml-1 text-accent">*</span> : null}
@@ -145,7 +177,7 @@ export function SelectField({
   const error = errorFor(state.fieldErrors, name);
   const id = 'field-' + name;
   return (
-    <div>
+    <div className="gmms-field">
       <label htmlFor={id} className="gmms-label">
         {label}
         {required ? <span className="ml-1 text-accent">*</span> : null}
