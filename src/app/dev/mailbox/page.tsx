@@ -23,7 +23,7 @@ export default async function DevMailboxPage() {
             <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Local development only</p>
             <h1 className="mt-2 font-display text-3xl font-semibold tracking-[-0.02em] text-ink">Mail outbox</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-              Emails are written to the database outbox instead of being delivered by the Phase 1 application. Never enable ENABLE_DEV_MAILBOX on a shared or deployed environment.
+              Emails are written to the database outbox for local development instead of being delivered. Never enable ENABLE_DEV_MAILBOX on a shared or deployed environment.
             </p>
           </div>
           <div className="flex gap-2">

@@ -74,7 +74,7 @@ export function RegisterForm() {
             { value: 'FACTORY', label: 'Factory merchandising' },
             { value: 'BUYING_HOUSE', label: 'Buying house merchandising' }
           ]}
-          hint="This controls the workspace workflow and roles used from Phase 2 onward."
+          hint="Sets the workflow and roles this workspace starts with."
           required
         />
         <TextField name="baseCurrency" label="Base currency" required defaultValue="USD" hint="Three-letter code, e.g. USD, EUR or BDT." />

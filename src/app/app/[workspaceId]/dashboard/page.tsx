@@ -106,7 +106,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Workspace overview</p>
           <h1 className="mt-2 font-display text-[2.35rem] font-semibold leading-tight tracking-[-0.025em] text-ink">Welcome back, {session.user.name.split(' ')[0]}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">Keep inquiries, costing, quotations, orders, T&amp;A, daily follow-ups, samples, materials, buyer approvals, production and quality current. Phase 5 adds production plans and daily reports, quality inspections, corrective actions and combined order risk.</p>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">Keep inquiries, costing, quotations, orders, T&amp;A, daily follow-ups, samples, materials, buyer approvals, production and quality current.</p>
         </div>
         {quickActions.length > 0 ? (
           <div className="flex flex-wrap gap-2">
@@ -1020,42 +1020,6 @@ export default async function DashboardPage({ params }: { params: Promise<{ work
             )}
           </section>
 
-          <section className="gmms-card border-dashed p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-display text-xl tracking-tight text-ink">What comes next</h2>
-                <p className="mt-1 text-sm text-muted">Phases 2 to 6 - commercial workflow, T&amp;A, sampling and materials, production and quality, shipments, commercial invoices and payment follow-up - are implemented. Later phases remain on the roadmap.</p>
-              </div>
-              <span className="gmms-chip">Roadmap</span>
-            </div>
-            {inquiries || costing || quotations || orders ? (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {inquiries && can('inquiry.read', 'module.inquiry') ? <Link href={base + '/inquiries'} className="gmms-button-secondary gmms-button-small">Inquiries</Link> : null}
-                {costing && can('costing.read', 'module.costing') ? <Link href={base + '/costing'} className="gmms-button-secondary gmms-button-small">Costing</Link> : null}
-                {quotations && can('quotation.read', 'module.quotation') ? <Link href={base + '/quotations'} className="gmms-button-secondary gmms-button-small">Quotations</Link> : null}
-                {orders && can('order.read', 'module.orders') ? <Link href={base + '/orders'} className="gmms-button-secondary gmms-button-small">Orders</Link> : null}
-                {summary.shipments ? <Link href={base + '/shipments'} className="gmms-button-secondary gmms-button-small">Shipments</Link> : null}
-                {features['module.shipment']?.enabled && can('commercial_invoice.read', 'module.shipment') ? <Link href={base + '/invoices'} className="gmms-button-secondary gmms-button-small">Commercial invoices</Link> : null}
-                {summary.payments ? <Link href={base + '/payments'} className="gmms-button-secondary gmms-button-small">Payments</Link> : null}
-              </div>
-            ) : null}
-            <ol className="mt-5 space-y-3 text-sm">
-              {[
-                ['Phase 2', 'Buyer inquiry, costing, quotation and order confirmation', false],
-                ['Phase 3', 'T&A calendars, daily follow-up and notifications', false],
-                ['Phase 4', 'Sampling and material sourcing', false],
-                ['Phase 5', 'Production and quality control', false],
-                ['Phase 6', 'Shipment, commercial invoices, packing documents and payment follow-up', false],
-                ['Phase 7', 'Reports and command dashboards', true],
-                ['Phase 8', 'Email delivery, advanced notifications and optimization', true]
-              ].map(([phase, label, later]) => (
-                <li key={phase as string} className="flex gap-3">
-                  <span className="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.08em] text-faint">{phase}</span>
-                  <span className="text-ink2">{label} <span className="text-faint">{later ? '· later phase' : '· implemented'}</span></span>
-                </li>
-              ))}
-            </ol>
-          </section>
         </div>
 
         <aside className="space-y-6">
