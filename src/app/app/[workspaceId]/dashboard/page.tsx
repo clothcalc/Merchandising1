@@ -29,8 +29,12 @@ const statusLabel: Record<string, string> = {
 export default async function DashboardPage({ params }: { params: Promise<{ workspaceId: string }> }) {
   const { workspaceId } = await params;
   const { session, access } = await requireWorkspacePageAccess(workspaceId);
-  const summary = await getDashboardSummary(access);
-  const deliverySignals = await getDeliverySignalsIfAllowed(access);
+  // Delivery signals are independent of the summary, and each statement costs a
+  // full round trip on the live database, so both read paths start together.
+  const [summary, deliverySignals] = await Promise.all([
+    getDashboardSummary(access),
+    getDeliverySignalsIfAllowed(access)
+  ]);
   const base = '/app/' + workspaceId;
   const workspace = access.workspace;
   const features = access.entitlement.features;

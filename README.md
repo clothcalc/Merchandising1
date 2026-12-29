@@ -1,26 +1,26 @@
 # GMMS — Garments Merchandising Management System
 
-**Stage: Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7 and Phase 8 implemented and tested locally.** Phase 0 (architecture, workflows, data model, design direction) was approved. Phase 1 is deployed at **https://gmms.clothcalc.workers.dev** (subject to the Cloudflare Workers Free plan CPU limit noted below). Phases 2, 3, 4, 5, 6, 7 and 8 are implemented and verified against the local PostgreSQL database, documented in [docs/phase-2-report.md](docs/phase-2-report.md), [docs/phase-3-report.md](docs/phase-3-report.md), [docs/phase-4-report.md](docs/phase-4-report.md), [docs/phase-5-report.md](docs/phase-5-report.md), [docs/phase-6-report.md](docs/phase-6-report.md), [docs/phase-7-report.md](docs/phase-7-report.md) and [docs/phase-8-report.md](docs/phase-8-report.md), and have not been deployed live yet. The eight-phase roadmap is preserved in [docs/09-delivery-roadmap.md](docs/09-delivery-roadmap.md): no phase is skipped, merged or reordered.
+**Stage: Phase 1 through Phase 8 implemented, tested and deployed live on Cloudflare Workers + D1.** Phase 0 (architecture, workflows, data model, design direction) was approved. The application is live at **https://gmms.clothcalc.workers.dev** with all eight phases on Cloudflare D1 (SQLite); the previous Supabase PostgreSQL database is kept only as an untouched archive. Phase reviews are in [docs/phase-1-report.md](docs/phase-1-report.md) through [docs/phase-8-report.md](docs/phase-8-report.md), and the Cloudflare/D1 setup, import and verification are documented in [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md). The eight-phase roadmap is preserved in [docs/09-delivery-roadmap.md](docs/09-delivery-roadmap.md): no phase is skipped, merged or reordered.
 
 GMMS is a subscription-based, multi-tenant SaaS ERP for individual apparel merchandisers, garment manufacturers (factory merchandising) and buying houses. The Phase 1 foundation covers the account, workspace, team, RBAC, subscription and CRM base that every later merchandising module depends on. Phase 2 adds the inquiry-to-order merchandising workflow for both factory and buying-house workspaces. Phase 3 adds T&A management, the daily follow-up log and the in-app reminder/notification system. Phase 4 adds samples, buyer approvals, lab dips, fabric and trims with material delivery reconciliation and storage usage enforcement. Phase 5 adds production plans and daily reports, quality inspections and corrective actions, and combined order risk across T&A, approvals, materials, production and quality. Phase 6 adds partial/consolidated shipments, printable commercial documents and invoice/receipt payment follow-up with aging. Phase 7 adds the reconciled reporting engine, server-side exports, dashboard delivery signals and platform analytics. Phase 8 adds provider-agnostic email with inbound reply association, advanced notifications with delivery retries, and the subscription payment rail (gateways, checkout, webhooks, manual transfers, invoicing, dunning and grace).
 
 ## Phase 1 delivered
 
-- **Authentication and account security** — email/password registration with Argon2id hashing, email verification, login throttling, password reset, password change, active DB-backed sessions, opaque HTTP-only session cookies and session revocation from the account page.
+- **Authentication and account security** — email/password registration with WebCrypto PBKDF2-SHA256 hashing (password minimum 10 characters), email verification, login throttling, password reset, password change, active DB-backed sessions, opaque HTTP-only session cookies and session revocation from the account page. Legacy bcrypt/Argon2id hashes are rejected until the account resets its password.
 - **Workspaces** — individual and company registration, a private personal workspace for every user, a company workspace for company registrations, an active-workspace switcher, workspace settings and immutable workspace type/mode/slug.
 - **Team and RBAC** — invitations, resend/revoke, acceptance, roles, departments, member role/department assignment, suspend/reactivate/remove, seat transfer, last-owner protection and per-request permission checks. Permissions and role templates are database-seeded and custom roles are supported.
 - **Subscription foundation** — plans, plan versions, features, prices, subscriptions, licence seats, access policies, billing account/invoice/payment skeletons, entitlement evaluation and subscription event history. Plans, limits, prices and policies are read from the database; no subscription price or business rule is hardcoded in application code.
 - **CRM** — buyers, factories, suppliers, contacts and communications with create/view/edit/archive/restore, search and filtering, duplicate detection, primary-contact rules, linked communications, follow-up dates and CSV exports.
-- **Tenant isolation** — every workspace request is authorised by application guards and PostgreSQL row-level security using a least-privilege application role. Direct ID/URL tampering, cross-workspace lists, search and exports are covered by tests.
+- **Tenant isolation** — every workspace request is authorised by application guards and a Prisma tenant-isolation extension over an AsyncLocalStorage tenant context; SQLite triggers enforce append-only and delete-protected tables. Direct ID/URL tampering, cross-workspace lists, search and exports are covered by tests.
 - **Audit and dashboard** — workspace audit log with search/filter and CSV export, dashboard summary, CRM counts, follow-ups and recent communications.
 - **Local email outbox** — verification, reset and invitation emails are queued in the database. A development-only mailbox is available at `/dev/mailbox` when `ENABLE_DEV_MAILBOX=true`. No live email provider, payment gateway or upload endpoint is included in Phase 1.
-- **Cloudflare Workers deployment** — the application builds with the OpenNext Cloudflare adapter (`@opennextjs/cloudflare`), runs on the Workers runtime with Prisma's `pg` driver adapter, Cloudflare Hyperdrive bindings and a pure-JavaScript Argon2id implementation, and ships with `wrangler.jsonc`, a sanitised build script and a local `workerd` preview workflow. It is deployed at **https://gmms.clothcalc.workers.dev** against a dedicated Supabase PostgreSQL project (`gmms`, ref `yaklmsdsveaxucrhnyoi`, org `shaharia63's Org` / `pjjowzxqlzwftjngjmvz`). **The Cloudflare account is on the Workers Free plan (10 ms CPU), so live requests intermittently fail with CPU error 1102/503 until Workers Paid (~$5/month) is enabled.** See [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md).
+- **Cloudflare Workers deployment** — the application builds with the OpenNext Cloudflare adapter (`@opennextjs/cloudflare`), runs on the Workers runtime with Prisma's D1 driver adapter (`@prisma/adapter-d1`) and the WASM client engine, and ships with `wrangler.jsonc`, a sanitised build script and a local `workerd` preview workflow. It is deployed at **https://gmms.clothcalc.workers.dev** against Cloudflare D1 `gmms` (binding `DB`, primary region APAC / `SIN`), with targeted Worker placement in Singapore. The stale PostgreSQL secrets have been removed. See [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md).
 
 The detailed Phase 1 review package is [docs/phase-1-report.md](docs/phase-1-report.md).
 
 ## Phase 2 delivered
 
-- **Inquiries, styles and documents** — inquiry references and lifecycle transitions, buyer/style linkage, product categories, style records, RFQs and linked document uploads (confidentiality flag, version history, listing and authenticated download). Document files are stored in PostgreSQL with extension/MIME, 10 MB and tenancy checks.
+- **Inquiries, styles and documents** — inquiry references and lifecycle transitions, buyer/style linkage, product categories, style records, RFQs and linked document uploads (confidentiality flag, version history, listing and authenticated download). Document files are stored in the database (SQLite/D1) with extension/MIME, 10 MB and tenancy checks.
 - **Costing** — configurable costing templates per category, costing sheets tied to an inquiry, immutable versions, server-calculated cost lines, subtotal/final FOB with service charge, margin and commission, revisions, submit/approve/reject workflow, remarks and revision history.
 - **Quotations and negotiation** — one quotation per inquiry with versioned price/quantity/validity changes, submission, negotiation history, internal approval, acceptance, rejection, withdrawal, expiry enforcement and idempotent conversion of an accepted quotation to an order.
 - **Buying-house sourcing** — RFQs to factories, factory quotations with FOB/MOQ/lead time/validity/documents, factory quotation revision versions and side-by-side comparison highlighting lowest FOB and fastest lead time. Buying-house costing and quotation records retain commission, service charge and margin fields.
@@ -115,15 +115,15 @@ The detailed Phase 8 review package is [docs/phase-8-report.md](docs/phase-8-rep
 | Web | Next.js 15.5.31 App Router, React 19.2.8, strict TypeScript 5.9.3 |
 | Styling | Tailwind CSS 3.4.19, local GMMS design tokens and the approved visual language |
 | Forms | React Server Actions and `useActionState`, Zod 3.25.76 |
-| Database | PostgreSQL 17.6 locally; Supabase PostgreSQL 17 in production; Prisma 6.19.3 with the `@prisma/adapter-pg` driver adapter (per-request clients on Workers, Cloudflare Hyperdrive in production) |
-| Auth | Custom database sessions and opaque tokens; Argon2id via pure-JavaScript `@noble/hashes` (Workers-compatible, PHC-format hashes compatible with earlier `@node-rs/argon2` hashes) |
-| Tests | `node:test` integration suites (Phase 1, Phase 2, Phase 3, Phase 4, Phase 5 and Phase 6) compiled with TypeScript and run against a real PostgreSQL database |
-| Deployment | OpenNext Cloudflare adapter + Wrangler 4.176.0 (`wrangler.jsonc`, `open-next.config.ts`, `scripts/cf-build.mjs`); live Worker `gmms` at `https://gmms.clothcalc.workers.dev` with Hyperdrive bindings; Workers Paid plan required for CPU limits |
+| Database | SQLite file locally via `better-sqlite3` (`@prisma/adapter-better-sqlite3`); **Cloudflare D1** in production via `@prisma/adapter-d1`; Prisma 6.19.3 with generated client `gmms-prisma-sqlite` (`engineType = "client"`); schema in `prisma/schema.sqlite.prisma` |
+| Auth | Custom database sessions and opaque tokens; WebCrypto PBKDF2-SHA256 (`pbkdf2-sha256$30000$<salt>$<hash>`); legacy bcrypt/Argon2id hashes require a password reset |
+| Tests | `node:test` integration suites (Phase 1 through Phase 8, 48 tests) compiled with TypeScript and run against a real SQLite database |
+| Deployment | OpenNext Cloudflare adapter + Wrangler 4.176.0 (`wrangler.jsonc`, `open-next.config.ts`, `scripts/cf-build.mjs`); live Worker `gmms` at `https://gmms.clothcalc.workers.dev` with D1 binding `DB`, targeted placement `aws:ap-southeast-1`, and a `*/5 * * * *` cron for `/api/jobs/mail` |
 | Email/payments | Database outbox and billing skeletons only; no live provider |
 
 ## Local setup
 
-The existing workspace uses a native PostgreSQL 17.6 instance on port **55432**. The application connects as the non-owner role `gmms_app`; migrations and seeds use `DIRECT_URL` (the database owner).
+Local development, tests and the seed run against a SQLite file (`.local/tmp/gmms-sqlite.db` by default). On Cloudflare Workers the same schema runs on Cloudflare D1 through the `DB` binding. No PostgreSQL, Supabase or Hyperdrive is required.
 
 1. Use Node.js 24 and install dependencies:
 
@@ -137,7 +137,12 @@ The existing workspace uses a native PostgreSQL 17.6 instance on port **55432**.
    Copy-Item .env.example .env
    ```
 
-3. Ensure the `gmms` and `gmms_test` databases exist, with the `gmms_app` role created before migrations. Apply the Phase 1, Phase 2, Phase 3, Phase 4, Phase 5 and Phase 6 migrations (including the RLS migrations) with `npm run db:deploy` (or the repository's `.local/setup-db.sql` and `psql` workflow on Windows when Prisma CLI process spawning is restricted).
+3. Generate the SQLite Prisma client package (`node_modules/gmms-prisma-sqlite`) and apply the SQLite migrations to the local file:
+
+   ```powershell
+   npm run db:sqlite:generate
+   npm run db:sqlite:migrate
+   ```
 
 4. Seed the permission/feature/plan/access-policy catalogue and the local platform admin. The seed reads account values from environment variables:
 
@@ -155,9 +160,12 @@ The existing workspace uses a native PostgreSQL 17.6 instance on port **55432**.
 
    Open `http://localhost:3000` and register an account. Registration does not sign the user in; open the dev mailbox (or use the local platform tooling) to verify the email link. The seeded platform admin is a local UAT account and is not a tenant owner. Use `admin@gmms.local` only with the password configured in `.env`.
 
-6. Optional — run the app in the Cloudflare Workers runtime locally (PostgreSQL must be running):
+6. Optional — run the app in the Cloudflare Workers runtime locally against a local D1 database:
 
    ```powershell
+   npx wrangler d1 migrations apply gmms --local
+   node scripts/sqlite-to-d1-sql.cjs .local/tmp/gmms-sqlite.db .local/tmp/d1-local-data.sql
+   npx wrangler d1 execute gmms --local --file .local/tmp/d1-local-data.sql
    Copy-Item .dev.vars.example .dev.vars
    npm run preview
    ```
@@ -168,20 +176,21 @@ No environment file with real secrets is committed. `.env` and `.env.test` are i
 
 ## Tests and verification
 
-The integration suite runs against **`gmms_test`**. Its `beforeEach` truncates every application table and re-seeds the catalogue. **Never point `.env.test` at development or production data.**
+The integration suite runs against the SQLite file named in `.env.test` (`.local/tmp/gmms-test.db`). Each test resets and re-seeds the schema. **Never point `.env.test` at development or production data.**
 
 ```powershell
 Copy-Item .env.test.example .env.test
-npm run test
+npm run db:sqlite:test
+npm test
 ```
 
-The script compiles all seven integration suites to `.test-dist` and runs `phase1.integration.test.js`, then `phase2.integration.test.js`, then `phase3.integration.test.js`, then `phase4.integration.test.js`, then `phase5.integration.test.js`, then `phase6.integration.test.js`, then `phase7.integration.test.js`, then `phase8.integration.test.js` in one process with `--env-file=.env.test`. This avoids test runner child-process isolation in the Windows sandbox. On a normal workstation the same script works with Node 24; use Node 20.6+ for `--env-file`.
+The script compiles all eight integration suites to `.test-dist` and runs `phase1.integration.test.js` through `phase8.integration.test.js` in one process with `--env-file=.env.test`. On a normal workstation the same script works with Node 24; use Node 20.6+ for `--env-file`.
 
-Current verified result (2026-12-23):
+Current verified result (2026-12-29):
 
 | Check | Result |
 |---|---|
-| Phase 1 integration suite | 7 tests passed, 0 failed (includes legacy Argon2id hash compatibility) |
+| Phase 1 integration suite | 7 tests passed, 0 failed |
 | Phase 2 integration suite | 5 tests passed, 0 failed |
 | Phase 3 integration suite | 7 tests passed, 0 failed |
 | Phase 4 integration suite | 6 tests passed, 0 failed |
@@ -189,12 +198,12 @@ Current verified result (2026-12-23):
 | Phase 6 integration suite | 6 tests passed, 0 failed |
 | Phase 7 integration suite | 7 tests passed, 0 failed |
 | Phase 8 integration suite | 5 tests passed, 0 failed (mail queue, inbound email, sandbox payments, manual transfers, billing job) |
-| Application typecheck | 0 errors |
-| Next.js production build (`npm run build`) | Passed; all application routes including Phase 7 `/reports`, `/platform/analytics` and the Phase 8 billing, job and webhook routes compiled |
-| OpenNext Cloudflare build (`npm run cf:build`) | Passed after Phase 8; worker saved to `.open-next/worker.js` |
-| Workers runtime preview (`workerd`) | Phase 1: 34 signed-in route checks and login → dashboard → buyer-creation Server Action passed. Phases 2-7 have not yet been HTTP-smoke-tested in `workerd` |
-| Live Cloudflare deployment (`https://gmms.clothcalc.workers.dev`) | Phase 1 deployed with dedicated Supabase project `gmms` (`yaklmsdsveaxucrhnyoi`) + Hyperdrive. Live registration, email verification, dashboard, team pages and buyer creation verified; buyer detail, CSV exports and other requests intermittently hit Workers Free plan CPU error 1102/503 (Workers Paid required). Phases 2-7 are local only and not deployed |
-| Wrangler deploy dry-run | Phase 1 bundle accepted (9.5 MB upload / 2.27 MB gzip) |
+| Application typecheck (`npx tsc --noEmit`) | 0 errors |
+| OpenNext Cloudflare build + deploy (`npm run deploy`) | Passed; bundle ~14.0 MB upload / 3.0 MB gzip; Worker startup ~170 ms; D1 binding `DB` present |
+| Remote D1 migrations + import | `0001_init` + `0002_integrity_triggers` applied (99 tables, 221 indexes, 57 enums, 18 triggers); 1,422 rows imported; `PRAGMA foreign_key_check` returns 0 rows |
+| Workers runtime preview (`workerd`) + local D1 | Login, dashboard, buyer create Server Action, buyer list/detail and cross-workspace denial passed |
+| Live Cloudflare deployment (`https://gmms.clothcalc.workers.dev`) | Live on D1 with targeted placement in Singapore (`Cf-Placement: remote-SIN`); login, workspace list, dashboard, catalog, T&NA, templates, roles, billing, reports, risk, platform analytics and `/api/jobs/mail` smoke checks passed with no Worker exceptions |
+| Live latency (warm, client-observed) | Pages roughly 0.34-1.35 s (dashboard heaviest at 0.7-1.35 s; roles/tna/catalog/workspaces/reports 0.3-0.8 s); login POST ~0.75 s |
 
 The seven Phase 1 integration tests cover:
 
@@ -268,7 +277,7 @@ The five Phase 8 integration tests cover:
 4. manual transfers: submission pinned to the invoice amount and currency, owner verification refused, platform verification settling the invoice, single-shot decisions and rejection audit row;
 5. billing job: renewal invoice inside the lead window with a billing email, idempotent re-run, PAST_DUE with a grace window after the due date, and read-only EXPIRED after grace with invoices and workspace intact.
 
-The production build and OpenNext Cloudflare build both pass on this workstation without temporary sandbox flags. The live deployment, Supabase database setup, Hyperdrive bindings and the Workers Free plan CPU limitation are documented in [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md).
+The production build and OpenNext Cloudflare build both pass on this workstation without temporary sandbox flags. The live deployment, D1 schema/migrations, PostgreSQL-to-D1 import and placement/latency notes are documented in [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md).
 
 Other useful checks:
 
@@ -285,8 +294,8 @@ npm run preview
 - All six plans are seeded as **zero-USD UAT fixtures** with trial days, seat ranges and quota values. They are not commercial pricing. Replace them through the database/seed configuration before any real billing use.
 - The seed creates permissions, features, plans, access policies and the configured platform admin. It does not create a demo company owner. Register company/individual accounts through the UI or use the auth service in a local script.
 - Individual workspaces use the `individual_owner` role and do not have team/role/department management. Company workspaces receive the seeded company roles.
-- No live payment gateway checkout or self-service subscription upgrade UI exists; billing accounts, invoices and payments are data skeletons, and plan/limit values are managed in the database. CRM/audit exports are CSV; Phase 2 adds PostgreSQL-backed document uploads (10 MB limit, no external object storage or malware scanner) and CSV/XLSX/PDF workflow exports. Phase 3 adds an app scheduler service and HTTP endpoint plus email outbox queueing for reminders/digests, but no managed background cron, live email provider or Redis queue is configured yet.
-- Phase 2-6 workflow defaults (product categories, costing templates, T&A templates with 29 standard activities, reminder rules) are provisioned per workspace, not by the global seed. The `storage.gb.max` feature is enforced on every document upload/version (its DB precision is 4 decimal GB; null = unlimited in the seeded fixtures), with `workspace_storage_usage` counters reconciled from `document_versions`; the `orders.active.max` quota is enforced on order confirmation; `notifications.monthly.max` is enforced by the notification scheduler (null = unlimited). Phase 4 adds Phase 4 sample/material dashboards and keeps T&A-derived sample/material cards as fallback; Phase 5 adds production/quality dashboards and combined order risk; Phase 6 adds shipment/payment dashboards, invoice aging and commercial risk, and removes the earlier payments-due placeholder. Phase 5 production and quality actions are gated by the seeded `module.production` and `module.quality` features, and Phase 6 shipment/invoice/payment actions by `module.shipment` and `module.payments`; no Phase 5/6 commercial limits were added. Live email delivery remains an outbox skeleton.
+- No live payment gateway checkout or self-service subscription upgrade UI exists; payment gateways remain sandbox-only, billing accounts, invoices and payments are data skeletons, and plan/limit values are managed in the database. CRM/audit exports are CSV; Phase 2 adds database-backed document uploads (10 MB limit, no external object storage or malware scanner) and CSV/XLSX/PDF workflow exports. Phase 3 adds an app scheduler service and HTTP endpoint plus email outbox queueing for reminders/digests, but no managed background cron, live email provider or Redis queue is configured yet.
+- Phase 2-6 workflow defaults (product categories, costing templates, T&A templates with 29 standard activities, reminder rules) are provisioned per workspace, not by the global seed. The `storage.gb.max` feature is enforced on every document upload/version (its DB precision is 4 decimal GB; null = unlimited in the seeded fixtures), with `workspace_storage_usage` counters reconciled from `document_versions`; the `orders.active.max` quota is enforced on order confirmation; `notifications.monthly.max` is enforced by the notification scheduler (null = unlimited). Phase 4 adds Phase 4 sample/material dashboards and keeps T&A-derived sample/material cards as fallback; Phase 5 adds production/quality dashboards and combined order risk; Phase 6 adds shipment/payment dashboards, invoice aging and commercial risk, and removes the earlier payments-due placeholder. Phase 5 production and quality actions are gated by the seeded `module.production` and `module.quality` features, and Phase 6 shipment/invoice/payment actions by `module.shipment` and `module.payments`; no Phase 5/6 commercial limits were added. Outbound email is delivered through the configured Brevo provider from the `mail_outbox` queue (cron every 5 minutes); payment gateways remain sandbox-only.
 
 ## Documentation
 
@@ -319,4 +328,4 @@ The relational diagram source is [docs/diagrams/gmms.dbml](docs/diagrams/gmms.db
 
 ## What happens next
 
-Review the [Phase 1 report](docs/phase-1-report.md), the [Phase 2 report](docs/phase-2-report.md), the [Phase 3 report](docs/phase-3-report.md), the [Phase 4 report](docs/phase-4-report.md), the [Phase 5 report](docs/phase-5-report.md), the [Phase 6 report](docs/phase-6-report.md), the [Phase 7 report](docs/phase-7-report.md), the [Phase 8 report](docs/phase-8-report.md) and the delivered application. Phase 8 is implemented and verified locally in sandbox mode: live email and payment credentials, the production scheduler for the mail, notification-retry and billing job endpoints, and live deployment are the remaining operational steps. Before a live Phase 2-8 deployment, apply the Phase 2-8 migrations/RLS to the production database, address defaults/backfill for existing workspaces and resolve the Cloudflare Workers Free plan CPU limit (see [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md)).
+Review the [Phase 1 report](docs/phase-1-report.md), the [Phase 2 report](docs/phase-2-report.md), the [Phase 3 report](docs/phase-3-report.md), the [Phase 4 report](docs/phase-4-report.md), the [Phase 5 report](docs/phase-5-report.md), the [Phase 6 report](docs/phase-6-report.md), the [Phase 7 report](docs/phase-7-report.md), the [Phase 8 report](docs/phase-8-report.md) and the delivered application. All eight phases are now live on Cloudflare Workers + D1 at **https://gmms.clothcalc.workers.dev**. Remaining operational work is optional: further dashboard query/render optimisation, live payment gateway credentials (payments remain sandbox-only by design), and removing the benchmark probe account/workspace from the imported data. See [docs/13-cloudflare-deployment.md](docs/13-cloudflare-deployment.md).

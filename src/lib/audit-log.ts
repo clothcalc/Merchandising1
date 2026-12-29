@@ -1,4 +1,4 @@
-import type { AuditActorType, Prisma } from '@prisma/client';
+import type { AuditActorType, Prisma } from 'gmms-prisma-sqlite';
 import { getSystemPrisma, withTenant } from './prisma';
 import { requireWorkspaceAccess } from './auth/access';
 import { requireUuid } from './team/shared';
@@ -60,8 +60,8 @@ export async function listAuditLogs(
         await getSystemPrisma().user.findMany({
           where: {
             OR: [
-              { name: { contains: filters.search, mode: 'insensitive' } },
-              { email: { contains: filters.search, mode: 'insensitive' } }
+              { name: { contains: filters.search } },
+              { email: { contains: filters.search } }
             ]
           },
           select: { id: true },
@@ -76,8 +76,8 @@ export async function listAuditLogs(
       ...(filters.search
         ? {
             OR: [
-              { action: { contains: filters.search, mode: 'insensitive' } },
-              { entityType: { contains: filters.search, mode: 'insensitive' } },
+              { action: { contains: filters.search } },
+              { entityType: { contains: filters.search } },
               ...(matchingActorIds.length > 0 ? [{ actorUserId: { in: matchingActorIds } }] : [])
             ]
           }

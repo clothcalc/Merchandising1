@@ -1,6 +1,7 @@
+import { assertMissingTenantScope, countTables, resetSqliteDatabase } from './helpers/test-db';
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Prisma, type ShipmentStatus } from '@prisma/client';
+import { Prisma, type ShipmentStatus } from 'gmms-prisma-sqlite';
 import { registerAccount, verifyEmail } from '../src/lib/auth/auth-service';
 import { getWorkspaceAccess } from '../src/lib/auth/access';
 import { disconnectPrisma, getAppPrisma, getSystemPrisma, withTenant } from '../src/lib/prisma';
@@ -105,10 +106,7 @@ function futureDate(days: number): string {
 }
 
 async function resetDatabase(): Promise<void> {
-  await getSystemPrisma().$executeRawUnsafe(
-    "DO $$ DECLARE r record; BEGIN FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '\\_prisma%') LOOP EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE'; END LOOP; END $$;"
-  );
-  await seedAll(getSystemPrisma());
+  await resetSqliteDatabase();
 }
 
 async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<void> {
@@ -905,7 +903,9 @@ test('Shipments: multi-allocation lifecycle, over-shipment exception, status flo
   assert.equal(dashboard.shipments.pendingConfirmation, 1);
   assert.equal(dashboard.shipments.allocatedQuantity, 1);
   assert.ok(dashboard.payments);
-  assert.ok(dashboard.operationsRisk);
+  // Order risk lives on the /risk page now, not in the dashboard payload.
+  assert.equal(dashboard.operationsRisk, null);
+  assert.ok(Array.isArray(await getOperationsRisk(ctx.userId, ws)));
 
   // Timeline and audit coverage.
   const timeline = await listShipmentTimeline(ctx.userId, ws, shipmentId);
@@ -1730,7 +1730,7 @@ test('Phase 6 permissions, role scope and subscription feature gates', async () 
   let dashboard = await getDashboardSummary(access);
   assert.equal(dashboard.shipments, null);
   assert.ok(dashboard.payments);
-  assert.ok(dashboard.operationsRisk);
+  assert.equal(dashboard.operationsRisk, null);
   assert.ok((await listPaymentReceipts(ctx.userId, ws, {})).total >= 1);
   await setPlanFeature(ws, 'module.shipment', { enabled: true });
   access = await getWorkspaceAccess(ctx.userId, ws);
@@ -1769,7 +1769,7 @@ test('Phase 6 permissions, role scope and subscription feature gates', async () 
   dashboard = await getDashboardSummary(access);
   assert.equal(dashboard.payments, null);
   assert.ok(dashboard.shipments);
-  assert.ok(dashboard.operationsRisk);
+  assert.equal(dashboard.operationsRisk, null);
   await setPlanFeature(ws, 'module.payments', { enabled: true });
   access = await getWorkspaceAccess(ctx.userId, ws);
   assert.ok(access);
@@ -1880,9 +1880,10 @@ test('Phase 6 risk, dashboard, aging and print data', async () => {
   const access = await getWorkspaceAccess(ctx.userId, ws);
   assert.ok(access);
   const dashboard = await getDashboardSummary(access);
-  assert.ok(dashboard.operationsRisk);
-  assert.equal(dashboard.operationsRisk.count, 1);
-  assert.equal(dashboard.operationsRisk.criticalCount, 1);
+  assert.equal(dashboard.operationsRisk, null);
+  const dashboardRiskItems = await getOperationsRisk(ctx.userId, ws);
+  assert.equal(dashboardRiskItems.length, 1);
+  assert.equal(dashboardRiskItems.filter((item) => item.severity === 'CRITICAL').length, 1);
   assert.ok(dashboard.shipments);
   assert.equal(dashboard.shipments.today, today);
   assert.equal(dashboard.shipments.total, 2);
@@ -2005,27 +2006,15 @@ test('Phase 6 isolation: cross-tenant denials, RLS on all tables, least-privileg
   });
 
   // Every Phase 6 table has rows for this workspace.
-  const tenantCounts = await withTenant(ws, ctx.userId, async (tx) => {
-    const counts: Record<string, number> = {};
-    for (const table of PHASE6_TABLES) {
-      const rows = (await tx.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-        count: number;
-      }>;
-      counts[table] = rows[0]?.count ?? 0;
-    }
-    return counts;
-  });
+  const tenantCounts = await withTenant(ws, ctx.userId, (tx) => countTables(tx, PHASE6_TABLES));
   for (const table of PHASE6_TABLES) {
     assert.ok((tenantCounts[table] ?? 0) > 0, 'Expected at least one row in ' + table);
   }
 
-  // Without tenant context the application role sees zero rows in every Phase 6 table.
+  // Without tenant context the app client refuses every Phase 6 tenant model.
   const app = getAppPrisma();
   for (const table of PHASE6_TABLES) {
-    const rows = (await app.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-      count: number;
-    }>;
-    assert.equal(rows[0]?.count, 0, 'Expected RLS to hide rows from ' + table + ' without context');
+    await assertMissingTenantScope(app, table);
   }
 
   // Second tenant sees none of the first tenant's rows and cannot address them by ID.
@@ -2036,16 +2025,7 @@ test('Phase 6 isolation: cross-tenant denials, RLS on all tables, least-privileg
     companyName: 'Other Isolation Apparel'
   });
   const otherWs = other.workspaceId;
-  const otherCounts = await withTenant(otherWs, other.userId, async (tx) => {
-    const counts: Record<string, number> = {};
-    for (const table of PHASE6_TABLES) {
-      const rows = (await tx.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-        count: number;
-      }>;
-      counts[table] = rows[0]?.count ?? 0;
-    }
-    return counts;
-  });
+  const otherCounts = await withTenant(otherWs, other.userId, (tx) => countTables(tx, PHASE6_TABLES));
   for (const table of PHASE6_TABLES) {
     assert.equal(otherCounts[table], 0, 'Expected other tenant to see zero rows in ' + table);
   }
@@ -2193,62 +2173,41 @@ test('Phase 6 isolation: cross-tenant denials, RLS on all tables, least-privileg
     null
   );
 
-  // Least-privilege grants: parents are never deleted by the application role.
-  const privileges = (await getSystemPrisma().$queryRawUnsafe(
-    "SELECT has_table_privilege('gmms_app', 'shipments', 'SELECT') AS ship_sel, has_table_privilege('gmms_app', 'shipments', 'INSERT') AS ship_ins, has_table_privilege('gmms_app', 'shipments', 'UPDATE') AS ship_upd, has_table_privilege('gmms_app', 'shipments', 'DELETE') AS ship_del, " +
-      "has_table_privilege('gmms_app', 'shipment_allocations', 'SELECT') AS alloc_sel, has_table_privilege('gmms_app', 'shipment_allocations', 'INSERT') AS alloc_ins, has_table_privilege('gmms_app', 'shipment_allocations', 'UPDATE') AS alloc_upd, has_table_privilege('gmms_app', 'shipment_allocations', 'DELETE') AS alloc_del, " +
-      "has_table_privilege('gmms_app', 'shipment_exceptions', 'SELECT') AS exc_sel, has_table_privilege('gmms_app', 'shipment_exceptions', 'INSERT') AS exc_ins, has_table_privilege('gmms_app', 'shipment_exceptions', 'UPDATE') AS exc_upd, has_table_privilege('gmms_app', 'shipment_exceptions', 'DELETE') AS exc_del, " +
-      "has_table_privilege('gmms_app', 'commercial_invoices', 'SELECT') AS inv_sel, has_table_privilege('gmms_app', 'commercial_invoices', 'INSERT') AS inv_ins, has_table_privilege('gmms_app', 'commercial_invoices', 'UPDATE') AS inv_upd, has_table_privilege('gmms_app', 'commercial_invoices', 'DELETE') AS inv_del, " +
-      "has_table_privilege('gmms_app', 'commercial_invoice_lines', 'SELECT') AS line_sel, has_table_privilege('gmms_app', 'commercial_invoice_lines', 'INSERT') AS line_ins, has_table_privilege('gmms_app', 'commercial_invoice_lines', 'UPDATE') AS line_upd, has_table_privilege('gmms_app', 'commercial_invoice_lines', 'DELETE') AS line_del, " +
-      "has_table_privilege('gmms_app', 'payment_receipts', 'SELECT') AS rcpt_sel, has_table_privilege('gmms_app', 'payment_receipts', 'INSERT') AS rcpt_ins, has_table_privilege('gmms_app', 'payment_receipts', 'UPDATE') AS rcpt_upd, has_table_privilege('gmms_app', 'payment_receipts', 'DELETE') AS rcpt_del"
-  )) as Array<Record<string, boolean>>;
-  assert.deepEqual(privileges[0], {
-    ship_sel: true,
-    ship_ins: true,
-    ship_upd: true,
-    ship_del: false,
-    alloc_sel: true,
-    alloc_ins: true,
-    alloc_upd: true,
-    alloc_del: true,
-    exc_sel: true,
-    exc_ins: true,
-    exc_upd: true,
-    exc_del: false,
-    inv_sel: true,
-    inv_ins: true,
-    inv_upd: true,
-    inv_del: false,
-    line_sel: true,
-    line_ins: true,
-    line_upd: true,
-    line_del: true,
-    rcpt_sel: true,
-    rcpt_ins: true,
-    rcpt_upd: true,
-    rcpt_del: false
-  });
+  // Delete-protection triggers: parents are never deleted. Editable child rows
+  // (allocations and invoice lines) deliberately have no such trigger.
+  const protectedTriggers = (await getSystemPrisma().$queryRawUnsafe(
+    "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name IN ('shipments_delete_protected', 'shipment_exceptions_delete_protected', 'commercial_invoices_delete_protected', 'payment_receipts_delete_protected', 'shipment_allocations_delete_protected', 'commercial_invoice_lines_delete_protected') ORDER BY name"
+  )) as Array<{ name: string }>;
+  assert.deepEqual(
+    protectedTriggers.map((row) => row.name),
+    [
+      'commercial_invoices_delete_protected',
+      'payment_receipts_delete_protected',
+      'shipment_exceptions_delete_protected',
+      'shipments_delete_protected'
+    ]
+  );
 
   const attempts: Array<{ label: string; sql: string }> = [
-    { label: 'shipments DELETE', sql: "DELETE FROM \"shipments\" WHERE id = '" + shipment.id + "'::uuid" },
+    { label: 'shipments DELETE', sql: "DELETE FROM \"shipments\" WHERE id = '" + shipment.id + "'" },
     {
       label: 'shipment_exceptions DELETE',
-      sql: "DELETE FROM \"shipment_exceptions\" WHERE id = '" + exception.id + "'::uuid"
+      sql: "DELETE FROM \"shipment_exceptions\" WHERE id = '" + exception.id + "'"
     },
     {
       label: 'commercial_invoices DELETE',
-      sql: "DELETE FROM \"commercial_invoices\" WHERE id = '" + invoice.id + "'::uuid"
+      sql: "DELETE FROM \"commercial_invoices\" WHERE id = '" + invoice.id + "'"
     },
     {
       label: 'payment_receipts DELETE',
-      sql: "DELETE FROM \"payment_receipts\" WHERE id = '" + receipt.id + "'::uuid"
+      sql: "DELETE FROM \"payment_receipts\" WHERE id = '" + receipt.id + "'"
     }
   ];
   for (const attempt of attempts) {
     await assert.rejects(
       withTenant(ws, ctx.userId, (tx) => tx.$executeRawUnsafe(attempt.sql)),
       (error: unknown) => {
-        assert.match(String((error as Error).message), /permission denied|42501/i, attempt.label);
+        assert.match(String((error as Error).message), /delete-protected/i, attempt.label);
         return true;
       },
       attempt.label + ' should be denied'
@@ -2297,7 +2256,19 @@ test('Phase 6 isolation: cross-tenant denials, RLS on all tables, least-privileg
   });
   assert.equal(tempChildRows.deletedAllocation, null);
   assert.equal(tempChildRows.deletedLine, null);
-  await getSystemPrisma().shipment.delete({ where: { id: tempChildRows.tempShipmentId } });
+  // Delete protection is enforced by SQLite triggers, which apply to every
+  // connection (D1 has no separate application role), so even the system client
+  // cannot remove the temporary shipment.
+  await assert.rejects(
+    getSystemPrisma().shipment.delete({ where: { id: tempChildRows.tempShipmentId } }),
+    (error: unknown) => {
+      // Prisma maps SQLITE_CONSTRAINT_TRIGGER to P2003 and keeps the trigger
+      // message on the driver adapter cause inside error.meta.
+      const meta = JSON.stringify((error as { meta?: unknown }).meta ?? {});
+      assert.match(meta, /delete-protected/i);
+      return true;
+    }
+  );
 
   const auditActions = new Set(
     (await getSystemPrisma().auditLog.findMany({ where: { workspaceId: ws }, select: { action: true } })).map(

@@ -1,4 +1,4 @@
-import type { Session, User } from '@prisma/client';
+import type { Session, User } from 'gmms-prisma-sqlite';
 import { getSystemPrisma, type DbClient } from '../prisma';
 import { env } from '../env';
 import { addDays } from '../dates';

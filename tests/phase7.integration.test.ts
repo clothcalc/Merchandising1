@@ -1,9 +1,11 @@
+import { resetSqliteDatabase } from './helpers/test-db';
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Prisma, type TnaActivityStatus } from '@prisma/client';
+import { Prisma, type TnaActivityStatus } from 'gmms-prisma-sqlite';
 import { registerAccount, verifyEmail } from '../src/lib/auth/auth-service';
 import { getWorkspaceAccess } from '../src/lib/auth/access';
 import { disconnectPrisma, getSystemPrisma } from '../src/lib/prisma';
+import { parseStringList } from '../src/lib/db/json-fields';
 import { seedAll } from '../prisma/seed-runtime';
 import { inviteMember, acceptInvitation } from '../src/lib/team/invitations';
 import { createBuyer } from '../src/lib/crm/buyers';
@@ -86,10 +88,7 @@ function futureDate(days: number): string {
 }
 
 async function resetDatabase(): Promise<void> {
-  await getSystemPrisma().$executeRawUnsafe(
-    "DO $$ DECLARE r record; BEGIN FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '\\_prisma%') LOOP EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE'; END LOOP; END $$;"
-  );
-  await seedAll(getSystemPrisma());
+  await resetSqliteDatabase();
 }
 
 async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<void> {
@@ -361,7 +360,7 @@ async function overdueActivitiesByOrder(workspaceId: string, today: string): Pro
   const rows = await getSystemPrisma().tnaActivity.findMany({ where: { workspaceId } });
   const counts = new Map<string, number>();
   for (const row of rows) {
-    const view = computeActivityView({ ...row, dependsOnCodes: row.dependsOnCodes ?? [] }, today);
+    const view = computeActivityView({ ...row, dependsOnCodes: parseStringList(row.dependsOnCodes) }, today);
     if (view.derivedStatus === 'OVERDUE') {
       counts.set(row.orderId, (counts.get(row.orderId) ?? 0) + 1);
     }
@@ -1438,7 +1437,7 @@ test('Dashboard delivery signals match report definitions and drill down to exis
   // Overdue activities are recomputed from the same definition as pending-tna.
   const dbActivities = await getSystemPrisma().tnaActivity.findMany({ where: { workspaceId: ws } });
   const overdue = dbActivities.filter(
-    (row) => computeActivityView({ ...row, dependsOnCodes: row.dependsOnCodes ?? [] }, today).derivedStatus === 'OVERDUE'
+    (row) => computeActivityView({ ...row, dependsOnCodes: parseStringList(row.dependsOnCodes) }, today).derivedStatus === 'OVERDUE'
   );
   assert.equal(signals.overdueActivityCount, overdue.length);
   assert.equal(signals.overdueActivities.length <= 5, true);

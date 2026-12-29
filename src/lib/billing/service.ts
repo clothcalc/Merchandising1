@@ -1,5 +1,6 @@
-import { Prisma, type BillingInterval, type InvoiceStatus, type PaymentGatewayMode, type SubscriptionStatus } from '@prisma/client';
-import { withTenant, getSystemPrisma } from '../prisma';
+import { Prisma, type BillingInterval, type InvoiceStatus, type PaymentGatewayMode, type SubscriptionStatus } from 'gmms-prisma-sqlite';
+import { withTenant, getSystemPrisma, withSystemTransaction } from '../prisma';
+import { parseStringList, serializeStringList } from '../db/json-fields';
 import { requireWorkspaceAccess } from '../auth/access';
 import { writeAudit } from '../audit';
 import { isPlatformAdmin } from '../platform/analytics';
@@ -63,8 +64,8 @@ function toGatewayView(row: {
   label: string;
   enabled: boolean;
   mode: PaymentGatewayMode;
-  countries: string[];
-  currencies: string[];
+  countries: string | string[];
+  currencies: string | string[];
   priority: number;
   instructions: string | null;
   updatedAt: Date;
@@ -75,8 +76,8 @@ function toGatewayView(row: {
     label: row.label,
     enabled: row.enabled,
     mode: row.mode as GatewayMode,
-    countries: row.countries,
-    currencies: row.currencies,
+    countries: parseStringList(row.countries),
+    currencies: parseStringList(row.currencies),
     priority: row.priority,
     instructions: row.instructions,
     updatedAt: row.updatedAt
@@ -141,8 +142,8 @@ export async function updateGatewayConfig(
   const data: Prisma.PaymentGatewayConfigUpdateInput = { updatedBy: actorUserId };
   if (input.enabled !== undefined) data.enabled = input.enabled;
   if (input.mode !== undefined) data.mode = input.mode;
-  if (countries !== undefined) data.countries = countries;
-  if (currencies !== undefined) data.currencies = currencies;
+  if (countries !== undefined) data.countries = serializeStringList(countries);
+  if (currencies !== undefined) data.currencies = serializeStringList(currencies);
   if (input.priority !== undefined) data.priority = input.priority;
   if (input.instructions !== undefined) data.instructions = input.instructions ? input.instructions.trim().slice(0, 2000) : null;
   const updated = await getSystemPrisma().paymentGatewayConfig.update({ where: { provider }, data });
@@ -156,15 +157,15 @@ export async function updateGatewayConfig(
       beforeData: {
         enabled: existing.enabled,
         mode: existing.mode,
-        countries: existing.countries,
-        currencies: existing.currencies,
+        countries: parseStringList(existing.countries),
+        currencies: parseStringList(existing.currencies),
         priority: existing.priority
       },
       afterData: {
         enabled: updated.enabled,
         mode: updated.mode,
-        countries: updated.countries,
-        currencies: updated.currencies,
+        countries: parseStringList(updated.countries),
+        currencies: parseStringList(updated.currencies),
         priority: updated.priority
       }
     }
@@ -677,7 +678,7 @@ export async function handlePaymentWebhook(
   }
 
   try {
-    const outcome = await system.$transaction(async (tx) => {
+    const outcome = await withSystemTransaction(async (tx) => {
       const markEvent = async (status: 'PROCESSED' | 'IGNORED' | 'FAILED', errorMessage?: string) => {
         await tx.webhookEvent.update({
           where: { id: webhookId },
@@ -1008,7 +1009,7 @@ export async function verifyManualTransfer(
     throw new ValidationError('Choose VERIFIED or REJECTED.', { decision: 'Invalid decision.' });
   }
   const system = getSystemPrisma();
-  return system.$transaction(async (tx) => {
+  return withSystemTransaction(async (tx) => {
     const transfer = await tx.manualTransfer.findUnique({ where: { id: transferId } });
     if (!transfer) throw new NotFoundError('The manual transfer could not be found.');
     if (transfer.status !== 'PENDING') {
@@ -1269,7 +1270,7 @@ export async function runBillingJob(
     // 1. Apply a scheduled downgrade when the paid period has ended.
     if (subscription.scheduledPlanVersionId && subscription.currentPeriodEnd && subscription.currentPeriodEnd.getTime() <= now.getTime()) {
       const scheduled = subscription.scheduledPlanVersionId;
-      const applied = await system.$transaction(async (tx) => {
+      const applied = await withSystemTransaction(async (tx) => {
         const current = await tx.subscription.findUnique({ where: { id: subscription.id } });
         if (!current || current.scheduledPlanVersionId !== scheduled) return null;
         const target = await tx.planVersion.findUnique({
@@ -1331,7 +1332,7 @@ export async function runBillingJob(
         const periodStart = fresh.currentPeriodEnd;
         const periodEnd = addInterval(periodStart, fresh.billingInterval);
         try {
-          const generated = await system.$transaction((tx) =>
+          const generated = await withSystemTransaction((tx) =>
             generateSubscriptionInvoiceForTx(tx, {
               workspaceId: fresh.workspaceId,
               subscriptionId: fresh.id,
@@ -1376,7 +1377,7 @@ export async function runBillingJob(
       });
       if (overdue) {
         const graceEndsAt = new Date(now.getTime() + graceDays * DAY_MS);
-        await system.$transaction(async (tx) => {
+        await withSystemTransaction(async (tx) => {
           await tx.subscription.update({ where: { id: fresh.id }, data: { status: 'PAST_DUE', graceEndsAt } });
           await tx.subscriptionEvent.create({
             data: {
@@ -1417,7 +1418,7 @@ export async function runBillingJob(
     // 4. Grace/period expiry stops writes without deleting any data.
     if (fresh.status === 'PAST_DUE' || fresh.status === 'GRACE') {
       if (fresh.graceEndsAt && fresh.graceEndsAt.getTime() <= now.getTime()) {
-        await system.$transaction(async (tx) => {
+        await withSystemTransaction(async (tx) => {
           await tx.subscription.update({ where: { id: fresh.id }, data: { status: 'EXPIRED' } });
           await tx.subscriptionEvent.create({
             data: {
@@ -1452,7 +1453,7 @@ export async function runBillingJob(
         });
       }
     } else if (fresh.status === 'TRIALING' && fresh.trialEnd && fresh.trialEnd.getTime() <= now.getTime()) {
-      await system.$transaction(async (tx) => {
+      await withSystemTransaction(async (tx) => {
         await tx.subscription.update({ where: { id: fresh.id }, data: { status: 'EXPIRED' } });
         await tx.subscriptionEvent.create({
           data: {
@@ -1481,7 +1482,7 @@ export async function runBillingJob(
       fresh.currentPeriodEnd &&
       fresh.currentPeriodEnd.getTime() <= now.getTime()
     ) {
-      await system.$transaction(async (tx) => {
+      await withSystemTransaction(async (tx) => {
         await tx.subscription.update({ where: { id: fresh.id }, data: { status: 'EXPIRED' } });
         await tx.subscriptionEvent.create({
           data: {
@@ -1765,7 +1766,7 @@ export async function generateInvoiceForWorkspace(
   const periodDays = input.periodDays ?? (subscription.billingInterval === 'YEARLY' ? 365 : 30);
   const periodStart = subscription.currentPeriodStart ?? now;
   const periodEnd = new Date(periodStart.getTime() + periodDays * DAY_MS);
-  return system.$transaction((tx) =>
+  return withSystemTransaction((tx) =>
     generateSubscriptionInvoiceForTx(tx, {
       workspaceId,
       subscriptionId: subscription.id,

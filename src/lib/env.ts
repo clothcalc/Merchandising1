@@ -3,8 +3,9 @@ import { z } from 'zod';
 const booleanFromEnv = z.enum(['true', 'false']).transform((value) => value === 'true');
 
 const envSchema = z.object({
-  DATABASE_URL: z.string().min(1),
-  DIRECT_URL: z.string().min(1),
+  // Local SQLite file used by the Cloudflare-only port on Node (tests, scripts,
+  // `next dev`). On Workers the same code path uses the D1 binding instead.
+  SQLITE_DATABASE_URL: z.string().min(1).optional(),
   APP_URL: z.string().url().transform((value) => value.replace(/\/+$/, '')),
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).default(30),
   INVITATION_TTL_HOURS: z.coerce.number().int().min(1).default(168),

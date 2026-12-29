@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
 import { withTenant } from '../prisma';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
 import { zodFieldErrors } from '../validation';
@@ -119,7 +119,7 @@ export async function createProductCategory(userId: string, workspaceId: string,
   try {
     return await withTenant(workspaceId, userId, async (tx) => {
       const duplicate = await tx.productCategory.findFirst({
-        where: { workspaceId, code: { equals: data.code, mode: 'insensitive' } },
+        where: { workspaceId, code: { equals: data.code } },
         select: { id: true }
       });
       if (duplicate) throw new ConflictError('A category with this code already exists.', 'CATEGORY_CODE_TAKEN');
@@ -252,7 +252,7 @@ export async function createStyle(userId: string, workspaceId: string, input: St
         }
       }
       const duplicate = await tx.style.findFirst({
-        where: { workspaceId, buyerId: data.buyerId, styleNo: { equals: data.styleNo, mode: 'insensitive' } },
+        where: { workspaceId, buyerId: data.buyerId, styleNo: { equals: data.styleNo } },
         select: { id: true }
       });
       if (duplicate) throw new ConflictError('This buyer already has a style with this number.', 'STYLE_TAKEN');
@@ -360,7 +360,7 @@ async function createTemplateInTx(
   await ensureDefaults(tx, workspaceId, userId);
   const data = await validateTemplateInput(tx, workspaceId, input);
   const duplicate = await tx.costingTemplate.findFirst({
-    where: { workspaceId, isActive: true, name: { equals: data.name, mode: 'insensitive' } },
+    where: { workspaceId, isActive: true, name: { equals: data.name } },
     select: { id: true }
   });
   if (duplicate) throw new ConflictError('An active costing template with this name already exists.', 'TEMPLATE_NAME_TAKEN');

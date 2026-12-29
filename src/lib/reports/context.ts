@@ -1,4 +1,5 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
+import { parseStringList } from '../db/json-fields';
 import type { ReportFilters, ReportGrouping } from './filters';
 import { toNumber } from './calc';
 import {
@@ -218,10 +219,10 @@ function buildOrderWhere(workspaceId: string, filters: ReportFilters): Prisma.Or
   if (filters.factoryId) where.productionOrders = { some: { factoryId: filters.factoryId } };
   if (filters.search) {
     where.OR = [
-      { orderNo: { contains: filters.search, mode: 'insensitive' } },
-      { buyerPoNo: { contains: filters.search, mode: 'insensitive' } },
-      { styleNo: { contains: filters.search, mode: 'insensitive' } },
-      { styleName: { contains: filters.search, mode: 'insensitive' } }
+      { orderNo: { contains: filters.search } },
+      { buyerPoNo: { contains: filters.search } },
+      { styleNo: { contains: filters.search } },
+      { styleName: { contains: filters.search } }
     ];
   }
   return where;
@@ -444,7 +445,7 @@ export async function loadReportContext(
     const view = computeActivityView(
       {
         ...row,
-        dependsOnCodes: row.dependsOnCodes ?? []
+        dependsOnCodes: parseStringList(row.dependsOnCodes)
       },
       today
     );

@@ -123,7 +123,7 @@ export async function createDepartment(
   return withTenant(workspaceId, userId, async (tx) => {
     await lockWorkspace(tx, workspaceId);
     const duplicate = await tx.department.findFirst({
-      where: { workspaceId, code: { equals: code, mode: 'insensitive' } },
+      where: { workspaceId, code: { equals: code } },
       select: { id: true }
     });
     if (duplicate) {
@@ -181,7 +181,7 @@ export async function updateDepartment(
       throw new ValidationError('A department cannot be its own parent.', { parentId: 'Choose a different parent department.' });
     }
     const duplicate = await tx.department.findFirst({
-      where: { workspaceId, code: { equals: code, mode: 'insensitive' }, id: { not: departmentId } },
+      where: { workspaceId, code: { equals: code }, id: { not: departmentId } },
       select: { id: true }
     });
     if (duplicate) {

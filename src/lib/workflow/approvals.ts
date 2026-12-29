@@ -1,4 +1,4 @@
-import { Prisma, type ApprovalRequestStatus, type ApprovalType } from '@prisma/client';
+import { Prisma, type ApprovalRequestStatus, type ApprovalType } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { getSystemPrisma, withTenant } from '../prisma';
 import { requireWorkspaceAccess, type WorkspaceAccess } from '../auth/access';
@@ -990,10 +990,10 @@ export async function listApprovalRequests(
       ...(search
         ? {
             OR: [
-              { approvalNo: { contains: search, mode: 'insensitive' } },
-              { title: { contains: search, mode: 'insensitive' } },
-              { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-              { order: { buyer: { name: { contains: search, mode: 'insensitive' } } } }
+              { approvalNo: { contains: search } },
+              { title: { contains: search } },
+              { order: { orderNo: { contains: search } } },
+              { order: { buyer: { name: { contains: search } } } }
             ]
           }
         : {})

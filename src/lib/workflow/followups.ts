@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
@@ -415,9 +415,9 @@ export async function listFollowUpEntries(
         ...(filters.search
           ? {
               OR: [
-                { subject: { contains: filters.search, mode: 'insensitive' as const } },
-                { discussion: { contains: filters.search, mode: 'insensitive' as const } },
-                { personContacted: { contains: filters.search, mode: 'insensitive' as const } }
+                { subject: { contains: filters.search } },
+                { discussion: { contains: filters.search } },
+                { personContacted: { contains: filters.search } }
               ]
             }
           : {})

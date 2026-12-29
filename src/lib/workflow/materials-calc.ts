@@ -4,7 +4,7 @@ import type {
   MaterialProcessStatus,
   SampleCategory,
   SampleStatus
-} from '@prisma/client';
+} from 'gmms-prisma-sqlite';
 
 export type QuantityLike = number | string | { toString(): string };
 

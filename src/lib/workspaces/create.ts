@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSystemPrisma } from '../prisma';
+import { getSystemPrisma, withSystemTransaction } from '../prisma';
 import { writeAudit } from '../audit';
 import { AppError, ValidationError } from '../errors';
 import { isValidTimeZone, zodFieldErrors } from '../validation';
@@ -54,7 +54,7 @@ export async function createCompanyWorkspace(
       httpStatus: 403
     });
   }
-  return getSystemPrisma().$transaction(
+  return withSystemTransaction(
     async (tx) => {
       const provisioned = await provisionWorkspace(tx, {
         type: 'COMPANY',

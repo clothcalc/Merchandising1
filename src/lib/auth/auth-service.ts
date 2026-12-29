@@ -1,8 +1,8 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { env } from '../env';
-import { getSystemPrisma } from '../prisma';
-import { addHours } from '../dates';
+import { getSystemPrisma, withSystemTransaction } from '../prisma';
+import { addDays, addHours } from '../dates';
 import { generateOpaqueToken, hashOpaqueToken } from '../crypto';
 import { dummyPasswordHash, hashPassword, passwordNeedsRehash, verifyPassword } from '../passwords';
 import { AppError, ConflictError, ValidationError } from '../errors';
@@ -131,7 +131,7 @@ export async function registerAccount(input: RegisterAccountInput): Promise<Regi
   const companyName = (data.companyName ?? '').trim();
 
   try {
-    const created = await getSystemPrisma().$transaction(
+    const created = await withSystemTransaction(
       async (tx) => {
         const user = await tx.user.create({
           data: {
@@ -239,19 +239,22 @@ async function recordLoginFailure(
   userId: string | null,
   context: RequestContext | undefined
 ): Promise<void> {
-  await getSystemPrisma().$transaction(async (tx) => {
-    await tx.loginAttempt.create({
-      data: { emailNormalized, ipAddress, succeeded: false }
+  await withSystemTransaction(async (tx) => {
+    const attempt = await tx.loginAttempt.create({
+      data: { emailNormalized, ipAddress, succeeded: false },
+      select: { id: true }
     });
-    await writeAudit(tx, {
-      actorUserId: userId,
-      actorType: 'SYSTEM',
-      action: 'auth.login_failed',
-      entityType: 'USER',
-      entityId: userId,
-      ipAddress,
-      userAgent: context?.userAgent ?? null,
-      afterData: { email: emailNormalized, reason: 'INVALID_CREDENTIALS' }
+    await tx.auditLog.create({
+      data: {
+        actorUserId: userId,
+        actorType: 'SYSTEM',
+        action: 'auth.login_failed',
+        entityType: 'USER',
+        entityId: userId,
+        ipAddress,
+        userAgent: context?.userAgent ?? null,
+        afterData: { email: emailNormalized, reason: 'INVALID_CREDENTIALS', loginAttemptId: attempt.id }
+      }
     });
   });
 }
@@ -313,28 +316,45 @@ export async function login(
     throw new AppError('EMAIL_NOT_VERIFIED', 'Verify your email address before signing in.', { httpStatus: 403 });
   }
 
-  // Accounts created before hashing moved to PostgreSQL still hold Argon2id
-  // hashes. Upgrading them here means the expensive path runs at most once per
-  // account instead of on every sign-in.
+  // Rehash when a stored PBKDF2 hash was written with an older iteration count
+  // so every sign-in keeps the account at the current strength.
   const rehashed = passwordNeedsRehash(user.passwordHash)
     ? await hashPassword(password).catch(() => null)
     : null;
 
-  const session = await getSystemPrisma().$transaction(
-    async (tx) => {
-      const loginAttempt = await tx.loginAttempt.create({
-        data: { emailNormalized: email, ipAddress, succeeded: true }
-      });
-      const createdSession = await createSessionRecord(tx, user.id, context);
-      await tx.user.update({
-        where: { id: user.id },
-        data: {
-          emailVerifiedAt: user.emailVerifiedAt ?? now,
-          lastLoginAt: now,
-          ...(rehashed ? { passwordHash: rehashed } : {})
-        }
-      });
-      await writeAudit(tx, {
+  // Sign-in issues the session, records the successful attempt, updates the
+  // user's sign-in stamps and appends the audit entry in one transaction.
+  const token = generateOpaqueToken();
+  const expiresAt = addDays(now, env.SESSION_TTL_DAYS);
+  const ipAddressForSession = normalizeIpAddress(context?.ipAddress);
+  const userAgentForSession = context?.userAgent ? context.userAgent.slice(0, 1000) : null;
+
+  const created = await withSystemTransaction(async (tx) => {
+    const attempt = await tx.loginAttempt.create({
+      data: { emailNormalized: email, ipAddress, succeeded: true },
+      select: { id: true }
+    });
+    const session = await tx.session.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashOpaqueToken(token),
+        expiresAt,
+        ipAddress: ipAddressForSession,
+        userAgent: userAgentForSession,
+        lastSeenAt: now
+      },
+      select: { id: true, expiresAt: true }
+    });
+    await tx.user.update({
+      where: { id: user.id },
+      data: {
+        emailVerifiedAt: user.emailVerifiedAt ?? now,
+        lastLoginAt: now,
+        ...(rehashed ? { passwordHash: rehashed } : {})
+      }
+    });
+    await tx.auditLog.create({
+      data: {
         actorUserId: user.id,
         actorType: 'USER',
         action: 'auth.login_succeeded',
@@ -343,23 +363,22 @@ export async function login(
         ipAddress,
         userAgent: context?.userAgent ?? null,
         afterData: {
-          sessionId: createdSession.sessionId,
-          loginAttemptId: loginAttempt.id,
+          sessionId: session.id,
+          loginAttemptId: attempt.id,
           passwordRehashed: Boolean(rehashed)
         }
-      });
-      return createdSession;
-    },
-    { maxWait: 10000, timeout: 30000 }
-  );
+      }
+    });
+    return session;
+  });
 
   return {
     userId: user.id,
     email: user.email,
     name: user.name,
-    token: session.token,
-    expiresAt: session.expiresAt,
-    sessionId: session.sessionId
+    token,
+    expiresAt: created.expiresAt,
+    sessionId: created.id
   };
 }
 
@@ -374,7 +393,7 @@ export async function verifyEmail(
   }
   const tokenHash = hashOpaqueToken(rawToken);
   const now = new Date();
-  return getSystemPrisma().$transaction(
+  return withSystemTransaction(
     async (tx) => {
       const token = await tx.authToken.findUnique({ where: { tokenHash }, include: { user: true } });
       if (
@@ -437,7 +456,7 @@ export async function resendVerificationEmail(
   const token = generateOpaqueToken();
   const now = new Date();
   const expiresAt = addHours(now, env.EMAIL_TOKEN_TTL_HOURS);
-  await getSystemPrisma().$transaction(
+  await withSystemTransaction(
     async (tx) => {
       await tx.authToken.updateMany({
         where: { userId: user.id, purpose: 'EMAIL_VERIFICATION', consumedAt: null },
@@ -482,7 +501,7 @@ export async function requestPasswordReset(
   const token = generateOpaqueToken();
   const now = new Date();
   const expiresAt = addHours(now, env.EMAIL_TOKEN_TTL_HOURS);
-  await getSystemPrisma().$transaction(
+  await withSystemTransaction(
     async (tx) => {
       await tx.authToken.updateMany({
         where: { userId: user.id, purpose: 'PASSWORD_RESET', consumedAt: null },
@@ -529,7 +548,7 @@ export async function resetPassword(
   const tokenHash = hashOpaqueToken(rawToken);
   const passwordHash = await hashPassword(parsed.data.newPassword);
   const now = new Date();
-  await getSystemPrisma().$transaction(
+  await withSystemTransaction(
     async (tx) => {
       const token = await tx.authToken.findUnique({ where: { tokenHash }, include: { user: true } });
       if (
@@ -611,7 +630,7 @@ export async function changePassword(
   }
 
   const passwordHash = await hashPassword(parsed.data.newPassword);
-  return getSystemPrisma().$transaction(
+  return withSystemTransaction(
     async (tx) => {
       await tx.user.update({ where: { id: userId }, data: { passwordHash } });
       const revokedSessions = await revokeAllSessionsForUser(tx, userId, currentSessionId);

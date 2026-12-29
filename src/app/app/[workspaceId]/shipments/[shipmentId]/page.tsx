@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import type { ShipmentStatus } from '@prisma/client';
+import type { ShipmentStatus } from 'gmms-prisma-sqlite';
 import { requireWorkspacePageAccess } from '@/lib/workspaces/page-context';
 import { canWorkflowPage, isoDateInput, statusLabel } from '@/lib/workflow/page-access';
 import {

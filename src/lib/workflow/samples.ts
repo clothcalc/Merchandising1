@@ -1,4 +1,4 @@
-import { Prisma, type SampleCategory, type SampleStatus } from '@prisma/client';
+import { Prisma, type SampleCategory, type SampleStatus } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
@@ -639,10 +639,10 @@ export async function listSamples(
         ...(search
           ? {
               OR: [
-                { sampleNo: { contains: search, mode: 'insensitive' } },
-                { title: { contains: search, mode: 'insensitive' } },
-                { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-                { order: { buyer: { name: { contains: search, mode: 'insensitive' } } } }
+                { sampleNo: { contains: search } },
+                { title: { contains: search } },
+                { order: { orderNo: { contains: search } } },
+                { order: { buyer: { name: { contains: search } } } }
               ]
             }
           : {})

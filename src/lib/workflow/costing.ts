@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';

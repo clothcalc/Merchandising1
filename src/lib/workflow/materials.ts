@@ -1,4 +1,4 @@
-import { Prisma, type LabDipStatus, type MaterialBookingStatus, type MaterialProcessStatus, type TrimCategory } from '@prisma/client';
+import { Prisma, type LabDipStatus, type MaterialBookingStatus, type MaterialProcessStatus, type TrimCategory } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
@@ -637,12 +637,12 @@ export async function listFabricBookings(
         ...(search
           ? {
               OR: [
-                { fabricBookingNo: { contains: search, mode: 'insensitive' } },
-                { fabricName: { contains: search, mode: 'insensitive' } },
-                { composition: { contains: search, mode: 'insensitive' } },
-                { color: { contains: search, mode: 'insensitive' } },
-                { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-                { productionOrder: { productionOrderNo: { contains: search, mode: 'insensitive' } } }
+                { fabricBookingNo: { contains: search } },
+                { fabricName: { contains: search } },
+                { composition: { contains: search } },
+                { color: { contains: search } },
+                { order: { orderNo: { contains: search } } },
+                { productionOrder: { productionOrderNo: { contains: search } } }
               ]
             }
           : {})
@@ -1080,11 +1080,11 @@ export async function listTrimBookings(
         ...(search
           ? {
               OR: [
-                { trimBookingNo: { contains: search, mode: 'insensitive' } },
-                { itemName: { contains: search, mode: 'insensitive' } },
-                { description: { contains: search, mode: 'insensitive' } },
-                { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-                { productionOrder: { productionOrderNo: { contains: search, mode: 'insensitive' } } }
+                { trimBookingNo: { contains: search } },
+                { itemName: { contains: search } },
+                { description: { contains: search } },
+                { order: { orderNo: { contains: search } } },
+                { productionOrder: { productionOrderNo: { contains: search } } }
               ]
             }
           : {})
@@ -1507,11 +1507,11 @@ export async function listLabDips(
         ...(search
           ? {
               OR: [
-                { labDipNo: { contains: search, mode: 'insensitive' } },
-                { colorName: { contains: search, mode: 'insensitive' } },
-                { colorCode: { contains: search, mode: 'insensitive' } },
-                { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-                { productionOrder: { productionOrderNo: { contains: search, mode: 'insensitive' } } }
+                { labDipNo: { contains: search } },
+                { colorName: { contains: search } },
+                { colorCode: { contains: search } },
+                { order: { orderNo: { contains: search } } },
+                { productionOrder: { productionOrderNo: { contains: search } } }
               ]
             }
           : {})

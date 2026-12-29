@@ -1,15 +1,14 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
 import { AppError, ConflictError, SeatLimitError } from '../errors';
 
 type Tx = Prisma.TransactionClient;
 
 export async function lockSubscription(tx: Tx, subscriptionId: string, workspaceId: string): Promise<void> {
-  const rows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
-    "SELECT \"id\" FROM \"subscriptions\" WHERE \"id\" = $1::uuid AND \"workspace_id\" = $2::uuid FOR UPDATE",
-    subscriptionId,
-    workspaceId
-  );
-  if (rows.length === 0) {
+  const subscription = await tx.subscription.findFirst({
+    where: { id: subscriptionId, workspaceId },
+    select: { id: true }
+  });
+  if (!subscription) {
     throw new AppError('SUBSCRIPTION_NOT_FOUND', 'The workspace subscription could not be found.', { httpStatus: 404 });
   }
 }
@@ -20,12 +19,11 @@ export async function reserveAvailableSeat(
   workspaceId: string
 ): Promise<string> {
   await lockSubscription(tx, subscriptionId, workspaceId);
-  const seats = await tx.$queryRawUnsafe<Array<{ id: string }>>(
-    "SELECT \"id\" FROM \"license_seats\" WHERE \"subscription_id\" = $1::uuid AND \"workspace_id\" = $2::uuid AND \"status\" = 'AVAILABLE' ORDER BY \"created_at\" ASC, \"id\" ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
-    subscriptionId,
-    workspaceId
-  );
-  const seat = seats[0];
+  const seat = await tx.licenseSeat.findFirst({
+    where: { subscriptionId, workspaceId, status: 'AVAILABLE' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true }
+  });
   if (!seat) {
     throw new SeatLimitError();
   }

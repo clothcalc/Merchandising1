@@ -1,6 +1,6 @@
 # 11 — Technology and installation requirements
 
-**Status:** Baseline approved. The stack as actually built in Phase 1 is recorded in section 11 below; where the baseline and as-built differ, the as-built section and [phase-1-report.md](phase-1-report.md) take precedence.
+**Status:** Baseline approved. Sections 1-10 are the original pre-implementation design baseline (PostgreSQL/Redis/S3 planning). The stack actually built and now live is SQLite locally + Cloudflare D1 on Workers (no PostgreSQL, Redis or S3); see section 11 below and [13-cloudflare-deployment.md](13-cloudflare-deployment.md), which take precedence over the baseline.
 
 ## 1. Development workstation
 
@@ -183,19 +183,19 @@ The original sections above remain the approved design baseline. Phase 1 was imp
 | Runtime | Node.js 22 LTS, pnpm 10 | Node.js 24.21.0; npm is used by the documented commands |
 | Web | Next.js App Router, Tailwind CSS 4 | Next.js 15.5.29 App Router, React 19.2.8, strict TypeScript 5.9.3, Tailwind CSS 3.4.19 with local tokens |
 | Forms | React Hook Form + Zod | React Server Actions with `useActionState` and Zod 3.25.76 |
-| ORM / DB | Prisma + PostgreSQL | Prisma 6.19.3 with PostgreSQL 17.6; native local instance on port 55432 in this workspace |
-| Auth | Auth.js Credentials + database sessions | Custom database sessions with opaque tokens (SHA-256 hash at rest), Argon2id via `@node-rs/argon2` 2.2.2 and HTTP-only SameSite=Lax cookies |
-| Jobs | BullMQ + Redis worker | Not implemented in Phase 1. No Redis dependency. Invitation expiry is lazy. |
-| File storage | S3-compatible object storage | Not implemented in Phase 1. No upload endpoints. |
-| Email | Mailpit locally | Database mail outbox plus a development-only mailbox page when `ENABLE_DEV_MAILBOX=true`; no SMTP/API provider worker |
-| Exports | ExcelJS/PDF | CSV exports for CRM, contacts and audit with BOM and formula-injection protection |
-| Tests | Vitest, Testing Library, Playwright | `node:test` integration suite against real PostgreSQL (`gmms_test`), compiled by TypeScript and run directly with Node |
+| ORM / DB | Prisma + PostgreSQL | Prisma 6.19.3 with SQLite locally (`@prisma/adapter-better-sqlite3`) and Cloudflare D1 in production (`@prisma/adapter-d1`); generated client `gmms-prisma-sqlite`, schema `prisma/schema.sqlite.prisma` |
+| Auth | Auth.js Credentials + database sessions | Custom database sessions with opaque tokens (SHA-256 hash at rest), WebCrypto PBKDF2-SHA256 (`pbkdf2-sha256$30000$...`, minimum 10 characters) and HTTP-only SameSite=Lax cookies; legacy bcrypt/Argon2id hashes require reset |
+| Jobs | BullMQ + Redis worker | No Redis dependency. HTTP job routes (`/api/jobs/mail`, `/api/jobs/notifications`, `/api/jobs/billing`) and a Worker `scheduled()` handler draining mail every 5 minutes |
+| File storage | S3-compatible object storage | Document bytes stored in the database (SQLite/D1); 10 MB limit; no external object storage |
+| Email | Mailpit locally | Database `mail_outbox`; dev mailbox when `ENABLE_DEV_MAILBOX=true`; Brevo dispatcher in production |
+| Exports | ExcelJS/PDF | Hand-rolled CSV/XLSX/PDF writers (no ExcelJS/PDF dependency) for workflow and report exports |
+| Tests | Vitest, Testing Library, Playwright | `node:test` integration suites (Phase 1-8, 48 tests) against a dedicated SQLite file (`.local/tmp/gmms-test.db`), compiled by TypeScript and run directly with Node |
 
 ### Actual Phase 1 environment variables
 
 `.env.example` is the source of truth. Phase 1 reads:
 
-- `DATABASE_URL` (the non-owner `gmms_app` role with RLS enforced) and `DIRECT_URL` (owner role for migrations and seeds)
+- `SQLITE_DATABASE_URL` (local SQLite file, e.g. `file:./.local/tmp/gmms-sqlite.db`); Workers uses the D1 binding `DB` instead
 - `APP_URL`
 - `SESSION_TTL_DAYS`, `INVITATION_TTL_HOURS`, `EMAIL_TOKEN_TTL_HOURS`
 - `LOGIN_MAX_FAILURES_EMAIL_IP`, `LOGIN_MAX_FAILURES_EMAIL`, `LOGIN_WINDOW_MINUTES`, `PASSWORD_MIN_LENGTH`
@@ -208,10 +208,11 @@ There are no Redis, S3 or live payment/email credentials in Phase 1. `.env` and 
 
 ```powershell
 npm install
-npm run db:deploy      # applies prisma/migrations (requires gmms_app role to exist first)
-npm run db:seed        # permissions, features, plans, access policies, platform admin
+npm run db:sqlite:generate   # emits node_modules/gmms-prisma-sqlite
+npm run db:sqlite:migrate    # applies prisma/sqlite-migrations to the local file
+npm run db:seed              # permissions, features, plans, access policies, platform admin
 npm run dev
-npm run test           # destructive against gmms_test; see .env.test.example
+npm test                     # destructive against .env.test SQLite file
 npm run typecheck
 ```
 

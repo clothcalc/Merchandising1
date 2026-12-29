@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import { AppError, ConflictError, NotFoundError, SubscriptionAccessError, ValidationError } from '../errors';
@@ -196,11 +196,11 @@ export async function listOrders(
       ...(search
         ? {
             OR: [
-              { orderNo: { contains: search, mode: 'insensitive' } },
-              { buyerPoNo: { contains: search, mode: 'insensitive' } },
-              { styleNo: { contains: search, mode: 'insensitive' } },
-              { buyer: { name: { contains: search, mode: 'insensitive' } } },
-              { buyer: { code: { contains: search, mode: 'insensitive' } } }
+              { orderNo: { contains: search } },
+              { buyerPoNo: { contains: search } },
+              { styleNo: { contains: search } },
+              { buyer: { name: { contains: search } } },
+              { buyer: { code: { contains: search } } }
             ]
           }
         : {})

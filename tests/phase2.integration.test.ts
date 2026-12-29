@@ -1,3 +1,4 @@
+import { assertMissingTenantScope, countTableRows, resetSqliteDatabase } from './helpers/test-db';
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerAccount, verifyEmail } from '../src/lib/auth/auth-service';
@@ -65,7 +66,7 @@ import {
 } from '../src/lib/workflow/documents';
 import { buildPdf, buildXlsx, pdfResponse, xlsxResponse } from '../src/lib/workflow/office';
 import { requireWorkspaceAccess } from '../src/lib/auth/access';
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 
 const PASSWORD = 'CorrectHorse!1';
 const MEMBER_PASSWORD = 'MemberPass!2026';
@@ -105,10 +106,7 @@ function futureDate(days: number): string {
 }
 
 async function resetDatabase(): Promise<void> {
-  await getSystemPrisma().$executeRawUnsafe(
-    "DO $$ DECLARE r record; BEGIN FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '\\_prisma%') LOOP EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE'; END LOOP; END $$;"
-  );
-  await seedAll(getSystemPrisma());
+  await resetSqliteDatabase();
 }
 
 async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<void> {
@@ -821,21 +819,16 @@ test('Phase 2 guards: permissions, feature flags, active-order quota, mode restr
   const viaWrongTenant = await withTenant(otherWs, other.userId, (tx) => tx.inquiry.findUnique({ where: { id: inquiry.id } }));
   assert.equal(viaWrongTenant, null);
 
-  // RLS: every Phase 2 table returns zero rows for the app role without tenant context.
+  // Tenant isolation: without a tenant scope the app client refuses every Phase 2 tenant model.
   const app = getAppPrisma();
   for (const table of PHASE2_TABLES) {
-    const rows = (await app.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{ count: number }>;
-    assert.equal(rows[0]?.count, 0, 'Expected RLS to hide rows from ' + table + ' without context');
+    await assertMissingTenantScope(app, table);
   }
   // With a tenant context, the owning workspace can count its rows and the other workspace sees zero.
-  const ownerCounts = (await withTenant(ws, ctx.userId, (tx) =>
-    tx.$queryRawUnsafe('SELECT count(*)::int AS count FROM "inquiries"')
-  )) as Array<{ count: number }>;
-  assert.equal(ownerCounts[0]?.count, 2);
-  const otherCounts = (await withTenant(otherWs, other.userId, (tx) =>
-    tx.$queryRawUnsafe('SELECT count(*)::int AS count FROM "inquiries"')
-  )) as Array<{ count: number }>;
-  assert.equal(otherCounts[0]?.count, 0);
+  const ownerCounts = await withTenant(ws, ctx.userId, (tx) => countTableRows(tx, 'inquiries'));
+  assert.equal(ownerCounts, 2);
+  const otherCounts = await withTenant(otherWs, other.userId, (tx) => countTableRows(tx, 'inquiries'));
+  assert.equal(otherCounts, 0);
 });
 
 test('exports: XLSX and PDF builders produce valid downloadable files', async () => {

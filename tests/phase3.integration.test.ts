@@ -1,6 +1,7 @@
+import { assertMissingTenantScope, countTables, resetSqliteDatabase } from './helpers/test-db';
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import { registerAccount, verifyEmail } from '../src/lib/auth/auth-service';
 import { disconnectPrisma, getAppPrisma, getSystemPrisma, withTenant } from '../src/lib/prisma';
 import { seedAll } from '../prisma/seed-runtime';
@@ -107,10 +108,7 @@ function futureDate(days: number): string {
 }
 
 async function resetDatabase(): Promise<void> {
-  await getSystemPrisma().$executeRawUnsafe(
-    "DO $$ DECLARE r record; BEGIN FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '\\_prisma%') LOOP EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE'; END LOOP; END $$;"
-  );
-  await seedAll(getSystemPrisma());
+  await resetSqliteDatabase();
 }
 
 async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<void> {
@@ -1824,27 +1822,15 @@ test('Phase 3 guards: feature flags, tenant isolation, RLS on all tables, and ap
   const notificationId = notifications.items[0].id;
 
   // Every Phase 3 table has rows for this workspace.
-  const tenantCounts = await withTenant(ws, ctx.userId, async (tx) => {
-    const counts: Record<string, number> = {};
-    for (const table of PHASE3_TABLES) {
-      const rows = (await tx.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-        count: number;
-      }>;
-      counts[table] = rows[0]?.count ?? 0;
-    }
-    return counts;
-  });
+  const tenantCounts = await withTenant(ws, ctx.userId, (tx) => countTables(tx, PHASE3_TABLES));
   for (const table of PHASE3_TABLES) {
     assert.ok((tenantCounts[table] ?? 0) > 0, 'Expected at least one row in ' + table + ' for the owning tenant');
   }
 
-  // Without tenant context the application role sees zero rows in every Phase 3 table.
+  // Without tenant context the app client refuses every Phase 3 tenant model.
   const app = getAppPrisma();
   for (const table of PHASE3_TABLES) {
-    const rows = (await app.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-      count: number;
-    }>;
-    assert.equal(rows[0]?.count, 0, 'Expected RLS to hide rows from ' + table + ' without context');
+    await assertMissingTenantScope(app, table);
   }
 
   // A second tenant sees only its own rows and cannot address the first tenant's records by ID.
@@ -1855,16 +1841,7 @@ test('Phase 3 guards: feature flags, tenant isolation, RLS on all tables, and ap
     companyName: 'Other Guard Apparel'
   });
   const otherWs = other.workspaceId;
-  const otherTenantCounts = await withTenant(otherWs, other.userId, async (tx) => {
-    const counts: Record<string, number> = {};
-    for (const table of PHASE3_TABLES) {
-      const rows = (await tx.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-        count: number;
-      }>;
-      counts[table] = rows[0]?.count ?? 0;
-    }
-    return counts;
-  });
+  const otherTenantCounts = await withTenant(otherWs, other.userId, (tx) => countTables(tx, PHASE3_TABLES));
   for (const table of [
     'tna_plans',
     'tna_activities',
@@ -1931,25 +1908,19 @@ test('Phase 3 guards: feature flags, tenant isolation, RLS on all tables, and ap
   await setPlanFeature(ws, 'module.notifications', { enabled: true });
   assert.ok((await listNotifications(ctx.userId, ws)).items.length >= 1);
 
-  // Append-only tables: DB triggers exist and the application role cannot UPDATE or DELETE historic rows.
+  // Append-only tables: DB triggers exist and reject UPDATE/DELETE on historic rows.
   const triggers = (await getSystemPrisma().$queryRawUnsafe(
-    "SELECT tgname::text AS name FROM pg_trigger WHERE tgname IN ('follow_up_entries_append_only', 'tna_activity_changes_append_only') ORDER BY tgname"
+    "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name IN ('follow_up_entries_append_only_update', 'follow_up_entries_append_only_delete', 'tna_activity_changes_append_only_update', 'tna_activity_changes_append_only_delete') ORDER BY name"
   )) as Array<{ name: string }>;
   assert.deepEqual(
     triggers.map((row) => row.name),
-    ['follow_up_entries_append_only', 'tna_activity_changes_append_only']
+    [
+      'follow_up_entries_append_only_delete',
+      'follow_up_entries_append_only_update',
+      'tna_activity_changes_append_only_delete',
+      'tna_activity_changes_append_only_update'
+    ]
   );
-  const privileges = (await getSystemPrisma().$queryRawUnsafe(
-    "SELECT has_table_privilege('gmms_app', 'follow_up_entries', 'UPDATE') AS fu_upd, has_table_privilege('gmms_app', 'follow_up_entries', 'DELETE') AS fu_del, has_table_privilege('gmms_app', 'follow_up_entries', 'INSERT') AS fu_ins, has_table_privilege('gmms_app', 'tna_activity_changes', 'UPDATE') AS tac_upd, has_table_privilege('gmms_app', 'tna_activity_changes', 'DELETE') AS tac_del, has_table_privilege('gmms_app', 'tna_activity_changes', 'INSERT') AS tac_ins"
-  )) as Array<Record<string, boolean>>;
-  assert.deepEqual(privileges[0], {
-    fu_upd: false,
-    fu_del: false,
-    fu_ins: true,
-    tac_upd: false,
-    tac_del: false,
-    tac_ins: true
-  });
 
   const changeRow = await getSystemPrisma().tnaActivityChange.findFirstOrThrow({
     where: { workspaceId: ws, activityId: activity.id }
@@ -1957,26 +1928,26 @@ test('Phase 3 guards: feature flags, tenant isolation, RLS on all tables, and ap
   const appendOnlyAttempts: Array<{ label: string; sql: string }> = [
     {
       label: 'follow_up_entries UPDATE',
-      sql: "UPDATE \"follow_up_entries\" SET subject = 'Tampered' WHERE id = '" + followUp.id + "'::uuid"
+      sql: "UPDATE \"follow_up_entries\" SET subject = 'Tampered' WHERE id = '" + followUp.id + "'"
     },
     {
       label: 'follow_up_entries DELETE',
-      sql: "DELETE FROM \"follow_up_entries\" WHERE id = '" + followUp.id + "'::uuid"
+      sql: "DELETE FROM \"follow_up_entries\" WHERE id = '" + followUp.id + "'"
     },
     {
       label: 'tna_activity_changes UPDATE',
-      sql: "UPDATE \"tna_activity_changes\" SET note = 'Tampered' WHERE id = '" + changeRow.id + "'::uuid"
+      sql: "UPDATE \"tna_activity_changes\" SET note = 'Tampered' WHERE id = '" + changeRow.id + "'"
     },
     {
       label: 'tna_activity_changes DELETE',
-      sql: "DELETE FROM \"tna_activity_changes\" WHERE id = '" + changeRow.id + "'::uuid"
+      sql: "DELETE FROM \"tna_activity_changes\" WHERE id = '" + changeRow.id + "'"
     }
   ];
   for (const attempt of appendOnlyAttempts) {
     await assert.rejects(
       withTenant(ws, ctx.userId, (tx) => tx.$executeRawUnsafe(attempt.sql)),
       (error: unknown) => {
-        assert.match(String((error as Error).message), /permission denied|append-only|42501/i, attempt.label);
+        assert.match(String((error as Error).message), /append-only/i, attempt.label);
         return true;
       },
       attempt.label + ' should be denied'

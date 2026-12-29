@@ -1,8 +1,7 @@
 import { getCurrentSession } from '@/lib/auth/next';
 import { isPlatformAdmin } from '@/lib/platform/analytics';
 import { isAppError } from '@/lib/errors';
-import { dispatchMailOutbox, requeueFailedMail } from '@/lib/mail/dispatcher';
-import { resolveMailProvider } from '@/lib/mail/provider';
+import { MailProviderNotConfiguredError, runMailJob } from '@/lib/mail/job';
 import { safeEqual } from '@/lib/mail/signature';
 
 export const dynamic = 'force-dynamic';
@@ -64,22 +63,30 @@ export async function POST(request: Request) {
       }
     }
 
-    const requeued = body.requeueFailed === true || url.searchParams.get('requeueFailed') === 'true'
-      ? await requeueFailedMail(now)
-      : { requeued: 0 };
-    const limit = typeof body.limit === 'number' && Number.isFinite(body.limit) ? Math.min(Math.max(Math.floor(body.limit), 1), 200) : 50;
-    let provider;
+    const requeued = body.requeueFailed === true || url.searchParams.get('requeueFailed') === 'true';
+
+    let result;
     try {
-      provider = resolveMailProvider();
+      result = await runMailJob({ now, limit: body.limit, requeueFailed: requeued });
     } catch (error) {
-      return Response.json(
-        { error: { code: 'MAIL_PROVIDER_NOT_CONFIGURED', message: error instanceof Error ? error.message : 'Mail provider is not configured.' } },
-        { status: 503 }
-      );
+      if (error instanceof MailProviderNotConfiguredError) {
+        return Response.json(
+          { error: { code: 'MAIL_PROVIDER_NOT_CONFIGURED', message: error.message } },
+          { status: 503 }
+        );
+      }
+      throw error;
     }
-    const result = await dispatchMailOutbox({ now, limit, provider });
+
     return Response.json({
-      data: { provider: result.provider, picked: result.picked, sent: result.sent, failed: result.failed, remaining: result.remaining, requeued: requeued.requeued }
+      data: {
+        provider: result.provider,
+        picked: result.picked,
+        sent: result.sent,
+        failed: result.failed,
+        remaining: result.remaining,
+        requeued: result.requeued
+      }
     });
   } catch (error) {
     return errorResponse(error);

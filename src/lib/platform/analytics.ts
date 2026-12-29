@@ -1,4 +1,4 @@
-import type { PlatformRole } from '@prisma/client';
+import type { PlatformRole } from 'gmms-prisma-sqlite';
 import { getSystemPrisma } from '../prisma';
 import { PermissionError } from '../errors';
 

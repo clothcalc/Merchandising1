@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
 import { writeAudit } from '../audit';
 import { getSystemPrisma, withTenant } from '../prisma';
 import { hmacSha256Hex, safeEqual } from './signature';
@@ -154,17 +154,17 @@ export async function processInboundEmail(
     };
 
     const buyerContact = await tx.buyerContact.findFirst({
-      where: { workspaceId, isActive: true, email: { equals: from, mode: 'insensitive' } },
+      where: { workspaceId, isActive: true, email: { equals: from } },
       select: { buyerId: true }
     });
     if (buyerContact) pushLink('BUYER', buyerContact.buyerId);
     const factoryContact = await tx.factoryContact.findFirst({
-      where: { workspaceId, isActive: true, email: { equals: from, mode: 'insensitive' } },
+      where: { workspaceId, isActive: true, email: { equals: from } },
       select: { factoryId: true }
     });
     if (factoryContact) pushLink('FACTORY', factoryContact.factoryId);
     const supplierContact = await tx.supplierContact.findFirst({
-      where: { workspaceId, isActive: true, email: { equals: from, mode: 'insensitive' } },
+      where: { workspaceId, isActive: true, email: { equals: from } },
       select: { supplierId: true }
     });
     if (supplierContact) pushLink('SUPPLIER', supplierContact.supplierId);

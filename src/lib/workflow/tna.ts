@@ -1,6 +1,7 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
+import { parseStringList, serializeStringList } from '../db/json-fields';
 import { ConflictError, NotFoundError, PermissionError, ValidationError } from '../errors';
 import { zodFieldErrors } from '../validation';
 import { isUniqueViolation, optionalText, requiredText } from '../crm/shared';
@@ -158,9 +159,21 @@ function lineCreateData(workspaceId: string, templateId: string, line: z.infer<t
     isCritical: line.isCritical ?? false,
     requiresBuyerApproval: line.requiresBuyerApproval ?? false,
     defaultPriority: line.defaultPriority ?? ('MEDIUM' as const),
-    dependsOnCodes: line.dependsOnCodes,
+    dependsOnCodes: serializeStringList(line.dependsOnCodes),
     sortOrder: index + 1
   };
+}
+
+/** SQLite stores dependsOnCodes as JSON text; calculation and views expect string[]. */
+function withDependencyCodes<T extends { dependsOnCodes: unknown }>(activity: T): Omit<T, 'dependsOnCodes'> & { dependsOnCodes: string[] } {
+  return { ...activity, dependsOnCodes: parseStringList(activity.dependsOnCodes) };
+}
+
+/** Template lines have the same SQLite JSON-text shape as activities. */
+function withTemplateLineCodes<T extends { lines: Array<{ dependsOnCodes: unknown }> }>(
+  template: T
+): Omit<T, 'lines'> & { lines: Array<Omit<T['lines'][number], 'dependsOnCodes'> & { dependsOnCodes: string[] }> } {
+  return { ...template, lines: template.lines.map((line) => withDependencyCodes(line)) };
 }
 
 export async function listTnaTemplates(userId: string, workspaceId: string) {
@@ -168,7 +181,7 @@ export async function listTnaTemplates(userId: string, workspaceId: string) {
   return withTenant(workspaceId, userId, async (tx) => {
     const count = await tx.tnaTemplate.count({ where: { workspaceId } });
     if (count === 0) await seedTnaDefaults(tx, workspaceId, userId);
-    return tx.tnaTemplate.findMany({
+    const templates = await tx.tnaTemplate.findMany({
       where: { workspaceId },
       include: {
         category: { select: { id: true, code: true, name: true } },
@@ -177,6 +190,7 @@ export async function listTnaTemplates(userId: string, workspaceId: string) {
       },
       orderBy: [{ categoryId: 'asc' }, { name: 'asc' }]
     });
+    return templates.map(withTemplateLineCodes);
   });
 }
 
@@ -194,7 +208,7 @@ export async function getTnaTemplate(userId: string, workspaceId: string, templa
       }
     });
     if (!template) throw new NotFoundError('The T&A template could not be found in this workspace.');
-    return template;
+    return withTemplateLineCodes(template);
   });
 }
 
@@ -241,13 +255,15 @@ export async function createTnaTemplate(userId: string, workspaceId: string, inp
         entityId: template.id,
         afterData: { name: template.name, lineCount: data.lines.length, categoryId: template.categoryId }
       });
-      return tx.tnaTemplate.findUniqueOrThrow({
-        where: { id: template.id },
-        include: {
-          category: { select: { id: true, code: true, name: true } },
-          lines: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }
-        }
-      });
+      return withTemplateLineCodes(
+        await tx.tnaTemplate.findUniqueOrThrow({
+          where: { id: template.id },
+          include: {
+            category: { select: { id: true, code: true, name: true } },
+            lines: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }
+          }
+        })
+      );
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -305,13 +321,15 @@ export async function updateTnaTemplate(userId: string, workspaceId: string, tem
         beforeData: { name: existing.name, lineCount: existing.lines.length, categoryId: existing.categoryId },
         afterData: { name: data.name, lineCount: data.lines.length, categoryId: data.categoryId ?? null }
       });
-      return tx.tnaTemplate.findUniqueOrThrow({
-        where: { id: existing.id },
-        include: {
-          category: { select: { id: true, code: true, name: true } },
-          lines: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }
-        }
-      });
+      return withTemplateLineCodes(
+        await tx.tnaTemplate.findUniqueOrThrow({
+          where: { id: existing.id },
+          include: {
+            category: { select: { id: true, code: true, name: true } },
+            lines: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }
+          }
+        })
+      );
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -348,13 +366,15 @@ export async function setTnaTemplateActive(userId: string, workspaceId: string, 
       beforeData: { isActive: existing.isActive },
       afterData: { isActive: active }
     });
-    return tx.tnaTemplate.findUniqueOrThrow({
-      where: { id: existing.id },
-      include: {
-        category: { select: { id: true, code: true, name: true } },
-        lines: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }
-      }
-    });
+    return withTemplateLineCodes(
+      await tx.tnaTemplate.findUniqueOrThrow({
+        where: { id: existing.id },
+        include: {
+          category: { select: { id: true, code: true, name: true } },
+          lines: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }
+        }
+      })
+    );
   });
 }
 
@@ -467,10 +487,12 @@ async function computePlanSchedule(
     dateOnlyString(input.order.deliveryDate) ??
     shipmentDateString;
 
-  const lines = await tx.tnaTemplateLine.findMany({
-    where: { workspaceId: input.workspaceId, templateId: template.id },
-    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }]
-  });
+  const lines = (
+    await tx.tnaTemplateLine.findMany({
+      where: { workspaceId: input.workspaceId, templateId: template.id },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }]
+    })
+  ).map(withDependencyCodes);
   if (lines.length === 0) {
     throw new ConflictError('The selected T&A template has no activities.', 'TNA_TEMPLATE_EMPTY');
   }
@@ -579,7 +601,7 @@ export async function generateTnaPlanInTx(
       priority: line.defaultPriority as 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL',
       isCritical: line.isCritical,
       buyerApprovalState: line.requiresBuyerApproval ? ('PENDING' as const) : ('NOT_REQUIRED' as const),
-      dependsOnCodes: line.dependsOnCodes,
+      dependsOnCodes: serializeStringList(line.dependsOnCodes),
       durationDays: line.durationDays
     }))
   });
@@ -708,7 +730,7 @@ export async function regenerateTnaPlanInTx(
             priority: line.defaultPriority as 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL',
             isCritical: line.isCritical,
             buyerApprovalState: line.requiresBuyerApproval ? 'PENDING' : 'NOT_REQUIRED',
-            dependsOnCodes: line.dependsOnCodes,
+            dependsOnCodes: serializeStringList(line.dependsOnCodes),
             durationDays: line.durationDays
           }
         });
@@ -721,7 +743,7 @@ export async function regenerateTnaPlanInTx(
         section: current.section,
         department: current.department,
         isCritical: current.isCritical,
-        dependsOnCodes: current.dependsOnCodes,
+        dependsOnCodes: parseStringList(current.dependsOnCodes),
         durationDays: current.durationDays
       };
       const plannedBefore = dateOnlyString(current.plannedDate);
@@ -733,7 +755,7 @@ export async function regenerateTnaPlanInTx(
         current.department !== line.department ||
         current.isCritical !== line.isCritical ||
         current.durationDays !== line.durationDays ||
-        JSON.stringify([...current.dependsOnCodes].sort()) !== JSON.stringify([...line.dependsOnCodes].sort());
+        JSON.stringify([...parseStringList(current.dependsOnCodes)].sort()) !== JSON.stringify([...line.dependsOnCodes].sort());
       await tx.tnaActivity.update({
         where: { id: current.id },
         data: {
@@ -744,7 +766,7 @@ export async function regenerateTnaPlanInTx(
           sortOrder: line.sortOrder,
           plannedDate,
           isCritical: line.isCritical,
-          dependsOnCodes: line.dependsOnCodes,
+          dependsOnCodes: serializeStringList(line.dependsOnCodes),
           durationDays: line.durationDays
         }
       });
@@ -943,10 +965,7 @@ export async function getTnaBoard(userId: string, workspaceId: string, filters: 
     for (const plan of plans) {
       const shipmentDateString = dateOnlyString(plan.shipmentDate);
       const deliveryDateString = dateOnlyString(plan.deliveryDate);
-      const activitiesForRisk = plan.activities.map((activity) => ({
-        ...activity,
-        dependsOnCodes: activity.dependsOnCodes ?? []
-      }));
+      const activitiesForRisk = plan.activities.map(withDependencyCodes);
       const risk = computeTnaRisk(activitiesForRisk, { today, shipmentDate: plan.shipmentDate });
       const views = activitiesForRisk
         .map((activity) => computeActivityView(activity, today))
@@ -1118,10 +1137,10 @@ export async function listTnaPlans(userId: string, workspaceId: string) {
     });
     return plans.map((plan) => {
       const risk = computeTnaRisk(
-        plan.activities.map((activity) => ({ ...activity, dependsOnCodes: activity.dependsOnCodes ?? [] })),
+        plan.activities.map(withDependencyCodes),
         { today, shipmentDate: plan.shipmentDate }
       );
-      const views = plan.activities.map((activity) => computeActivityView(activity, today));
+      const views = plan.activities.map((activity) => computeActivityView(withDependencyCodes(activity), today));
       return {
         id: plan.id,
         orderId: plan.orderId,
@@ -1203,7 +1222,7 @@ export async function getTnaPlanForProductionOrder(userId: string, workspaceId: 
     return {
       plan,
       risk: computeTnaRisk(
-        plan.activities.map((activity) => ({ ...activity, dependsOnCodes: activity.dependsOnCodes ?? [] })),
+        plan.activities.map(withDependencyCodes),
         { today, shipmentDate: plan.shipmentDate }
       )
     };
@@ -1211,7 +1230,7 @@ export async function getTnaPlanForProductionOrder(userId: string, workspaceId: 
   if (!result) return null;
   const memberNames = await getWorkspaceMemberNameMap(workspaceId);
   const views = result.plan.activities.map((activity) => {
-    const view = computeActivityView(activity, today);
+    const view = computeActivityView(withDependencyCodes(activity), today);
     const riskEntry = result.risk.riskByCode[activity.code];
     return {
       ...activity,
@@ -1259,7 +1278,7 @@ export async function getTnaActivity(userId: string, workspaceId: string, activi
     });
     if (!activity) throw new NotFoundError('The T&A activity could not be found in this workspace.');
     const risk = computeTnaRisk(
-      activity.plan.activities.map((row) => ({ ...row, dependsOnCodes: row.dependsOnCodes ?? [] })),
+      activity.plan.activities.map(withDependencyCodes),
       { today, shipmentDate: activity.plan.shipmentDate }
     );
     const allAlerts = await getPhase4TnaAlerts(tx, workspaceId, today);
@@ -1274,7 +1293,7 @@ export async function getTnaActivity(userId: string, workspaceId: string, activi
   });
   const memberNames = await getWorkspaceMemberNameMap(workspaceId);
   const activity = result.activity;
-  const view = computeActivityView(activity, today);
+  const view = computeActivityView(withDependencyCodes(activity), today);
   const riskEntry = result.risk.riskByCode[activity.code];
   return {
     today,
@@ -1429,7 +1448,7 @@ export async function updateTnaActivity(
       track('attachmentDocumentId', activity.attachmentDocumentId, data.attachmentDocumentId ?? null);
     }
     if (changedFields.length === 0) {
-      const view = computeActivityView(activity, today);
+      const view = computeActivityView(withDependencyCodes(activity), today);
       return { ...activity, ...view, changedFields };
     }
 
@@ -1465,7 +1484,7 @@ export async function updateTnaActivity(
       beforeData: before,
       afterData: after
     });
-    const view = computeActivityView(updated, today);
+    const view = computeActivityView(withDependencyCodes(updated), today);
     return { ...updated, ...view, changedFields };
   });
 }
@@ -1485,11 +1504,11 @@ export async function getTnaNotificationCandidates(
   });
   return plans.flatMap((plan) => {
     const risk = computeTnaRisk(
-      plan.activities.map((activity) => ({ ...activity, dependsOnCodes: activity.dependsOnCodes ?? [] })),
+      plan.activities.map(withDependencyCodes),
       { today, shipmentDate: plan.shipmentDate }
     );
     return plan.activities.map((activity) => {
-      const view = computeActivityView(activity, today);
+      const view = computeActivityView(withDependencyCodes(activity), today);
       const assignedMerchandiserId =
         plan.productionOrder.assignedMerchandiserId ?? plan.order.assignedMerchandiserId;
       return {

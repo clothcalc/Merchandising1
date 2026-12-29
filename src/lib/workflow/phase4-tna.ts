@@ -1,4 +1,4 @@
-import type { ApprovalRequestStatus, ApprovalType, Prisma, SampleCategory } from '@prisma/client';
+import type { ApprovalRequestStatus, ApprovalType, Prisma, SampleCategory } from 'gmms-prisma-sqlite';
 import {
   approvalDeadlineHint,
   approvalTypeToTnaCode,

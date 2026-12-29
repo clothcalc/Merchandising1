@@ -1,0 +1,2967 @@
+// GMMS Phase 1 — identity, tenancy, subscription/licence foundations, CRM.
+// Tables are mapped to snake_case for PostgreSQL. RLS, partial indexes and role
+// grants are added in a follow-up SQL migration.
+
+// The SQLite/D1 client is generated into its own package under node_modules
+// so that:
+// - running `prisma generate` for this schema never overwrites the Postgres
+//   client in node_modules/.prisma/client;
+// - Next.js treats it as an external server package instead of bundling the
+//   Node.js Prisma runtime into server chunks;
+// - OpenNext can resolve its `workerd` condition (wasm.js) when building the
+//   Cloudflare Worker bundle.
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../node_modules/gmms-prisma-sqlite"
+  binaryTargets = ["native", "windows"]
+  engineType    = "client"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("SQLITE_DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum WorkspaceType {
+  PERSONAL
+  COMPANY
+}
+
+enum OperatingMode {
+  FACTORY
+  BUYING_HOUSE
+}
+
+enum WorkspaceStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum SeatStatus {
+  AVAILABLE
+  RESERVED
+  ASSIGNED
+  REVOKED
+}
+
+enum SeatSource {
+  PLAN
+  EXTRA
+  SUPPORT
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  GRACE
+  EXPIRED
+  SUSPENDED
+  CANCELLED
+}
+
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum PlanVersionStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+enum PlanAudience {
+  INDIVIDUAL
+  COMPANY
+}
+
+enum FeatureValueType {
+  BOOLEAN
+  QUOTA
+  LEVEL
+}
+
+enum PlatformRole {
+  SUPER_ADMIN
+  SUPPORT_ADMIN
+}
+
+enum AuthTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum CrmStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum SupplierType {
+  FABRIC
+  TRIMS
+  ACCESSORIES
+  PACKAGING
+  SERVICE
+  OTHER
+}
+
+enum CommunicationType {
+  EMAIL
+  CALL
+  MEETING
+  WHATSAPP
+  OTHER
+}
+
+enum CommunicationDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CommunicationTargetType {
+  BUYER
+  FACTORY
+  SUPPLIER
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PARTIALLY_PAID
+  PAID
+  VOID
+  UNCOLLECTIBLE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum AuditActorType {
+  USER
+  PLATFORM_ADMIN
+  SUPPORT
+  SYSTEM
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 - T&A, daily follow-ups and notifications
+// ---------------------------------------------------------------------------
+
+enum TnaOffsetBasis {
+  ORDER_CONFIRMATION
+  SHIPMENT_DATE
+  DELIVERY_DATE
+}
+
+enum TnaActivityStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+enum TnaPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TnaApprovalState {
+  NOT_REQUIRED
+  PENDING
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum NotificationSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum ReminderRuleType {
+  TNA_DUE
+  TNA_OVERDUE
+  FOLLOWUP_DUE
+  APPROVAL_DUE
+  ESCALATION
+  DAILY_DIGEST
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  WHATSAPP
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+// ---------------------------------------------------------------------------
+// Identity and sessions
+// ---------------------------------------------------------------------------
+
+model User {
+  id                      String                   @id @default(uuid()) 
+  email                   String                   @unique 
+  emailVerifiedAt         DateTime?                @map("email_verified_at") 
+  name                    String                   
+  passwordHash            String                   @map("password_hash") 
+  phone                   String?                  
+  avatarUrl               String?                  @map("avatar_url") 
+  locale                  String                   @default("en") 
+  timezone                String                   @default("UTC") 
+  isActive                Boolean                  @default(true) @map("is_active")
+  lastLoginAt             DateTime?                @map("last_login_at") 
+  createdAt               DateTime                 @default(now()) @map("created_at") 
+  updatedAt               DateTime                 @updatedAt @map("updated_at") 
+  sessions                Session[]
+  authTokens              AuthToken[]
+  memberships             WorkspaceMembership[]
+  platformRoles           PlatformRoleAssignment[]
+  ownedPersonalWorkspaces Workspace[]              @relation("PersonalWorkspaceOwner")
+
+  @@map("users")
+}
+
+model Session {
+  id         String    @id @default(uuid()) 
+  userId     String    @map("user_id") 
+  tokenHash  String    @unique @map("session_token_hash") 
+  expiresAt  DateTime  @map("expires_at") 
+  revokedAt  DateTime? @map("revoked_at") 
+  ipAddress  String?   @map("ip_address") 
+  userAgent  String?   @map("user_agent") 
+  lastSeenAt DateTime? @map("last_seen_at") 
+  createdAt  DateTime  @default(now()) @map("created_at") 
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("sessions")
+}
+
+model AuthToken {
+  id         String           @id @default(uuid()) 
+  userId     String           @map("user_id") 
+  identifier String           
+  purpose    AuthTokenPurpose
+  tokenHash  String           @unique @map("token_hash") 
+  expiresAt  DateTime         @map("expires_at") 
+  consumedAt DateTime?        @map("consumed_at") 
+  createdAt  DateTime         @default(now()) @map("created_at") 
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+  @@map("verification_tokens")
+}
+
+model LoginAttempt {
+  id              String   @id @default(uuid()) 
+  emailNormalized String   @map("email_normalized") 
+  ipAddress       String   @map("ip_address") 
+  succeeded       Boolean  @default(false)
+  createdAt       DateTime @default(now()) @map("created_at") 
+
+  @@index([emailNormalized, createdAt])
+  @@index([ipAddress, createdAt])
+  @@map("login_attempts")
+}
+
+model MailOutbox {
+  id                String   @id @default(uuid()) 
+  toEmail           String   @map("to_email") 
+  subject           String   
+  textBody          String   @map("text_body") 
+  htmlBody          String?  @map("html_body") 
+  category          String   
+  replyTo           String?  @map("reply_to") 
+  status            String   @default("QUEUED") 
+  attempts          Int      @default(0)
+  lastError         String?  @map("last_error") 
+  nextAttemptAt     DateTime? @map("next_attempt_at") 
+  sentAt            DateTime? @map("sent_at") 
+  provider          String?  
+  providerMessageId String?  @map("provider_message_id") 
+  createdAt         DateTime @default(now()) @map("created_at") 
+
+  @@index([createdAt])
+  @@index([status, nextAttemptAt])
+  @@map("mail_outbox")
+}
+
+model PlatformRoleAssignment {
+  id        String       @id @default(uuid()) 
+  userId    String       @map("user_id") 
+  role      PlatformRole
+  isActive  Boolean      @default(true) @map("is_active")
+  grantedBy String?      @map("granted_by") 
+  grantedAt DateTime     @default(now()) @map("granted_at") 
+  revokedAt DateTime?    @map("revoked_at") 
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@map("platform_role_assignments")
+}
+
+// ---------------------------------------------------------------------------
+// Tenancy, membership and RBAC
+// ---------------------------------------------------------------------------
+
+model Workspace {
+  id                 String                @id @default(uuid()) 
+  type               WorkspaceType
+  mode               OperatingMode
+  name               String                
+  legalName          String?               @map("legal_name") 
+  slug               String                @unique 
+  countryCode        String?               @map("country_code") 
+  baseCurrency       String                @default("USD") @map("base_currency") 
+  timezone           String                @default("UTC") 
+  status             WorkspaceStatus       @default(ACTIVE)
+  billingEmail       String?               @map("billing_email") 
+  ownerUserId        String?               @map("owner_user_id") 
+  createdBy          String                @map("created_by") 
+  createdAt          DateTime              @default(now()) @map("created_at") 
+  updatedAt          DateTime              @updatedAt @map("updated_at") 
+  ownerUser          User?                 @relation("PersonalWorkspaceOwner", fields: [ownerUserId], references: [id])
+  memberships        WorkspaceMembership[]
+  departments        Department[]
+  roles              Role[]
+  rolePermissions    RolePermission[]
+  invitations        WorkspaceInvitation[]
+  subscriptions      Subscription[]
+  subscriptionEvents SubscriptionEvent[]
+  licenseSeats       LicenseSeat[]
+  billingAccount     BillingAccount?
+  invoices           Invoice[]
+  invoiceLines       InvoiceLine[]
+  payments           Payment[]
+  buyers             Buyer[]
+  buyerCategories    BuyerCategory[]
+  buyerContacts      BuyerContact[]
+  factories          Factory[]
+  factoryContacts    FactoryContact[]
+  suppliers          Supplier[]
+  supplierContacts   SupplierContact[]
+  communications     Communication[]
+  communicationLinks CommunicationLink[]
+  numberSequences    NumberSequence[]
+  auditLogs          AuditLog[]
+  supportGrants      SupportAccessGrant[]
+  productCategories  ProductCategory[]
+  styles             Style[]
+  inquiries          Inquiry[]
+  inquiryRfqs        InquiryRfq[]
+  costingTemplates   CostingTemplate[]
+  costingTemplateLines CostingTemplateLine[]
+  costingSheets      CostingSheet[]
+  costingVersions    CostingVersion[]
+  costingLines       CostingLine[]
+  quotations         Quotation[]
+  quotationVersions  QuotationVersion[]
+  quotationNegotiations QuotationNegotiation[]
+  factoryQuotations  FactoryQuotation[]
+  factoryQuotationVersions FactoryQuotationVersion[]
+  orders             Order[]
+  orderRevisions     OrderRevision[]
+  orderBreakdowns    OrderBreakdown[]
+  productionOrders   ProductionOrder[]
+  documents          Document[]
+  documentVersions   DocumentVersion[]
+  documentLinks      DocumentLink[]
+  timelineEvents     TimelineEvent[]
+  tnaTemplates       TnaTemplate[]
+  tnaTemplateLines   TnaTemplateLine[]
+  tnaPlans           TnaPlan[]
+  tnaActivities      TnaActivity[]
+  tnaActivityChanges TnaActivityChange[]
+  followUpEntries    FollowUpEntry[]
+  notifications      Notification[]
+  notificationPreferences NotificationPreference[]
+  reminderRules      ReminderRule[]
+  notificationDeliveries NotificationDelivery[]
+  notificationDigests NotificationDigest[]
+  approvalRequests   ApprovalRequest[]
+  approvalSubmissions ApprovalSubmission[]
+  samples            Sample[]
+  sampleRevisions    SampleRevision[]
+  labDips            LabDip[]
+  labDipRounds       LabDipRound[]
+  fabricBookings     FabricBooking[]
+  fabricDeliveries   FabricDelivery[]
+  trimBookings       TrimBooking[]
+  trimDeliveries     TrimDelivery[]
+  storageUsage       WorkspaceStorageUsage?
+  productionPlans    ProductionPlan[]
+  productionPlanLines ProductionPlanLine[]
+  productionDailyReports ProductionDailyReport[]
+  qualityInspections QualityInspection[]
+  qualityDefects     QualityDefect[]
+  shipments          Shipment[]
+  shipmentAllocations ShipmentAllocation[]
+  shipmentExceptions ShipmentException[]
+  commercialInvoices CommercialInvoice[]
+  commercialInvoiceLines CommercialInvoiceLine[]
+  paymentReceipts    PaymentReceipt[]
+
+  @@index([type, status])
+  @@index([ownerUserId])
+  @@map("workspaces")
+}
+
+model Department {
+  id          String                @id @default(uuid()) 
+  workspaceId String                @map("workspace_id") 
+  name        String                
+  code        String                
+  parentId    String?               @map("parent_id") 
+  isActive    Boolean               @default(true) @map("is_active")
+  createdAt   DateTime              @default(now()) @map("created_at") 
+  updatedAt   DateTime              @updatedAt @map("updated_at") 
+  workspace   Workspace             @relation(fields: [workspaceId], references: [id])
+  parent      Department?           @relation("DepartmentHierarchy", fields: [parentId], references: [id])
+  children    Department[]          @relation("DepartmentHierarchy")
+  members     WorkspaceMembership[] @relation("MembershipPrimaryDepartment")
+  invitations WorkspaceInvitation[] @relation("InvitationDepartment")
+
+  @@unique([workspaceId, code])
+  @@index([workspaceId, isActive])
+  @@map("departments")
+}
+
+model WorkspaceMembership {
+  id                  String           @id @default(uuid()) 
+  workspaceId         String           @map("workspace_id") 
+  userId              String           @map("user_id") 
+  status              MembershipStatus @default(INVITED)
+  employeeCode        String?          @map("employee_code") 
+  primaryDepartmentId String?          @map("primary_department_id") 
+  invitedBy           String?          @map("invited_by") 
+  joinedAt            DateTime?        @map("joined_at") 
+  suspendedAt         DateTime?        @map("suspended_at") 
+  removedAt           DateTime?        @map("removed_at") 
+  createdAt           DateTime         @default(now()) @map("created_at") 
+  updatedAt           DateTime         @updatedAt @map("updated_at") 
+  workspace           Workspace        @relation(fields: [workspaceId], references: [id])
+  user                User             @relation(fields: [userId], references: [id])
+  primaryDepartment   Department?      @relation("MembershipPrimaryDepartment", fields: [primaryDepartmentId], references: [id])
+  membershipRoles     MembershipRole[]
+  assignedSeats       LicenseSeat[]
+
+  @@unique([workspaceId, userId])
+  @@index([userId, status])
+  @@index([workspaceId, status])
+  @@map("workspace_memberships")
+}
+
+model Role {
+  id              String           @id @default(uuid()) 
+  workspaceId     String           @map("workspace_id") 
+  key             String           
+  name            String           
+  description     String?          
+  isSystem        Boolean          @default(false) @map("is_system")
+  isEditable      Boolean          @default(true) @map("is_editable")
+  archivedAt      DateTime?        @map("archived_at") 
+  createdBy       String?          @map("created_by") 
+  createdAt       DateTime         @default(now()) @map("created_at") 
+  updatedAt       DateTime         @updatedAt @map("updated_at") 
+  workspace       Workspace        @relation(fields: [workspaceId], references: [id])
+  membershipRoles MembershipRole[]
+  invitationRoles InvitationRole[]
+  rolePermissions RolePermission[]
+
+  @@unique([workspaceId, key])
+  @@index([workspaceId, archivedAt])
+  @@map("roles")
+}
+
+model Permission {
+  key             String           @id 
+  name            String           
+  description     String?          
+  resource        String           
+  action          String           
+  createdAt       DateTime         @default(now()) @map("created_at") 
+  updatedAt       DateTime         @updatedAt @map("updated_at") 
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id            String     @id @default(uuid()) 
+  workspaceId   String     @map("workspace_id") 
+  roleId        String     @map("role_id") 
+  permissionKey String     @map("permission_key") 
+  createdAt     DateTime   @default(now()) @map("created_at") 
+  role          Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission    Permission @relation(fields: [permissionKey], references: [key])
+  workspace     Workspace  @relation(fields: [workspaceId], references: [id])
+
+  @@unique([roleId, permissionKey])
+  @@index([workspaceId, permissionKey])
+  @@map("role_permissions")
+}
+
+model MembershipRole {
+  id           String              @id @default(uuid()) 
+  workspaceId  String              @map("workspace_id") 
+  membershipId String              @map("membership_id") 
+  roleId       String              @map("role_id") 
+  createdBy    String?             @map("created_by") 
+  createdAt    DateTime            @default(now()) @map("created_at") 
+  membership   WorkspaceMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  role         Role                @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, roleId])
+  @@index([workspaceId, roleId])
+  @@map("membership_roles")
+}
+
+model WorkspaceInvitation {
+  id               String           @id @default(uuid()) 
+  workspaceId      String           @map("workspace_id") 
+  email            String           
+  status           InvitationStatus @default(PENDING)
+  tokenHash        String           @unique @map("token_hash") 
+  invitedById      String           @map("invited_by") 
+  departmentId     String?          @map("department_id") 
+  seatId           String?          @map("seat_id") 
+  note             String?          
+  expiresAt        DateTime         @map("expires_at") 
+  acceptedAt       DateTime?        @map("accepted_at") 
+  acceptedByUserId String?          @map("accepted_by_user_id") 
+  revokedAt        DateTime?        @map("revoked_at") 
+  createdAt        DateTime         @default(now()) @map("created_at") 
+  updatedAt        DateTime         @updatedAt @map("updated_at") 
+  workspace        Workspace        @relation(fields: [workspaceId], references: [id])
+  department       Department?      @relation("InvitationDepartment", fields: [departmentId], references: [id])
+  seat             LicenseSeat?     @relation(fields: [seatId], references: [id])
+  invitationRoles  InvitationRole[]
+
+  @@index([workspaceId, status])
+  @@index([email, status])
+  @@index([expiresAt])
+  @@map("workspace_invitations")
+}
+
+model InvitationRole {
+  id           String              @id @default(uuid()) 
+  workspaceId  String              @map("workspace_id") 
+  invitationId String              @map("invitation_id") 
+  roleId       String              @map("role_id") 
+  createdAt    DateTime            @default(now()) @map("created_at") 
+  invitation   WorkspaceInvitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  role         Role                @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([invitationId, roleId])
+  @@index([workspaceId, roleId])
+  @@map("invitation_roles")
+}
+
+model SupportAccessGrant {
+  id              String    @id @default(uuid()) 
+  supportUserId   String    @map("support_user_id") 
+  workspaceId     String    @map("workspace_id") 
+  permissionsJson Json      @map("permissions_json") 
+  reason          String    
+  approvedBy      String    @map("approved_by") 
+  startsAt        DateTime  @map("starts_at") 
+  expiresAt       DateTime  @map("expires_at") 
+  revokedAt       DateTime? @map("revoked_at") 
+  lastAccessedAt  DateTime? @map("last_accessed_at") 
+  createdAt       DateTime  @default(now()) @map("created_at") 
+  workspace       Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@index([supportUserId, expiresAt])
+  @@index([workspaceId, expiresAt])
+  @@map("support_access_grants")
+}
+
+// ---------------------------------------------------------------------------
+// SaaS catalog, subscriptions, licensing and billing skeletons
+// ---------------------------------------------------------------------------
+
+model Plan {
+  id                 String        @id @default(uuid()) 
+  code               String        @unique 
+  name               String        
+  audience           PlanAudience
+  description        String?       
+  isActive           Boolean       @default(true) @map("is_active")
+  isPublic           Boolean       @default(true) @map("is_public")
+  isDefaultForSignup Boolean       @default(false) @map("is_default_for_signup")
+  sortOrder          Int           @default(0) @map("sort_order")
+  createdBy          String?       @map("created_by") 
+  createdAt          DateTime      @default(now()) @map("created_at") 
+  updatedAt          DateTime      @updatedAt @map("updated_at") 
+  versions           PlanVersion[]
+
+  @@index([audience, isActive])
+  @@map("plans")
+}
+
+model PlanVersion {
+  id            String            @id @default(uuid()) 
+  planId        String            @map("plan_id") 
+  versionNo     Int               @map("version_no")
+  label         String?           
+  status        PlanVersionStatus @default(DRAFT)
+  trialDays     Int               @default(0) @map("trial_days")
+  includedSeats Int               @default(1) @map("included_seats")
+  minSeats      Int               @default(1) @map("min_seats")
+  maxSeats      Int?              @map("max_seats")
+  createdBy     String?           @map("created_by") 
+  createdAt     DateTime          @default(now()) @map("created_at") 
+  publishedAt   DateTime?         @map("published_at") 
+  plan          Plan              @relation(fields: [planId], references: [id])
+  features      PlanFeature[]
+  prices        PlanPrice[]
+  subscriptions Subscription[]
+
+  @@unique([planId, versionNo])
+  @@index([planId, status])
+  @@map("plan_versions")
+}
+
+model Feature {
+  key          String           @id 
+  name         String           
+  description  String?          
+  category     String           
+  valueType    FeatureValueType @map("value_type")
+  unit         String?          
+  quotaPeriod  String?          @map("quota_period") 
+  createdAt    DateTime         @default(now()) @map("created_at") 
+  updatedAt    DateTime         @updatedAt @map("updated_at") 
+  planFeatures PlanFeature[]
+
+  @@map("features")
+}
+
+model PlanFeature {
+  id            String      @id @default(uuid()) 
+  planVersionId String      @map("plan_version_id") 
+  featureKey    String      @map("feature_key") 
+  enabled       Boolean     @default(false)
+  limitValue    Decimal?    @map("limit_value") 
+  planVersion   PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
+  feature       Feature     @relation(fields: [featureKey], references: [key])
+
+  @@unique([planVersionId, featureKey])
+  @@map("plan_features")
+}
+
+model PlanPrice {
+  id              String          @id @default(uuid()) 
+  planVersionId   String          @map("plan_version_id") 
+  billingInterval BillingInterval @map("billing_interval")
+  currency        String          
+  amount          Decimal         
+  isActive        Boolean         @default(true) @map("is_active")
+  effectiveFrom   DateTime?       @map("effective_from") 
+  effectiveTo     DateTime?       @map("effective_to") 
+  createdAt       DateTime        @default(now()) @map("created_at") 
+  updatedAt       DateTime        @updatedAt @map("updated_at") 
+  planVersion     PlanVersion     @relation(fields: [planVersionId], references: [id])
+  subscriptions   Subscription[]  @relation("CurrentPlanPrice")
+
+  @@unique([planVersionId, billingInterval, currency])
+  @@map("plan_prices")
+}
+
+model Subscription {
+  id                 String              @id @default(uuid()) 
+  workspaceId        String              @map("workspace_id") 
+  planVersionId      String              @map("plan_version_id") 
+  currentPlanPriceId String?             @map("current_plan_price_id") 
+  status             SubscriptionStatus
+  billingInterval    BillingInterval     @map("billing_interval")
+  currency           String              
+  seatQuantity       Int                 @default(1) @map("seat_quantity")
+  autoRenew          Boolean             @default(false) @map("auto_renew")
+  currentPeriodStart DateTime?           @map("current_period_start") 
+  currentPeriodEnd   DateTime?           @map("current_period_end") 
+  trialStart         DateTime?           @map("trial_start") 
+  trialEnd           DateTime?           @map("trial_end") 
+  graceEndsAt        DateTime?           @map("grace_ends_at") 
+  cancelAtPeriodEnd  Boolean             @default(false) @map("cancel_at_period_end")
+  scheduledPlanVersionId String?         @map("scheduled_plan_version_id") 
+  cancelledAt        DateTime?           @map("cancelled_at") 
+  endedAt            DateTime?           @map("ended_at") 
+  createdAt          DateTime            @default(now()) @map("created_at") 
+  updatedAt          DateTime            @updatedAt @map("updated_at") 
+  workspace          Workspace           @relation(fields: [workspaceId], references: [id])
+  planVersion        PlanVersion         @relation(fields: [planVersionId], references: [id])
+  currentPlanPrice   PlanPrice?          @relation("CurrentPlanPrice", fields: [currentPlanPriceId], references: [id])
+  seats              LicenseSeat[]
+  events             SubscriptionEvent[]
+  invoices           Invoice[]
+
+  @@index([workspaceId, status])
+  @@index([currentPeriodEnd])
+  @@map("subscriptions")
+}
+
+model SubscriptionEvent {
+  id             String              @id @default(uuid()) 
+  subscriptionId String              @map("subscription_id") 
+  workspaceId    String              @map("workspace_id") 
+  eventType      String              @map("event_type") 
+  fromStatus     SubscriptionStatus? @map("from_status")
+  toStatus       SubscriptionStatus? @map("to_status")
+  effectiveAt    DateTime?           @map("effective_at") 
+  actorUserId    String?             @map("actor_user_id") 
+  reason         String?             
+  metadata       Json?               
+  createdAt      DateTime            @default(now()) @map("created_at") 
+  subscription   Subscription        @relation(fields: [subscriptionId], references: [id])
+  workspace      Workspace           @relation(fields: [workspaceId], references: [id])
+
+  @@index([subscriptionId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@map("subscription_events")
+}
+
+model LicenseSeat {
+  id                   String                @id @default(uuid()) 
+  subscriptionId       String                @map("subscription_id") 
+  workspaceId          String                @map("workspace_id") 
+  status               SeatStatus            @default(AVAILABLE)
+  source               SeatSource            @default(PLAN)
+  assignedMembershipId String?               @unique @map("assigned_membership_id") 
+  assignedAt           DateTime?             @map("assigned_at") 
+  assignedBy           String?               @map("assigned_by") 
+  revokedAt            DateTime?             @map("revoked_at") 
+  createdAt            DateTime              @default(now()) @map("created_at") 
+  subscription         Subscription          @relation(fields: [subscriptionId], references: [id])
+  workspace            Workspace             @relation(fields: [workspaceId], references: [id])
+  assignedMembership   WorkspaceMembership?  @relation(fields: [assignedMembershipId], references: [id])
+  invitations          WorkspaceInvitation[]
+
+  @@index([subscriptionId, status])
+  @@index([workspaceId, status])
+  @@map("license_seats")
+}
+
+model SubscriptionAccessPolicy {
+  status          SubscriptionStatus @id
+  label           String             
+  description     String             
+  allowRead       Boolean            @default(true) @map("allow_read")
+  allowWrites     Boolean            @default(false) @map("allow_writes")
+  allowInvites    Boolean            @default(false) @map("allow_invites")
+  allowNewOrders  Boolean            @default(false) @map("allow_new_orders")
+  allowAutomation Boolean            @default(false) @map("allow_automation")
+  updatedAt       DateTime           @updatedAt @map("updated_at") 
+
+  @@map("subscription_access_policies")
+}
+
+model BillingAccount {
+  id           String    @id @default(uuid()) 
+  workspaceId  String    @unique @map("workspace_id") 
+  legalName    String    @map("legal_name") 
+  billingEmail String    @map("billing_email") 
+  addressLine1 String?   @map("address_line1") 
+  addressLine2 String?   @map("address_line2") 
+  city         String?   
+  stateRegion  String?   @map("state_region") 
+  postalCode   String?   @map("postal_code") 
+  countryCode  String?   @map("country_code") 
+  currency     String    
+  taxId        String?   @map("tax_id") 
+  createdAt    DateTime  @default(now()) @map("created_at") 
+  updatedAt    DateTime  @updatedAt @map("updated_at") 
+  workspace    Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@map("billing_accounts")
+}
+
+model Invoice {
+  id              String        @id @default(uuid()) 
+  workspaceId     String        @map("workspace_id") 
+  subscriptionId  String        @map("subscription_id") 
+  invoiceNumber   String        @unique @map("invoice_number") 
+  status          InvoiceStatus @default(DRAFT)
+  currency        String        
+  subtotal        Decimal       @default(0) 
+  discountTotal   Decimal       @default(0) @map("discount_total") 
+  taxTotal        Decimal       @default(0) @map("tax_total") 
+  total           Decimal       @default(0) 
+  amountPaid      Decimal       @default(0) @map("amount_paid") 
+  amountDue       Decimal       @default(0) @map("amount_due") 
+  baseCurrency    String        @default("USD") @map("base_currency") 
+  baseTotal       Decimal?      @map("base_total") 
+  fxRate          Decimal?      @map("fx_rate") 
+  billingSnapshot Json?         @map("billing_snapshot") 
+  issuedAt        DateTime?     @map("issued_at") 
+  dueAt           DateTime?     @map("due_at") 
+  paidAt          DateTime?     @map("paid_at") 
+  periodStart     DateTime?     @map("period_start") 
+  periodEnd       DateTime?     @map("period_end") 
+  createdAt       DateTime      @default(now()) @map("created_at") 
+  updatedAt       DateTime      @updatedAt @map("updated_at") 
+  workspace       Workspace     @relation(fields: [workspaceId], references: [id])
+  subscription    Subscription  @relation(fields: [subscriptionId], references: [id])
+  lines           InvoiceLine[]
+  payments        Payment[]
+
+  @@index([workspaceId, status])
+  @@index([subscriptionId, status])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id          String    @id @default(uuid()) 
+  workspaceId String    @map("workspace_id") 
+  invoiceId   String    @map("invoice_id") 
+  description String    
+  quantity    Decimal   @default(1) 
+  unitAmount  Decimal   @map("unit_amount") 
+  amount      Decimal   
+  metadata    Json?     
+  createdAt   DateTime  @default(now()) @map("created_at") 
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  invoice     Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+model Payment {
+  id                String        @id @default(uuid()) 
+  invoiceId         String        @map("invoice_id") 
+  workspaceId       String        @map("workspace_id") 
+  provider          String        
+  providerPaymentId String?       @map("provider_payment_id") 
+  status            PaymentStatus @default(PENDING)
+  amount            Decimal       
+  currency          String        
+  baseAmount        Decimal?      @map("base_amount") 
+  baseCurrency      String        @default("USD") @map("base_currency") 
+  fxRate            Decimal?      @map("fx_rate") 
+  paidAt            DateTime?     @map("paid_at") 
+  metadata          Json?         
+  createdAt         DateTime      @default(now()) @map("created_at") 
+  invoice           Invoice       @relation(fields: [invoiceId], references: [id])
+  workspace         Workspace     @relation(fields: [workspaceId], references: [id])
+
+  @@unique([provider, providerPaymentId])
+  @@index([invoiceId, status])
+  @@map("payments")
+}
+
+// ---------------------------------------------------------------------------
+// CRM: buyers, factories, suppliers, contacts and communications
+// ---------------------------------------------------------------------------
+
+model Buyer {
+  id           String         @id @default(uuid()) 
+  workspaceId  String         @map("workspace_id") 
+  code         String         
+  name         String         
+  countryCode  String?        @map("country_code") 
+  address      String?        
+  website      String?        
+  paymentTerms String?        @map("payment_terms") 
+  incoterms    String?        
+  instructions String?        
+  status       CrmStatus      @default(ACTIVE)
+  createdBy    String?        @map("created_by") 
+  createdAt    DateTime       @default(now()) @map("created_at") 
+  updatedAt    DateTime       @updatedAt @map("updated_at") 
+  workspace    Workspace      @relation(fields: [workspaceId], references: [id])
+  contacts     BuyerContact[]
+  buyerCategories BuyerCategory[]
+  styles       Style[]
+  inquiries    Inquiry[]
+  quotations   Quotation[]
+  orders       Order[]
+
+  @@unique([workspaceId, code])
+  @@index([workspaceId, name])
+  @@index([workspaceId, status])
+  @@map("buyers")
+}
+
+model BuyerContact {
+  id          String    @id @default(uuid()) 
+  workspaceId String    @map("workspace_id") 
+  buyerId     String    @map("buyer_id") 
+  name        String    
+  title       String?   
+  email       String?   
+  phone       String?   
+  isPrimary   Boolean   @default(false) @map("is_primary")
+  notes       String?   
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at") 
+  updatedAt   DateTime  @updatedAt @map("updated_at") 
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  buyer       Buyer     @relation(fields: [buyerId], references: [id])
+
+  @@index([workspaceId, buyerId])
+  @@map("buyer_contacts")
+}
+
+model Factory {
+  id               String           @id @default(uuid()) 
+  workspaceId      String           @map("workspace_id") 
+  code             String           
+  name             String           
+  countryCode      String?          @map("country_code") 
+  address          String?          
+  capacityNotes    String?          @map("capacity_notes") 
+  monthlyCapacity  Int?             @map("monthly_capacity")
+  specialization   String?          
+  auditStatus      String?          @map("audit_status") 
+  complianceStatus String?          @map("compliance_status") 
+  paymentTerms     String?          @map("payment_terms") 
+  notes            String?          
+  isOwnFactory     Boolean          @default(false) @map("is_own_factory")
+  status           CrmStatus        @default(ACTIVE)
+  createdBy        String?          @map("created_by") 
+  createdAt        DateTime         @default(now()) @map("created_at") 
+  updatedAt        DateTime         @updatedAt @map("updated_at") 
+  workspace        Workspace        @relation(fields: [workspaceId], references: [id])
+  contacts         FactoryContact[]
+  inquiryRfqs      InquiryRfq[]
+  factoryQuotations FactoryQuotation[]
+  productionOrders ProductionOrder[]
+
+  @@unique([workspaceId, code])
+  @@index([workspaceId, name])
+  @@index([workspaceId, status])
+  @@map("factories")
+}
+
+model FactoryContact {
+  id          String    @id @default(uuid()) 
+  workspaceId String    @map("workspace_id") 
+  factoryId   String    @map("factory_id") 
+  name        String    
+  roleType    String?   @map("role_type") 
+  title       String?   
+  email       String?   
+  phone       String?   
+  isPrimary   Boolean   @default(false) @map("is_primary")
+  notes       String?   
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at") 
+  updatedAt   DateTime  @updatedAt @map("updated_at") 
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  factory     Factory   @relation(fields: [factoryId], references: [id])
+
+  @@index([workspaceId, factoryId])
+  @@map("factory_contacts")
+}
+
+model Supplier {
+  id           String            @id @default(uuid()) 
+  workspaceId  String            @map("workspace_id") 
+  code         String            
+  name         String            
+  type         SupplierType
+  countryCode  String?           @map("country_code") 
+  address      String?           
+  paymentTerms String?           @map("payment_terms") 
+  notes        String?           
+  status       CrmStatus         @default(ACTIVE)
+  createdBy    String?           @map("created_by") 
+  createdAt    DateTime          @default(now()) @map("created_at") 
+  updatedAt    DateTime          @updatedAt @map("updated_at") 
+  workspace    Workspace         @relation(fields: [workspaceId], references: [id])
+  contacts     SupplierContact[]
+  labDips      LabDip[]
+  fabricBookings FabricBooking[]
+  trimBookings TrimBooking[]
+
+  @@unique([workspaceId, code])
+  @@index([workspaceId, name])
+  @@index([workspaceId, status])
+  @@map("suppliers")
+}
+
+model SupplierContact {
+  id          String    @id @default(uuid()) 
+  workspaceId String    @map("workspace_id") 
+  supplierId  String    @map("supplier_id") 
+  name        String    
+  title       String?   
+  email       String?   
+  phone       String?   
+  isPrimary   Boolean   @default(false) @map("is_primary")
+  notes       String?   
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at") 
+  updatedAt   DateTime  @updatedAt @map("updated_at") 
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  supplier    Supplier  @relation(fields: [supplierId], references: [id])
+
+  @@index([workspaceId, supplierId])
+  @@map("supplier_contacts")
+}
+
+model Communication {
+  id             String                  @id @default(uuid()) 
+  workspaceId    String                  @map("workspace_id") 
+  type           CommunicationType
+  direction      CommunicationDirection?
+  occurredAt     DateTime                @map("occurred_at") 
+  subject        String?                 
+  summary        String?                 
+  decision       String?                 
+  pendingAction  String?                 @map("pending_action") 
+  nextFollowUpAt DateTime?               @map("next_follow_up_at") 
+  archivedAt     DateTime?               @map("archived_at") 
+  createdBy      String?                 @map("created_by") 
+  createdAt      DateTime                @default(now()) @map("created_at") 
+  updatedAt      DateTime                @updatedAt @map("updated_at") 
+  workspace      Workspace               @relation(fields: [workspaceId], references: [id])
+  links          CommunicationLink[]
+
+  @@index([workspaceId, occurredAt])
+  @@index([workspaceId, archivedAt])
+  @@map("communications")
+}
+
+model CommunicationLink {
+  id              String                  @id @default(uuid()) 
+  workspaceId     String                  @map("workspace_id") 
+  communicationId String                  @map("communication_id") 
+  targetType      CommunicationTargetType @map("target_type")
+  targetId        String                  @map("target_id") 
+  createdAt       DateTime                @default(now()) @map("created_at") 
+  workspace       Workspace               @relation(fields: [workspaceId], references: [id])
+  communication   Communication           @relation(fields: [communicationId], references: [id], onDelete: Cascade)
+
+  @@unique([communicationId, targetType, targetId])
+  @@index([workspaceId, targetType, targetId])
+  @@map("communication_links")
+}
+
+// ---------------------------------------------------------------------------
+// Operational support tables
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id          String         @id @default(uuid()) 
+  workspaceId String?        @map("workspace_id") 
+  actorUserId String?        @map("actor_user_id") 
+  actorType   AuditActorType @map("actor_type")
+  action      String         
+  entityType  String         @map("entity_type") 
+  entityId    String?        @map("entity_id") 
+  beforeData  Json?          @map("before_data") 
+  afterData   Json?          @map("after_data") 
+  ipAddress   String?        @map("ip_address") 
+  userAgent   String?        @map("user_agent") 
+  requestId   String?        @map("request_id") 
+  createdAt   DateTime       @default(now()) @map("created_at") 
+  workspace   Workspace?     @relation(fields: [workspaceId], references: [id])
+
+  @@index([workspaceId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model NumberSequence {
+  id          String    @id @default(uuid()) 
+  workspaceId String    @map("workspace_id") 
+  key         String    
+  nextValue   Int       @default(1) @map("next_value")
+  updatedAt   DateTime  @updatedAt @map("updated_at") 
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, key])
+  @@map("number_sequences")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 — product categories, styles, inquiries, costing, quotations, orders
+// ---------------------------------------------------------------------------
+
+model ProductCategory {
+  id          String    @id @default(uuid()) 
+  workspaceId String    @map("workspace_id") 
+  code        String    
+  name        String    
+  description String?   
+  isSystem    Boolean   @default(false) @map("is_system")
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at") 
+  updatedAt   DateTime  @updatedAt @map("updated_at") 
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  templates   CostingTemplate[]
+  styles      Style[]
+  inquiries   Inquiry[]
+  orders      Order[]
+  buyerCategories BuyerCategory[]
+  tnaTemplates TnaTemplate[]
+
+  @@unique([workspaceId, code])
+  @@index([workspaceId, isActive])
+  @@map("product_categories")
+}
+
+model BuyerCategory {
+  id          String         @id @default(uuid()) 
+  workspaceId String         @map("workspace_id") 
+  buyerId     String         @map("buyer_id") 
+  categoryId  String         @map("category_id") 
+  createdAt   DateTime       @default(now()) @map("created_at") 
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id])
+  buyer       Buyer          @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  category    ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([buyerId, categoryId])
+  @@index([workspaceId, categoryId])
+  @@map("buyer_categories")
+}
+
+model Style {
+  id          String         @id @default(uuid()) 
+  workspaceId String         @map("workspace_id") 
+  buyerId     String         @map("buyer_id") 
+  styleNo     String         @map("style_no") 
+  name        String?        
+  description String?        
+  categoryId  String?        @map("category_id") 
+  isActive    Boolean        @default(true) @map("is_active")
+  createdBy   String?        @map("created_by") 
+  createdAt   DateTime       @default(now()) @map("created_at") 
+  updatedAt   DateTime       @updatedAt @map("updated_at") 
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id])
+  buyer       Buyer          @relation(fields: [buyerId], references: [id])
+  category    ProductCategory? @relation(fields: [categoryId], references: [id])
+  inquiries   Inquiry[]
+  orders      Order[]
+
+  @@unique([workspaceId, buyerId, styleNo])
+  @@index([workspaceId, buyerId])
+  @@map("styles")
+}
+
+model Inquiry {
+  id                     String             @id @default(uuid()) 
+  workspaceId            String             @map("workspace_id") 
+  reference              String             
+  buyerId                String             @map("buyer_id") 
+  buyerContactId         String?            @map("buyer_contact_id") 
+  styleId                String?            @map("style_id") 
+  styleNo                String?            @map("style_no") 
+  description            String             
+  categoryId             String?            @map("category_id") 
+  fabricComposition      String?            @map("fabric_composition") 
+  fabricConstruction     String?            @map("fabric_construction") 
+  gsm                    Decimal?           
+  colorsJson             Json?              @map("colors_json") 
+  sizeRange              String?            @map("size_range") 
+  quantity               Decimal            
+  targetFob              Decimal?           @map("target_fob") 
+  currency               String             
+  targetDeliveryDate     DateTime?          @map("target_delivery_date") 
+  sampleRequirements     String?            @map("sample_requirements") 
+  receivedAt             DateTime?          @map("received_at") 
+  quotationDeadline      DateTime?          @map("quotation_deadline") 
+  assignedMerchandiserId String             @map("assigned_merchandiser_id") 
+  status                 String             @default("NEW") 
+  priority               String             @default("MEDIUM") 
+  buyerInstructions      String?            @map("buyer_instructions") 
+  createdBy              String?            @map("created_by") 
+  createdAt              DateTime           @default(now()) @map("created_at") 
+  updatedAt              DateTime           @updatedAt @map("updated_at") 
+  workspace              Workspace          @relation(fields: [workspaceId], references: [id])
+  buyer                  Buyer              @relation(fields: [buyerId], references: [id])
+  category               ProductCategory?   @relation(fields: [categoryId], references: [id])
+  style                  Style?             @relation(fields: [styleId], references: [id])
+  rfqs                   InquiryRfq[]
+  costingSheets          CostingSheet[]
+  quotations             Quotation[]
+  factoryQuotations      FactoryQuotation[]
+
+  @@unique([workspaceId, reference])
+  @@index([workspaceId, status])
+  @@index([workspaceId, buyerId])
+  @@map("inquiries")
+}
+
+model InquiryRfq {
+  id                 String             @id @default(uuid()) 
+  workspaceId        String             @map("workspace_id") 
+  inquiryId          String             @map("inquiry_id") 
+  factoryId          String             @map("factory_id") 
+  reference          String             
+  sentAt             DateTime?          @map("sent_at") 
+  dueAt              DateTime?          @map("due_at") 
+  status             String             @default("DRAFT") 
+  notes              String?            
+  createdBy          String?            @map("created_by") 
+  createdAt          DateTime           @default(now()) @map("created_at") 
+  updatedAt          DateTime           @updatedAt @map("updated_at") 
+  workspace          Workspace          @relation(fields: [workspaceId], references: [id])
+  inquiry            Inquiry            @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  factory            Factory            @relation(fields: [factoryId], references: [id])
+  factoryQuotations  FactoryQuotation[]
+
+  @@unique([workspaceId, reference])
+  @@index([inquiryId, factoryId])
+  @@map("inquiry_rfqs")
+}
+
+model CostingTemplate {
+  id          String                  @id @default(uuid()) 
+  workspaceId String                  @map("workspace_id") 
+  categoryId  String?                 @map("category_id") 
+  name        String                  
+  description String?                 
+  version     Int                     @default(1)
+  isSystem    Boolean                 @default(false) @map("is_system")
+  isActive    Boolean                 @default(true) @map("is_active")
+  createdBy   String?                 @map("created_by") 
+  createdAt   DateTime                @default(now()) @map("created_at") 
+  updatedAt   DateTime                @updatedAt @map("updated_at") 
+  workspace   Workspace               @relation(fields: [workspaceId], references: [id])
+  category    ProductCategory?        @relation(fields: [categoryId], references: [id])
+  lines       CostingTemplateLine[]
+  sheets      CostingSheet[]
+
+  @@index([workspaceId, isActive])
+  @@map("costing_templates")
+}
+
+model CostingTemplateLine {
+  id           String           @id @default(uuid()) 
+  workspaceId  String           @map("workspace_id") 
+  templateId   String           @map("template_id") 
+  category     String           
+  label        String           
+  defaultUnit  String?          @map("default_unit") 
+  isRequired   Boolean          @default(false) @map("is_required")
+  sortOrder    Int              @default(0) @map("sort_order")
+  createdAt    DateTime         @default(now()) @map("created_at") 
+  workspace    Workspace        @relation(fields: [workspaceId], references: [id])
+  template     CostingTemplate  @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId, sortOrder])
+  @@map("costing_template_lines")
+}
+
+model CostingSheet {
+  id              String             @id @default(uuid()) 
+  workspaceId     String             @map("workspace_id") 
+  inquiryId       String             @map("inquiry_id") 
+  title           String?            
+  type            String             @default("INQUIRY") 
+  templateId      String?            @map("template_id") 
+  currentVersionNo Int               @default(1) @map("current_version_no")
+  createdBy       String?            @map("created_by") 
+  createdAt       DateTime           @default(now()) @map("created_at") 
+  updatedAt       DateTime           @updatedAt @map("updated_at") 
+  workspace       Workspace          @relation(fields: [workspaceId], references: [id])
+  inquiry         Inquiry            @relation(fields: [inquiryId], references: [id])
+  template        CostingTemplate?   @relation(fields: [templateId], references: [id])
+  versions        CostingVersion[]
+
+  @@index([workspaceId, inquiryId])
+  @@map("costing_sheets")
+}
+
+model CostingVersion {
+  id                   String              @id @default(uuid()) 
+  workspaceId          String              @map("workspace_id") 
+  costingSheetId       String              @map("costing_sheet_id") 
+  versionNo            Int                 @map("version_no")
+  currency             String              
+  quantity             Decimal?            
+  buyerTargetPrice     Decimal?            @map("buyer_target_price") 
+  factoryTargetPrice   Decimal?            @map("factory_target_price") 
+  subtotal             Decimal             @default(0) 
+  profitMarginPercent  Decimal?            @map("profit_margin_percent") 
+  finalFob             Decimal?            @map("final_fob") 
+  commissionPercent    Decimal?            @map("commission_percent") 
+  serviceCharge        Decimal?            @map("service_charge") 
+  status               String              @default("DRAFT") 
+  remarks              String?             
+  decisionNote         String?             @map("decision_note") 
+  createdBy            String?             @map("created_by") 
+  submittedAt          DateTime?           @map("submitted_at") 
+  approvedBy           String?             @map("approved_by") 
+  approvedAt           DateTime?           @map("approved_at") 
+  rejectedBy           String?             @map("rejected_by") 
+  rejectedAt           DateTime?           @map("rejected_at") 
+  createdAt            DateTime            @default(now()) @map("created_at") 
+  updatedAt            DateTime            @updatedAt @map("updated_at") 
+  workspace            Workspace           @relation(fields: [workspaceId], references: [id])
+  sheet                CostingSheet        @relation(fields: [costingSheetId], references: [id], onDelete: Cascade)
+  lines                CostingLine[]
+  quotationVersions    QuotationVersion[]
+
+  @@unique([costingSheetId, versionNo])
+  @@index([workspaceId, status])
+  @@map("costing_versions")
+}
+
+model CostingLine {
+  id               String        @id @default(uuid()) 
+  workspaceId      String        @map("workspace_id") 
+  costingVersionId String        @map("costing_version_id") 
+  category         String        
+  label            String        
+  consumption      Decimal?      
+  unit             String?       
+  unitCost         Decimal?      @map("unit_cost") 
+  amount           Decimal       @default(0) 
+  isIncluded       Boolean       @default(true) @map("is_included")
+  sortOrder        Int           @default(0) @map("sort_order")
+  notes            String?       
+  supplierId       String?       @map("supplier_id") 
+  createdAt        DateTime      @default(now()) @map("created_at") 
+  updatedAt        DateTime      @updatedAt @map("updated_at") 
+  workspace        Workspace     @relation(fields: [workspaceId], references: [id])
+  version          CostingVersion @relation(fields: [costingVersionId], references: [id], onDelete: Cascade)
+
+  @@index([costingVersionId, sortOrder])
+  @@map("costing_lines")
+}
+
+model Quotation {
+  id              String                   @id @default(uuid()) 
+  workspaceId     String                   @map("workspace_id") 
+  reference       String                   
+  inquiryId       String                   @map("inquiry_id") 
+  buyerId         String                   @map("buyer_id") 
+  currentVersionNo Int                     @default(1) @map("current_version_no")
+  createdBy       String?                  @map("created_by") 
+  createdAt       DateTime                 @default(now()) @map("created_at") 
+  updatedAt       DateTime                 @updatedAt @map("updated_at") 
+  workspace       Workspace                @relation(fields: [workspaceId], references: [id])
+  inquiry         Inquiry                  @relation(fields: [inquiryId], references: [id])
+  buyer           Buyer                    @relation(fields: [buyerId], references: [id])
+  versions        QuotationVersion[]
+  negotiations    QuotationNegotiation[]
+
+  @@unique([workspaceId, reference])
+  @@index([workspaceId, inquiryId])
+  @@map("quotations")
+}
+
+model QuotationVersion {
+  id                   String              @id @default(uuid()) 
+  workspaceId          String              @map("workspace_id") 
+  quotationId          String              @map("quotation_id") 
+  versionNo            Int                 @map("version_no")
+  quantity             Decimal?            
+  unitPrice            Decimal?            @map("unit_price") 
+  currency             String?             
+  incoterms            String?             
+  validityDate         DateTime?           @map("validity_date") 
+  submittedAt          DateTime?           @map("submitted_at") 
+  status               String              @default("DRAFT") 
+  buyerResponse        String?             @map("buyer_response") 
+  notes                String?             
+  sourceCostingVersionId String?           @map("source_costing_version_id") 
+  commissionPercent    Decimal?            @map("commission_percent") 
+  serviceCharge        Decimal?            @map("service_charge") 
+  marginPercent        Decimal?            @map("margin_percent") 
+  approvedBy           String?             @map("approved_by") 
+  approvedAt           DateTime?           @map("approved_at") 
+  decidedBy            String?             @map("decided_by") 
+  decidedAt            DateTime?           @map("decided_at") 
+  createdBy            String?             @map("created_by") 
+  createdAt            DateTime            @default(now()) @map("created_at") 
+  updatedAt            DateTime            @updatedAt @map("updated_at") 
+  workspace            Workspace           @relation(fields: [workspaceId], references: [id])
+  quotation            Quotation           @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  sourceCostingVersion CostingVersion?     @relation(fields: [sourceCostingVersionId], references: [id])
+  order                Order?
+
+  @@unique([quotationId, versionNo])
+  @@index([workspaceId, status])
+  @@map("quotation_versions")
+}
+
+model QuotationNegotiation {
+  id          String    @id @default(uuid()) 
+  workspaceId String    @map("workspace_id") 
+  quotationId String    @map("quotation_id") 
+  versionNo   Int?      @map("version_no")
+  stage       String?   
+  buyerTargetPrice Decimal? @map("buyer_target_price") 
+  quotedPrice Decimal?  @map("quoted_price") 
+  proposedPrice Decimal? @map("proposed_price") 
+  outcome     String?   
+  notes       String?   
+  occurredAt  DateTime  @map("occurred_at") 
+  createdBy   String?   @map("created_by") 
+  createdAt   DateTime  @default(now()) @map("created_at") 
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+
+  @@index([quotationId, occurredAt])
+  @@map("quotation_negotiations")
+}
+
+model FactoryQuotation {
+  id              String                    @id @default(uuid()) 
+  workspaceId     String                    @map("workspace_id") 
+  inquiryId       String                    @map("inquiry_id") 
+  rfqId           String?                   @map("rfq_id") 
+  factoryId       String                    @map("factory_id") 
+  reference       String                    
+  currentVersionNo Int                      @default(1) @map("current_version_no")
+  createdBy       String?                   @map("created_by") 
+  createdAt       DateTime                  @default(now()) @map("created_at") 
+  updatedAt       DateTime                  @updatedAt @map("updated_at") 
+  workspace       Workspace                 @relation(fields: [workspaceId], references: [id])
+  inquiry         Inquiry                   @relation(fields: [inquiryId], references: [id])
+  rfq             InquiryRfq?               @relation(fields: [rfqId], references: [id])
+  factory         Factory                   @relation(fields: [factoryId], references: [id])
+  versions        FactoryQuotationVersion[]
+
+  @@unique([workspaceId, reference])
+  @@index([inquiryId, factoryId])
+  @@map("factory_quotations")
+}
+
+model FactoryQuotationVersion {
+  id                 String           @id @default(uuid()) 
+  workspaceId        String           @map("workspace_id") 
+  factoryQuotationId String           @map("factory_quotation_id") 
+  versionNo          Int              @map("version_no")
+  fobPrice           Decimal          @map("fob_price") 
+  currency           String           @map("currency") 
+  moq                Decimal?         
+  leadTimeDays       Int?             @map("lead_time_days")
+  capacityNotes      String?          @map("capacity_notes") 
+  validUntil         DateTime?        @map("valid_until") 
+  status             String           @default("RECEIVED") 
+  notes              String?          
+  receivedAt         DateTime?        @map("received_at") 
+  documentId         String?          @map("document_id") 
+  createdBy          String?          @map("created_by") 
+  createdAt          DateTime         @default(now()) @map("created_at") 
+  updatedAt          DateTime         @updatedAt @map("updated_at") 
+  workspace          Workspace        @relation(fields: [workspaceId], references: [id])
+  factoryQuotation   FactoryQuotation @relation(fields: [factoryQuotationId], references: [id], onDelete: Cascade)
+  productionOrders   ProductionOrder[]
+
+  @@unique([factoryQuotationId, versionNo])
+  @@map("factory_quotation_versions")
+}
+
+model Order {
+  id                        String              @id @default(uuid()) 
+  workspaceId               String              @map("workspace_id") 
+  orderNo                   String              @map("order_no") 
+  buyerId                   String              @map("buyer_id") 
+  buyerPoNo                 String?             @map("buyer_po_no") 
+  styleId                   String?             @map("style_id") 
+  styleNo                   String?             @map("style_no") 
+  styleName                 String?             @map("style_name") 
+  description               String?             
+  categoryId                String?             @map("category_id") 
+  quantity                  Decimal             
+  unitPrice                 Decimal?            @map("unit_price") 
+  currency                  String              
+  orderValue                Decimal?            @map("order_value") 
+  deliveryDate              DateTime?           @map("delivery_date") 
+  shipmentDate              DateTime?           @map("shipment_date") 
+  paymentTerms              String?             @map("payment_terms") 
+  incoterms                 String?             
+  orderConfirmationDate     DateTime?           @map("order_confirmation_date") 
+  status                    String              @default("DRAFT") 
+  sourceInquiryId           String?             @map("source_inquiry_id") 
+  sourceQuotationVersionId  String?             @unique @map("source_quotation_version_id") 
+  assignedMerchandiserId    String              @map("assigned_merchandiser_id") 
+  createdBy                 String?             @map("created_by") 
+  createdAt                 DateTime            @default(now()) @map("created_at") 
+  updatedAt                 DateTime            @updatedAt @map("updated_at") 
+  workspace                 Workspace           @relation(fields: [workspaceId], references: [id])
+  buyer                     Buyer               @relation(fields: [buyerId], references: [id])
+  style                     Style?              @relation(fields: [styleId], references: [id])
+  category                  ProductCategory?    @relation(fields: [categoryId], references: [id])
+  sourceQuotationVersion    QuotationVersion?   @relation(fields: [sourceQuotationVersionId], references: [id])
+  revisions                 OrderRevision[]
+  breakdowns                OrderBreakdown[]
+  productionOrders          ProductionOrder[]
+  tnaPlans                  TnaPlan[]
+  tnaActivities             TnaActivity[]
+  followUpEntries           FollowUpEntry[]
+  approvalRequests          ApprovalRequest[]
+  samples                   Sample[]
+  labDips                   LabDip[]
+  fabricBookings            FabricBooking[]
+  trimBookings              TrimBooking[]
+  productionPlans           ProductionPlan[]
+  productionDailyReports    ProductionDailyReport[]
+  qualityInspections        QualityInspection[]
+  qualityDefects            QualityDefect[]
+  shipments                 Shipment[]
+  shipmentAllocations       ShipmentAllocation[]
+  shipmentExceptions        ShipmentException[]
+  commercialInvoices        CommercialInvoice[]
+  paymentReceipts           PaymentReceipt[]
+
+  @@unique([workspaceId, orderNo])
+  @@index([workspaceId, buyerPoNo])
+  @@index([workspaceId, status])
+  @@index([workspaceId, deliveryDate])
+  @@map("orders")
+}
+
+model OrderRevision {
+  id          String    @id @default(uuid()) 
+  workspaceId String    @map("workspace_id") 
+  orderId     String    @map("order_id") 
+  revisionNo  Int       @map("revision_no")
+  changeType  String    @map("change_type") 
+  fieldName   String?   @map("field_name") 
+  previousValue String? @map("previous_value") 
+  newValue    String?   @map("new_value") 
+  reason      String?   
+  effectiveAt DateTime? @map("effective_at") 
+  createdBy   String?   @map("created_by") 
+  createdAt   DateTime  @default(now()) @map("created_at") 
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, revisionNo, fieldName])
+  @@map("order_revisions")
+}
+
+model OrderBreakdown {
+  id          String    @id @default(uuid()) 
+  workspaceId String    @map("workspace_id") 
+  orderId     String    @map("order_id") 
+  color       String    @default("") 
+  size        String    @default("") 
+  quantity    Decimal   
+  createdAt   DateTime  @default(now()) @map("created_at") 
+  updatedAt   DateTime  @updatedAt @map("updated_at") 
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, color, size])
+  @@map("order_breakdowns")
+}
+
+model ProductionOrder {
+  id                             String                    @id @default(uuid()) 
+  workspaceId                    String                    @map("workspace_id") 
+  orderId                        String                    @map("order_id") 
+  productionOrderNo              String                    @map("production_order_no") 
+  factoryId                      String                    @map("factory_id") 
+  factoryPoNo                    String?                   @map("factory_po_no") 
+  factoryStyleNo                 String?                   @map("factory_style_no") 
+  quantity                       Decimal                   
+  unitPrice                      Decimal?                  @map("unit_price") 
+  currency                       String?                   
+  deliveryDate                   DateTime?                 @map("delivery_date") 
+  shipmentDate                   DateTime?                 @map("shipment_date") 
+  status                         String                    @default("PLANNED") 
+  sourceFactoryQuotationVersionId String?                  @map("source_factory_quotation_version_id") 
+  assignedMerchandiserId         String?                   @map("assigned_merchandiser_id") 
+  createdBy                      String?                   @map("created_by") 
+  createdAt                      DateTime                  @default(now()) @map("created_at") 
+  updatedAt                      DateTime                  @updatedAt @map("updated_at") 
+  workspace                      Workspace                 @relation(fields: [workspaceId], references: [id])
+  order                          Order                     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  factory                        Factory                   @relation(fields: [factoryId], references: [id])
+  sourceFactoryQuotationVersion  FactoryQuotationVersion?  @relation(fields: [sourceFactoryQuotationVersionId], references: [id])
+  tnaPlan                        TnaPlan?
+  tnaActivities                  TnaActivity[]
+  followUpEntries                FollowUpEntry[]
+  approvalRequests               ApprovalRequest[]
+  samples                        Sample[]
+  labDips                        LabDip[]
+  fabricBookings                 FabricBooking[]
+  trimBookings                   TrimBooking[]
+  productionPlan                 ProductionPlan?
+  productionDailyReports         ProductionDailyReport[]
+  qualityInspections             QualityInspection[]
+  qualityDefects                 QualityDefect[]
+  shipmentAllocations            ShipmentAllocation[]
+
+  @@unique([workspaceId, productionOrderNo])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, factoryId])
+  @@index([workspaceId, status])
+  @@map("production_orders")
+}
+
+// ---------------------------------------------------------------------------
+// Documents and timeline
+// ---------------------------------------------------------------------------
+
+model Document {
+  id             String            @id @default(uuid()) 
+  workspaceId    String            @map("workspace_id") 
+  category       String            
+  title          String            
+  description    String?           
+  isConfidential Boolean           @default(false) @map("is_confidential")
+  createdBy      String?           @map("created_by") 
+  createdAt      DateTime          @default(now()) @map("created_at") 
+  updatedAt      DateTime          @updatedAt @map("updated_at") 
+  workspace      Workspace         @relation(fields: [workspaceId], references: [id])
+  versions       DocumentVersion[]
+  links          DocumentLink[]
+
+  @@index([workspaceId, category])
+  @@index([workspaceId, title])
+  @@map("documents")
+}
+
+model DocumentVersion {
+  id               String   @id @default(uuid()) 
+  workspaceId      String   @map("workspace_id") 
+  documentId       String   @map("document_id") 
+  versionNo        Int      @map("version_no")
+  fileName         String   @map("file_name") 
+  originalFileName String?  @map("original_file_name") 
+  mimeType         String   @map("mime_type") 
+  sizeBytes        BigInt   @map("size_bytes")
+  storageKey       String   @map("storage_key") 
+  checksumSha256   String?  @map("checksum_sha256") 
+  content          Bytes?
+  uploadedBy       String?  @map("uploaded_by") 
+  uploadedAt       DateTime @default(now()) @map("uploaded_at") 
+  changeNote       String?  @map("change_note") 
+  scanStatus       String   @default("PENDING") @map("scan_status") 
+  workspace        Workspace @relation(fields: [workspaceId], references: [id])
+  document         Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, versionNo])
+  @@index([workspaceId, documentId])
+  @@map("document_versions")
+}
+
+model DocumentLink {
+  id          String    @id @default(uuid()) 
+  workspaceId String    @map("workspace_id") 
+  documentId  String    @map("document_id") 
+  targetType  String    @map("target_type") 
+  targetId    String    @map("target_id") 
+  linkedBy    String?   @map("linked_by") 
+  linkedAt    DateTime  @default(now()) @map("linked_at") 
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  document    Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, targetType, targetId])
+  @@index([targetType, targetId])
+  @@index([documentId])
+  @@map("document_links")
+}
+
+model TimelineEvent {
+  id               String    @id @default(uuid()) 
+  workspaceId      String    @map("workspace_id") 
+  inquiryId        String?   @map("inquiry_id") 
+  orderId          String?   @map("order_id") 
+  productionOrderId String?  @map("production_order_id") 
+  eventType        String    @map("event_type") 
+  title            String    
+  summary          String?   
+  entityType       String?   @map("entity_type") 
+  entityId         String?   @map("entity_id") 
+  occurredAt       DateTime  @default(now()) @map("occurred_at") 
+  actorUserId      String?   @map("actor_user_id") 
+  metadata         Json?     
+  createdAt        DateTime  @default(now()) @map("created_at") 
+  workspace        Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@index([orderId, occurredAt])
+  @@index([productionOrderId, occurredAt])
+  @@index([inquiryId, occurredAt])
+  @@map("timeline_events")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 - T&A templates, plans, activities, daily follow-ups
+// ---------------------------------------------------------------------------
+
+model TnaTemplate {
+  id          String            @id @default(uuid()) 
+  workspaceId String            @map("workspace_id") 
+  categoryId  String?           @map("category_id") 
+  name        String            
+  description String?           
+  isSystem    Boolean           @default(false) @map("is_system")
+  isActive    Boolean           @default(true) @map("is_active")
+  createdBy   String?           @map("created_by") 
+  createdAt   DateTime          @default(now()) @map("created_at") 
+  updatedAt   DateTime          @updatedAt @map("updated_at") 
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id])
+  category    ProductCategory?  @relation(fields: [categoryId], references: [id])
+  lines       TnaTemplateLine[]
+  plans       TnaPlan[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, categoryId, isActive])
+  @@map("tna_templates")
+}
+
+model TnaTemplateLine {
+  id                    String         @id @default(uuid()) 
+  workspaceId           String         @map("workspace_id") 
+  templateId            String         @map("template_id") 
+  code                  String         
+  name                  String         
+  section               String         
+  department            String         @default("MERCHANDISING") 
+  offsetDays            Int            @default(0) @map("offset_days")
+  offsetBasis           TnaOffsetBasis @default(SHIPMENT_DATE) @map("offset_basis")
+  durationDays          Int            @default(1) @map("duration_days")
+  isCritical            Boolean        @default(false) @map("is_critical")
+  requiresBuyerApproval Boolean        @default(false) @map("requires_buyer_approval")
+  defaultPriority       TnaPriority    @default(MEDIUM) @map("default_priority")
+  dependsOnCodes        String        @default("[]") @map("depends_on_codes")
+  sortOrder             Int            @default(1) @map("sort_order")
+  createdAt             DateTime       @default(now()) @map("created_at") 
+  updatedAt             DateTime       @updatedAt @map("updated_at") 
+  workspace             Workspace      @relation(fields: [workspaceId], references: [id])
+  template              TnaTemplate    @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, code])
+  @@index([workspaceId, templateId])
+  @@map("tna_template_lines")
+}
+
+model TnaPlan {
+  id                String         @id @default(uuid()) 
+  workspaceId       String         @map("workspace_id") 
+  productionOrderId String         @unique @map("production_order_id") 
+  orderId           String         @map("order_id") 
+  templateId        String?        @map("template_id") 
+  templateName      String         @map("template_name") 
+  anchorDate        DateTime       @map("anchor_date") 
+  shipmentDate      DateTime?      @map("shipment_date") 
+  deliveryDate      DateTime?      @map("delivery_date") 
+  generatedBy       String?        @map("generated_by") 
+  createdAt         DateTime       @default(now()) @map("created_at") 
+  updatedAt         DateTime       @updatedAt @map("updated_at") 
+  workspace         Workspace      @relation(fields: [workspaceId], references: [id])
+  productionOrder   ProductionOrder @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  template          TnaTemplate?   @relation(fields: [templateId], references: [id])
+  activities        TnaActivity[]
+
+  @@index([workspaceId, orderId])
+  @@map("tna_plans")
+}
+
+model TnaActivity {
+  id                    String            @id @default(uuid()) 
+  workspaceId           String            @map("workspace_id") 
+  planId                String            @map("plan_id") 
+  productionOrderId     String            @map("production_order_id") 
+  orderId               String            @map("order_id") 
+  templateLineId        String?           @map("template_line_id") 
+  code                  String            
+  name                  String            
+  section               String            
+  department            String            @default("MERCHANDISING") 
+  sortOrder             Int               @default(1) @map("sort_order")
+  plannedDate           DateTime?         @map("planned_date") 
+  revisedDate           DateTime?         @map("revised_date") 
+  actualDate            DateTime?         @map("actual_date") 
+  responsibleUserId     String?           @map("responsible_user_id") 
+  status                TnaActivityStatus @default(NOT_STARTED)
+  priority              TnaPriority       @default(MEDIUM)
+  isCritical            Boolean           @default(false) @map("is_critical")
+  delayReason           String?           @map("delay_reason") 
+  remarks               String?           
+  attachmentDocumentId  String?           @map("attachment_document_id") 
+  buyerApprovalState    TnaApprovalState  @default(NOT_REQUIRED) @map("buyer_approval_state")
+  dependsOnCodes        String        @default("[]") @map("depends_on_codes")
+  durationDays          Int               @default(1) @map("duration_days")
+  createdAt             DateTime          @default(now()) @map("created_at") 
+  updatedAt             DateTime          @updatedAt @map("updated_at") 
+  workspace             Workspace         @relation(fields: [workspaceId], references: [id])
+  plan                  TnaPlan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  productionOrder       ProductionOrder   @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  order                 Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changes               TnaActivityChange[]
+
+  @@unique([planId, code])
+  @@index([workspaceId, orderId, sortOrder])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, plannedDate])
+  @@map("tna_activities")
+}
+
+model TnaActivityChange {
+  id          String    @id @default(uuid()) 
+  workspaceId String    @map("workspace_id") 
+  activityId  String    @map("activity_id") 
+  changedBy   String?   @map("changed_by") 
+  changeType  String    @map("change_type") 
+  beforeData  Json?     @map("before_data") 
+  afterData   Json?     @map("after_data") 
+  note        String?   
+  createdAt   DateTime  @default(now()) @map("created_at") 
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  activity    TnaActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, activityId, createdAt])
+  @@map("tna_activity_changes")
+}
+
+model FollowUpEntry {
+  id                   String         @id @default(uuid()) 
+  workspaceId          String         @map("workspace_id") 
+  orderId              String         @map("order_id") 
+  productionOrderId    String?        @map("production_order_id") 
+  buyerId              String?        @map("buyer_id") 
+  factoryId            String?        @map("factory_id") 
+  category             String         
+  subject              String         
+  discussion           String         
+  personContacted      String?        @map("person_contacted") 
+  nextAction           String?        @map("next_action") 
+  nextFollowUpDate     DateTime?      @map("next_follow_up_date") 
+  responsibleUserId    String?        @map("responsible_user_id") 
+  attachmentDocumentId String?        @map("attachment_document_id") 
+  occurredAt           DateTime       @default(now()) @map("occurred_at") 
+  createdBy            String?        @map("created_by") 
+  createdAt            DateTime       @default(now()) @map("created_at") 
+  supersedesId         String?        @unique @map("supersedes_id") 
+  workspace            Workspace      @relation(fields: [workspaceId], references: [id])
+  order                Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder      ProductionOrder? @relation(fields: [productionOrderId], references: [id])
+  supersedes           FollowUpEntry? @relation("FollowUpSupersession", fields: [supersedesId], references: [id])
+  supersededBy         FollowUpEntry? @relation("FollowUpSupersession")
+
+  @@index([workspaceId, orderId, occurredAt])
+  @@index([workspaceId, nextFollowUpDate])
+  @@map("follow_up_entries")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 - Notifications, preferences, reminder rules and jobs
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id                String               @id @default(uuid()) 
+  workspaceId       String               @map("workspace_id") 
+  userId            String               @map("user_id") 
+  type              String               
+  severity          NotificationSeverity @default(INFO)
+  title             String               
+  body              String               
+  entityType        String?              @map("entity_type") 
+  entityId          String?              @map("entity_id") 
+  orderId           String?              @map("order_id") 
+  productionOrderId String?              @map("production_order_id") 
+  actionUrl         String?              @map("action_url") 
+  dedupeKey         String               @map("dedupe_key") 
+  readAt            DateTime?            @map("read_at") 
+  createdAt         DateTime             @default(now()) @map("created_at") 
+  workspace         Workspace            @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, userId, dedupeKey])
+  @@index([workspaceId, userId, readAt])
+  @@index([workspaceId, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id                 String    @id @default(uuid()) 
+  workspaceId        String    @map("workspace_id") 
+  userId             String    @map("user_id") 
+  inAppEnabled       Boolean   @default(true) @map("in_app_enabled")
+  emailEnabled       Boolean   @default(false) @map("email_enabled")
+  whatsappEnabled    Boolean   @default(false) @map("whatsapp_enabled")
+  remindersEnabled   Boolean   @default(true) @map("reminders_enabled")
+  escalationsEnabled Boolean   @default(true) @map("escalations_enabled")
+  dailyDigestEnabled Boolean   @default(false) @map("daily_digest_enabled")
+  digestHour         Int       @default(8) @map("digest_hour")
+  createdAt          DateTime  @default(now()) @map("created_at") 
+  updatedAt          DateTime  @updatedAt @map("updated_at") 
+  workspace          Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, userId])
+  @@map("notification_preferences")
+}
+
+model ReminderRule {
+  id                 String          @id @default(uuid()) 
+  workspaceId        String          @map("workspace_id") 
+  name               String          
+  ruleType           ReminderRuleType @map("rule_type")
+  offsetDays         Int             @default(0) @map("offset_days")
+  inAppEnabled       Boolean         @default(true) @map("in_app_enabled")
+  emailEnabled       Boolean         @default(false) @map("email_enabled")
+  whatsappEnabled    Boolean         @default(false) @map("whatsapp_enabled")
+  escalateToManagers Boolean         @default(false) @map("escalate_to_managers")
+  isActive           Boolean         @default(true) @map("is_active")
+  isSystem           Boolean         @default(false) @map("is_system")
+  createdBy          String?         @map("created_by") 
+  createdAt          DateTime        @default(now()) @map("created_at") 
+  updatedAt          DateTime        @updatedAt @map("updated_at") 
+  workspace          Workspace       @relation(fields: [workspaceId], references: [id])
+  deliveries         NotificationDelivery[]
+
+  @@unique([workspaceId, ruleType, offsetDays, name])
+  @@index([workspaceId, isActive])
+  @@map("reminder_rules")
+}
+
+model NotificationDelivery {
+  id            String                     @id @default(uuid()) 
+  workspaceId   String                     @map("workspace_id") 
+  ruleId        String?                    @map("rule_id") 
+  channel       NotificationChannel        @default(IN_APP)
+  status        NotificationDeliveryStatus @default(PENDING)
+  entityType    String                     @map("entity_type") 
+  entityId      String                     @map("entity_id") 
+  recipientUserId String                   @map("recipient_user_id") 
+  bucketKey     String                     @map("bucket_key") 
+  dedupeKey     String                     @unique @map("dedupe_key") 
+  notificationId String?                   @unique @map("notification_id") 
+  attempts      Int                        @default(0)
+  error         String?                    
+  payload       Json?                      
+  nextAttemptAt DateTime?                  @map("next_attempt_at") 
+  processedAt   DateTime?                  @map("processed_at") 
+  createdAt     DateTime                   @default(now()) @map("created_at") 
+  workspace     Workspace                  @relation(fields: [workspaceId], references: [id])
+  rule          ReminderRule?              @relation(fields: [ruleId], references: [id])
+
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, entityType, entityId])
+  @@map("notification_deliveries")
+}
+
+model NotificationDigest {
+  id              String    @id @default(uuid()) 
+  workspaceId     String    @map("workspace_id") 
+  userId          String    @map("user_id") 
+  digestDate      DateTime  @map("digest_date") 
+  notificationCount Int     @default(0) @map("notification_count")
+  status          String    @default("SENT") 
+  sentAt          DateTime? @map("sent_at") 
+  createdAt       DateTime  @default(now()) @map("created_at") 
+  workspace       Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, userId, digestDate])
+  @@map("notification_digests")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4 - Samples, buyer approvals, lab dips, fabric/trims and storage usage
+// ---------------------------------------------------------------------------
+
+enum SampleCategory {
+  DEVELOPMENT
+  PROTO
+  FIT
+  SIZE_SET
+  SALESMAN
+  PHOTO
+  PP
+  TOP
+  SHIPMENT
+  REFERENCE
+}
+
+enum SampleStatus {
+  REQUESTED
+  IN_DEVELOPMENT
+  SUBMITTED
+  APPROVAL_PENDING
+  APPROVED
+  REJECTED
+  REVISION_REQUESTED
+  RESUBMITTED
+  CANCELLED
+}
+
+enum ApprovalType {
+  PRICE
+  FABRIC
+  LAB_DIP
+  TRIM
+  ARTWORK
+  PRINT
+  EMBROIDERY
+  FIT_SAMPLE
+  SIZE_SET
+  PP_SAMPLE
+  SHIPMENT_SAMPLE
+  OTHER
+}
+
+enum ApprovalRequestStatus {
+  DRAFT_REQUEST
+  PENDING
+  APPROVED
+  REJECTED
+  WAIVED
+  EXPIRED
+}
+
+enum LabDipStatus {
+  PENDING
+  SUBMITTED
+  APPROVED
+  REJECTED
+  REVISION_REQUESTED
+  CANCELLED
+}
+
+enum LabDipRoundStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  REVISION_REQUESTED
+}
+
+enum MaterialBookingStatus {
+  PLANNED
+  BOOKED
+  IN_PRODUCTION
+  IN_TRANSIT
+  PARTIAL_DELIVERED
+  DELIVERED
+  SHORT
+  CANCELLED
+}
+
+enum MaterialProcessStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  PASSED
+  FAILED
+  WAIVED
+}
+
+enum TrimCategory {
+  ZIPPER
+  BUTTON
+  ELASTIC
+  LABEL
+  THREAD
+  POLYBAG
+  CARTON
+  HANGTAG
+  DRAWCORD
+  BUCKLE
+  GUM_TAPE
+  PP_BELT
+  ROPE
+  OTHER
+}
+
+model ApprovalRequest {
+  id                 String                @id @default(uuid()) 
+  workspaceId        String                @map("workspace_id") 
+  approvalNo         String                @map("approval_no") 
+  orderId            String                @map("order_id") 
+  productionOrderId  String?               @map("production_order_id") 
+  sampleId           String?               @map("sample_id") 
+  sampleRevisionId   String?               @unique @map("sample_revision_id") 
+  labDipId           String?               @map("lab_dip_id") 
+  labDipRoundId      String?               @unique @map("lab_dip_round_id") 
+  fabricBookingId    String?               @unique @map("fabric_booking_id") 
+  trimBookingId      String?               @unique @map("trim_booking_id") 
+  type               ApprovalType
+  title              String                
+  description        String?               
+  status             ApprovalRequestStatus @default(DRAFT_REQUEST)
+  deadline           DateTime?             
+  submittedAt        DateTime?             @map("submitted_at") 
+  decidedAt          DateTime?             @map("decided_at") 
+  buyerComments      String?               @map("buyer_comments") 
+  rejectionReason    String?               @map("rejection_reason") 
+  responsibleUserId  String?               @map("responsible_user_id") 
+  createdBy          String?               @map("created_by") 
+  createdAt          DateTime              @default(now()) @map("created_at") 
+  updatedAt          DateTime              @updatedAt @map("updated_at") 
+  workspace          Workspace             @relation(fields: [workspaceId], references: [id])
+  order              Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder    ProductionOrder?      @relation(fields: [productionOrderId], references: [id], onDelete: SetNull)
+  sample             Sample?               @relation(fields: [sampleId], references: [id], onDelete: SetNull)
+  sampleRevision     SampleRevision?       @relation("ApprovalSampleRevision", fields: [sampleRevisionId], references: [id], onDelete: SetNull)
+  labDip             LabDip?               @relation(fields: [labDipId], references: [id], onDelete: SetNull)
+  labDipRound        LabDipRound?          @relation("ApprovalLabDipRound", fields: [labDipRoundId], references: [id], onDelete: SetNull)
+  fabricBooking      FabricBooking?        @relation("ApprovalFabricBooking", fields: [fabricBookingId], references: [id], onDelete: SetNull)
+  trimBooking        TrimBooking?          @relation("ApprovalTrimBooking", fields: [trimBookingId], references: [id], onDelete: SetNull)
+  submissions        ApprovalSubmission[]
+
+  @@unique([workspaceId, approvalNo])
+  @@index([workspaceId, status, deadline])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, type])
+  @@map("approval_requests")
+}
+
+model ApprovalSubmission {
+  id                String                @id @default(uuid()) 
+  workspaceId       String                @map("workspace_id") 
+  approvalRequestId String                @map("approval_request_id") 
+  revisionNo        Int                   @map("revision_no")
+  action            String                
+  status            ApprovalRequestStatus
+  deadline          DateTime?             
+  comments          String?               
+  reason            String?               
+  actorUserId       String?               @map("actor_user_id") 
+  createdAt         DateTime              @default(now()) @map("created_at") 
+  workspace         Workspace             @relation(fields: [workspaceId], references: [id])
+  approvalRequest   ApprovalRequest       @relation(fields: [approvalRequestId], references: [id], onDelete: Cascade)
+
+  @@unique([approvalRequestId, revisionNo])
+  @@index([workspaceId, approvalRequestId, createdAt])
+  @@map("approval_submissions")
+}
+
+model Sample {
+  id                String              @id @default(uuid()) 
+  workspaceId       String              @map("workspace_id") 
+  sampleNo          String              @map("sample_no") 
+  orderId           String              @map("order_id") 
+  productionOrderId String?             @map("production_order_id") 
+  category          SampleCategory
+  title             String              
+  responsibleUserId String?             @map("responsible_user_id") 
+  status            SampleStatus        @default(REQUESTED)
+  currentRevisionNo Int                 @default(1) @map("current_revision_no")
+  createdBy         String?             @map("created_by") 
+  createdAt         DateTime            @default(now()) @map("created_at") 
+  updatedAt         DateTime            @updatedAt @map("updated_at") 
+  workspace         Workspace           @relation(fields: [workspaceId], references: [id])
+  order             Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder   ProductionOrder?    @relation(fields: [productionOrderId], references: [id], onDelete: SetNull)
+  revisions         SampleRevision[]
+  approvalRequests  ApprovalRequest[]
+
+  @@unique([workspaceId, sampleNo])
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, category])
+  @@map("samples")
+}
+
+model SampleRevision {
+  id                String             @id @default(uuid()) 
+  workspaceId       String             @map("workspace_id") 
+  sampleId          String             @map("sample_id") 
+  revisionNo        Int                @map("revision_no")
+  status            SampleStatus       @default(REQUESTED)
+  requestDate       DateTime?          @map("request_date") 
+  dueDate           DateTime?          @map("due_date") 
+  completionDate    DateTime?          @map("completion_date") 
+  submissionDate    DateTime?          @map("submission_date") 
+  resubmissionDate  DateTime?          @map("resubmission_date") 
+  size              String?            
+  quantity          Int?
+  sampleRoom        String?            @map("sample_room") 
+  courier           String?            
+  trackingNo        String?            @map("tracking_no") 
+  buyerComments     String?            @map("buyer_comments") 
+  rejectionReason   String?            @map("rejection_reason") 
+  revisionReason    String?            @map("revision_reason") 
+  createdBy         String?            @map("created_by") 
+  createdAt         DateTime           @default(now()) @map("created_at") 
+  updatedAt         DateTime           @updatedAt @map("updated_at") 
+  workspace         Workspace          @relation(fields: [workspaceId], references: [id])
+  sample            Sample             @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  approvalRequest   ApprovalRequest?   @relation("ApprovalSampleRevision")
+
+  @@unique([sampleId, revisionNo])
+  @@index([workspaceId, status, dueDate])
+  @@map("sample_revisions")
+}
+
+model LabDip {
+  id                String          @id @default(uuid()) 
+  workspaceId       String          @map("workspace_id") 
+  labDipNo          String          @map("lab_dip_no") 
+  orderId           String          @map("order_id") 
+  productionOrderId String?         @map("production_order_id") 
+  fabricBookingId   String?         @map("fabric_booking_id") 
+  supplierId        String?         @map("supplier_id") 
+  colorName         String          @map("color_name") 
+  colorCode         String?         @map("color_code") 
+  targetDate        DateTime?       @map("target_date") 
+  status            LabDipStatus    @default(PENDING)
+  currentRoundNo    Int             @default(0) @map("current_round_no")
+  responsibleUserId String?         @map("responsible_user_id") 
+  remarks           String?         
+  createdBy         String?         @map("created_by") 
+  createdAt         DateTime        @default(now()) @map("created_at") 
+  updatedAt         DateTime        @updatedAt @map("updated_at") 
+  workspace         Workspace       @relation(fields: [workspaceId], references: [id])
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder   ProductionOrder? @relation(fields: [productionOrderId], references: [id], onDelete: SetNull)
+  fabricBooking     FabricBooking?  @relation(fields: [fabricBookingId], references: [id], onDelete: SetNull)
+  supplier          Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  rounds            LabDipRound[]
+  approvalRequests  ApprovalRequest[]
+
+  @@unique([workspaceId, labDipNo])
+  @@index([workspaceId, status, targetDate])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, fabricBookingId])
+  @@map("lab_dips")
+}
+
+model LabDipRound {
+  id               String            @id @default(uuid()) 
+  workspaceId      String            @map("workspace_id") 
+  labDipId         String            @map("lab_dip_id") 
+  roundNo          Int               @map("round_no")
+  status           LabDipRoundStatus @default(SUBMITTED)
+  submittedDate    DateTime?         @map("submitted_date") 
+  buyerComments    String?           @map("buyer_comments") 
+  rejectionReason  String?           @map("rejection_reason") 
+  createdBy        String?           @map("created_by") 
+  createdAt        DateTime          @default(now()) @map("created_at") 
+  updatedAt        DateTime          @updatedAt @map("updated_at") 
+  workspace        Workspace         @relation(fields: [workspaceId], references: [id])
+  labDip           LabDip            @relation(fields: [labDipId], references: [id], onDelete: Cascade)
+  approvalRequest  ApprovalRequest?  @relation("ApprovalLabDipRound")
+
+  @@unique([labDipId, roundNo])
+  @@index([workspaceId, status])
+  @@map("lab_dip_rounds")
+}
+
+model FabricBooking {
+  id                    String                @id @default(uuid()) 
+  workspaceId           String                @map("workspace_id") 
+  fabricBookingNo       String                @map("fabric_booking_no") 
+  orderId               String                @map("order_id") 
+  productionOrderId     String                @map("production_order_id") 
+  supplierId            String?               @map("supplier_id") 
+  fabricName            String                @map("fabric_name") 
+  composition           String?               
+  construction          String?               
+  gsm                   Decimal?              
+  color                 String?               
+  consumptionPerPiece   Decimal?              @map("consumption_per_piece") 
+  requiredQuantity      Decimal               @map("required_quantity") 
+  unit                  String                
+  bookingDate           DateTime?             @map("booking_date") 
+  requiredInHouseDate   DateTime?             @map("required_in_house_date") 
+  labDipRequired        Boolean               @default(false) @map("lab_dip_required")
+  bulkDyeingStatus      MaterialProcessStatus @default(NOT_STARTED) @map("bulk_dyeing_status")
+  testingStatus         MaterialProcessStatus @default(NOT_STARTED) @map("testing_status")
+  testingDate           DateTime?             @map("testing_date") 
+  inspectionStatus      MaterialProcessStatus @default(NOT_STARTED) @map("inspection_status")
+  inspectionDate        DateTime?             @map("inspection_date") 
+  inHouseDate           DateTime?             @map("in_house_date") 
+  status                MaterialBookingStatus @default(PLANNED)
+  responsibleUserId     String?               @map("responsible_user_id") 
+  remarks               String?               
+  createdBy             String?               @map("created_by") 
+  createdAt             DateTime              @default(now()) @map("created_at") 
+  updatedAt             DateTime              @updatedAt @map("updated_at") 
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id])
+  order                 Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder       ProductionOrder       @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  supplier              Supplier?             @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  deliveries            FabricDelivery[]
+  labDips               LabDip[]
+  approvalRequest       ApprovalRequest?      @relation("ApprovalFabricBooking")
+  qualityInspections    QualityInspection[]   @relation("InspectionFabricBooking")
+
+  @@unique([workspaceId, fabricBookingNo])
+  @@index([workspaceId, status])
+  @@index([workspaceId, requiredInHouseDate])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, supplierId])
+  @@map("fabric_bookings")
+}
+
+model FabricDelivery {
+  id               String        @id @default(uuid()) 
+  workspaceId      String        @map("workspace_id") 
+  fabricBookingId  String        @map("fabric_booking_id") 
+  deliveryDate     DateTime      @map("delivery_date") 
+  receivedQuantity Decimal       @map("received_quantity") 
+  acceptedQuantity Decimal       @map("accepted_quantity") 
+  rejectedQuantity Decimal       @map("rejected_quantity") 
+  referenceNo      String?       @map("reference_no") 
+  rejectedReason   String?       @map("rejected_reason") 
+  remarks          String?       
+  recordedBy       String?       @map("recorded_by") 
+  createdAt        DateTime      @default(now()) @map("created_at") 
+  workspace        Workspace     @relation(fields: [workspaceId], references: [id])
+  fabricBooking    FabricBooking @relation(fields: [fabricBookingId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, fabricBookingId, deliveryDate])
+  @@map("fabric_deliveries")
+}
+
+model TrimBooking {
+  id                  String                @id @default(uuid()) 
+  workspaceId         String                @map("workspace_id") 
+  trimBookingNo       String                @map("trim_booking_no") 
+  orderId             String                @map("order_id") 
+  productionOrderId   String                @map("production_order_id") 
+  supplierId          String?               @map("supplier_id") 
+  trimCategory        TrimCategory          @map("trim_category")
+  itemName            String                @map("item_name") 
+  description         String?               
+  requiredQuantity    Decimal               @map("required_quantity") 
+  unit                String                
+  bookingDate         DateTime?             @map("booking_date") 
+  requiredInHouseDate DateTime?             @map("required_in_house_date") 
+  productionStatus    MaterialProcessStatus @default(NOT_STARTED) @map("production_status")
+  inspectionStatus    MaterialProcessStatus @default(NOT_STARTED) @map("inspection_status")
+  inspectionDate      DateTime?             @map("inspection_date") 
+  inHouseDate         DateTime?             @map("in_house_date") 
+  status              MaterialBookingStatus @default(PLANNED)
+  responsibleUserId   String?               @map("responsible_user_id") 
+  remarks             String?               
+  createdBy           String?               @map("created_by") 
+  createdAt           DateTime              @default(now()) @map("created_at") 
+  updatedAt           DateTime              @updatedAt @map("updated_at") 
+  workspace           Workspace             @relation(fields: [workspaceId], references: [id])
+  order               Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder     ProductionOrder       @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  supplier            Supplier?             @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  deliveries          TrimDelivery[]
+  approvalRequest     ApprovalRequest?      @relation("ApprovalTrimBooking")
+  qualityInspections  QualityInspection[]   @relation("InspectionTrimBooking")
+
+  @@unique([workspaceId, trimBookingNo])
+  @@index([workspaceId, status])
+  @@index([workspaceId, requiredInHouseDate])
+  @@index([workspaceId, productionOrderId])
+  @@index([workspaceId, supplierId])
+  @@map("trim_bookings")
+}
+
+model TrimDelivery {
+  id               String      @id @default(uuid()) 
+  workspaceId      String      @map("workspace_id") 
+  trimBookingId    String      @map("trim_booking_id") 
+  deliveryDate     DateTime    @map("delivery_date") 
+  receivedQuantity Decimal     @map("received_quantity") 
+  acceptedQuantity Decimal     @map("accepted_quantity") 
+  rejectedQuantity Decimal     @map("rejected_quantity") 
+  referenceNo      String?     @map("reference_no") 
+  rejectedReason   String?     @map("rejected_reason") 
+  remarks          String?     
+  recordedBy       String?     @map("recorded_by") 
+  createdAt        DateTime    @default(now()) @map("created_at") 
+  workspace        Workspace   @relation(fields: [workspaceId], references: [id])
+  trimBooking      TrimBooking @relation(fields: [trimBookingId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, trimBookingId, deliveryDate])
+  @@map("trim_deliveries")
+}
+
+model WorkspaceStorageUsage {
+  workspaceId          String    @id @map("workspace_id") 
+  storageBytes         BigInt    @default(0) @map("storage_bytes")
+  documentCount        Int       @default(0) @map("document_count")
+  documentVersionCount Int       @default(0) @map("document_version_count")
+  updatedAt            DateTime  @updatedAt @map("updated_at") 
+  workspace            Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("workspace_storage_usage")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 5 - Production planning/reports and quality inspections/defects
+// ---------------------------------------------------------------------------
+
+enum ProductionSection {
+  CUTTING
+  SEWING
+  FINISHING
+  PACKING
+}
+
+enum ProductionPlanStatus {
+  DRAFT
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum ProductionReportStatus {
+  OPEN
+  CLOSED
+}
+
+enum QualityInspectionType {
+  FABRIC
+  TRIMS
+  INLINE
+  MIDLINE
+  FINAL
+  OTHER
+}
+
+enum QualityInspectionStatus {
+  SCHEDULED
+  PASS
+  FAIL
+  PENDING_REINSPECTION
+  CANCELLED
+}
+
+enum DefectSeverity {
+  MINOR
+  MAJOR
+  CRITICAL
+}
+
+enum DefectStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  CANCELLED
+}
+
+model ProductionPlan {
+  id                String               @id @default(uuid()) 
+  workspaceId       String               @map("workspace_id") 
+  orderId           String               @map("order_id") 
+  productionOrderId String               @unique @map("production_order_id") 
+  planNo            String               @map("plan_no") 
+  plannedStartDate  DateTime?            @map("planned_start_date") 
+  plannedShipDate   DateTime?            @map("planned_ship_date") 
+  status            ProductionPlanStatus @default(DRAFT)
+  notes             String?              
+  createdBy         String?              @map("created_by") 
+  createdAt         DateTime             @default(now()) @map("created_at") 
+  updatedAt         DateTime             @updatedAt @map("updated_at") 
+  workspace         Workspace            @relation(fields: [workspaceId], references: [id])
+  order             Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder   ProductionOrder      @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  lines             ProductionPlanLine[]
+  reports           ProductionDailyReport[]
+
+  @@unique([workspaceId, planNo])
+  @@index([workspaceId, status])
+  @@index([workspaceId, orderId])
+  @@map("production_plans")
+}
+
+model ProductionPlanLine {
+  id                      String           @id @default(uuid()) 
+  workspaceId             String           @map("workspace_id") 
+  planId                  String           @map("plan_id") 
+  section                 ProductionSection
+  lineName                String           @map("line_name") 
+  plannedQuantity         Decimal          @map("planned_quantity") 
+  targetEfficiencyPercent Decimal?         @map("target_efficiency_percent") 
+  plannedStartDate        DateTime?        @map("planned_start_date") 
+  plannedEndDate          DateTime?        @map("planned_end_date") 
+  remarks                 String?          
+  createdAt               DateTime         @default(now()) @map("created_at") 
+  updatedAt               DateTime         @updatedAt @map("updated_at") 
+  workspace               Workspace        @relation(fields: [workspaceId], references: [id])
+  plan                    ProductionPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, section, lineName])
+  @@index([workspaceId, section])
+  @@map("production_plan_lines")
+}
+
+model ProductionDailyReport {
+  id              String                 @id @default(uuid()) 
+  workspaceId     String                 @map("workspace_id") 
+  planId          String                 @map("plan_id") 
+  orderId         String                 @map("order_id") 
+  productionOrderId String               @map("production_order_id") 
+  reportNo        String                 @map("report_no") 
+  reportDate      DateTime               @map("report_date") 
+  section         ProductionSection
+  lineName        String?                @map("line_name") 
+  planQuantity    Decimal                @map("plan_quantity") 
+  actualQuantity  Decimal                @map("actual_quantity") 
+  manpower        Int?
+  workingMinutes  Int                    @default(480) @map("working_minutes")
+  downtimeMinutes Int                    @default(0) @map("downtime_minutes")
+  delayReason     String?                @map("delay_reason") 
+  remarks         String?                
+  status          ProductionReportStatus @default(OPEN)
+  reportedBy      String?                @map("reported_by") 
+  closedBy        String?                @map("closed_by") 
+  closedAt        DateTime?              @map("closed_at") 
+  createdAt       DateTime               @default(now()) @map("created_at") 
+  updatedAt       DateTime               @updatedAt @map("updated_at") 
+  workspace       Workspace              @relation(fields: [workspaceId], references: [id])
+  plan            ProductionPlan         @relation(fields: [planId], references: [id], onDelete: Cascade)
+  order           Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder ProductionOrder        @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, reportNo])
+  @@index([workspaceId, productionOrderId, reportDate])
+  @@index([workspaceId, reportDate, section])
+  @@map("production_daily_reports")
+}
+
+model QualityInspection {
+  id                 String                  @id @default(uuid()) 
+  workspaceId        String                  @map("workspace_id") 
+  inspectionNo       String                  @map("inspection_no") 
+  orderId            String                  @map("order_id") 
+  productionOrderId  String                  @map("production_order_id") 
+  fabricBookingId    String?                 @map("fabric_booking_id") 
+  trimBookingId      String?                 @map("trim_booking_id") 
+  type               QualityInspectionType
+  status             QualityInspectionStatus @default(SCHEDULED)
+  scheduledDate      DateTime?               @map("scheduled_date") 
+  inspectionDate     DateTime?               @map("inspection_date") 
+  lotQuantity        Decimal?                @map("lot_quantity") 
+  inspectionQuantity Decimal?                @map("inspection_quantity") 
+  sampleSize         Int?                    @map("sample_size")
+  aqlStandard        String?                 @map("aql_standard") 
+  inspectorName      String?                 @map("inspector_name") 
+  inspectionCompany  String?                 @map("inspection_company") 
+  result             String?                 
+  remarks            String?                 
+  reportDocumentId   String?                 @map("report_document_id") 
+  reinspectionOfId   String?                 @map("reinspection_of_id") 
+  createdBy          String?                 @map("created_by") 
+  createdAt          DateTime                @default(now()) @map("created_at") 
+  updatedAt          DateTime                @updatedAt @map("updated_at") 
+  workspace          Workspace               @relation(fields: [workspaceId], references: [id])
+  order              Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder    ProductionOrder         @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  fabricBooking      FabricBooking?          @relation("InspectionFabricBooking", fields: [fabricBookingId], references: [id], onDelete: SetNull)
+  trimBooking        TrimBooking?            @relation("InspectionTrimBooking", fields: [trimBookingId], references: [id], onDelete: SetNull)
+  reinspectionOf     QualityInspection?      @relation("InspectionReinspection", fields: [reinspectionOfId], references: [id], onDelete: SetNull)
+  reinspections      QualityInspection[]     @relation("InspectionReinspection")
+  defects            QualityDefect[]
+
+  @@unique([workspaceId, inspectionNo])
+  @@index([workspaceId, status, scheduledDate])
+  @@index([workspaceId, type])
+  @@index([workspaceId, productionOrderId, inspectionDate])
+  @@map("quality_inspections")
+}
+
+model QualityDefect {
+  id                 String          @id @default(uuid()) 
+  workspaceId        String          @map("workspace_id") 
+  inspectionId       String          @map("inspection_id") 
+  orderId            String          @map("order_id") 
+  productionOrderId  String          @map("production_order_id") 
+  code               String          
+  description        String          
+  severity           DefectSeverity  @default(MAJOR)
+  quantity           Int?
+  rootCause          String?         @map("root_cause") 
+  correctiveAction   String          @map("corrective_action") 
+  responsibleUserId  String?         @map("responsible_user_id") 
+  responsibleParty   String?         @map("responsible_party") 
+  dueDate            DateTime        @map("due_date") 
+  status             DefectStatus    @default(OPEN)
+  reInspectionDate   DateTime?       @map("re_inspection_date") 
+  evidenceDocumentId String?         @map("evidence_document_id") 
+  closedBy           String?         @map("closed_by") 
+  closedAt           DateTime?       @map("closed_at") 
+  createdBy          String?         @map("created_by") 
+  createdAt          DateTime        @default(now()) @map("created_at") 
+  updatedAt          DateTime        @updatedAt @map("updated_at") 
+  workspace          Workspace       @relation(fields: [workspaceId], references: [id])
+  inspection         QualityInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  order              Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder    ProductionOrder @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([inspectionId, code])
+  @@index([workspaceId, status, dueDate])
+  @@index([workspaceId, productionOrderId])
+  @@map("quality_defects")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 6 - Shipments, commercial invoices and payment receipts
+// ---------------------------------------------------------------------------
+
+enum ShipmentStatus {
+  DRAFT
+  BOOKED
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+enum ShipmentMode {
+  SEA
+  AIR
+  ROAD
+  RAIL
+  COURIER
+  MULTIMODAL
+}
+
+enum ShipmentConfirmationStatus {
+  PENDING
+  CONFIRMED
+  DISPUTED
+}
+
+enum ShipmentExceptionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CommercialInvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  SUPERSEDED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  LC
+  TT
+  CHEQUE
+  CASH
+  OTHER
+}
+
+enum PaymentReceiptStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+model Shipment {
+  id                      String                     @id @default(uuid())
+  workspaceId             String                     @map("workspace_id")
+  orderId                 String                     @map("order_id")
+  shipmentNo              String                     @map("shipment_no")
+  status                  ShipmentStatus             @default(DRAFT)
+  mode                    ShipmentMode               @default(SEA)
+  shipmentType            String                     @default("FULL") @map("shipment_type")
+  forwarderName           String?                    @map("forwarder_name")
+  carrierName             String?                    @map("carrier_name")
+  vesselName              String?                    @map("vessel_name")
+  voyageNo                String?                    @map("voyage_no")
+  containerNo             String?                    @map("container_no")
+  sealNo                  String?                    @map("seal_no")
+  blNo                    String?                    @map("bl_no")
+  blDate                  DateTime?                  @map("bl_date")
+  portOfLoading           String?                    @map("port_of_loading")
+  portOfDischarge         String?                    @map("port_of_discharge")
+  destinationCountry       String?                   @map("destination_country")
+  incoterms               String?
+  etd                     DateTime?
+  eta                     DateTime?
+  exFactoryDate           DateTime?                  @map("ex_factory_date")
+  cargoHandoverDate       DateTime?                  @map("cargo_handover_date")
+  actualShipmentDate      DateTime?                  @map("actual_shipment_date")
+  cartons                 Int?
+  grossWeightKg           Decimal?                   @map("gross_weight_kg")
+  netWeightKg             Decimal?                   @map("net_weight_kg")
+  cbm                     Decimal?
+  buyerConfirmationStatus ShipmentConfirmationStatus @default(PENDING) @map("buyer_confirmation_status")
+  buyerConfirmedAt        DateTime?                  @map("buyer_confirmed_at")
+  buyerConfirmedBy        String?                    @map("buyer_confirmed_by")
+  buyerConfirmationNote   String?                    @map("buyer_confirmation_note")
+  notes                   String?
+  cancelledAt             DateTime?                  @map("cancelled_at")
+  cancelReason            String?                    @map("cancel_reason")
+  createdBy               String?                    @map("created_by")
+  createdAt               DateTime                   @default(now()) @map("created_at")
+  updatedAt               DateTime                   @updatedAt @map("updated_at")
+  workspace               Workspace                  @relation(fields: [workspaceId], references: [id])
+  order                   Order                      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  allocations             ShipmentAllocation[]
+  exceptions              ShipmentException[]
+
+  @@unique([workspaceId, shipmentNo])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, status, etd])
+  @@index([workspaceId, actualShipmentDate])
+  @@map("shipments")
+}
+
+model ShipmentAllocation {
+  id                String          @id @default(uuid())
+  workspaceId       String          @map("workspace_id")
+  shipmentId        String          @map("shipment_id")
+  orderId           String          @map("order_id")
+  productionOrderId String          @map("production_order_id")
+  shippedQuantity   Decimal         @map("shipped_quantity")
+  cartons           Int?
+  remarks           String?
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+  workspace         Workspace       @relation(fields: [workspaceId], references: [id])
+  shipment          Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productionOrder   ProductionOrder @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([shipmentId, productionOrderId])
+  @@index([workspaceId, orderId])
+  @@index([workspaceId, productionOrderId])
+  @@map("shipment_allocations")
+}
+
+model ShipmentException {
+  id                String                  @id @default(uuid())
+  workspaceId       String                  @map("workspace_id")
+  shipmentId        String                  @map("shipment_id")
+  orderId           String                  @map("order_id")
+  productionOrderId String?                 @map("production_order_id")
+  excessQuantity    Decimal                 @map("excess_quantity")
+  reason            String
+  status            ShipmentExceptionStatus @default(PENDING)
+  requestedBy       String?                 @map("requested_by")
+  decidedBy         String?                 @map("decided_by")
+  decidedAt         DateTime?               @map("decided_at")
+  decisionNote      String?                 @map("decision_note")
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+  workspace         Workspace               @relation(fields: [workspaceId], references: [id])
+  shipment          Shipment                @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  order             Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, shipmentId])
+  @@map("shipment_exceptions")
+}
+
+model CommercialInvoice {
+  id             String                  @id @default(uuid())
+  workspaceId    String                  @map("workspace_id")
+  orderId        String                  @map("order_id")
+  invoiceNo      String                  @map("invoice_no")
+  revisionNo     Int                     @default(1) @map("revision_no")
+  supersedesId   String?                 @map("supersedes_id")
+  status         CommercialInvoiceStatus @default(DRAFT)
+  currency       String
+  totalAmount    Decimal                 @map("total_amount")
+  issueDate      DateTime?               @map("issue_date")
+  dueDate        DateTime?               @map("due_date")
+  paymentTerms   String?                 @map("payment_terms")
+  buyerReference String?                 @map("buyer_reference")
+  notes          String?
+  issuedBy       String?                 @map("issued_by")
+  issuedAt       DateTime?               @map("issued_at")
+  cancelledAt    DateTime?               @map("cancelled_at")
+  cancelReason   String?                 @map("cancel_reason")
+  createdBy      String?                 @map("created_by")
+  createdAt      DateTime                @default(now()) @map("created_at")
+  updatedAt      DateTime                @updatedAt @map("updated_at")
+  workspace      Workspace               @relation(fields: [workspaceId], references: [id])
+  order          Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  supersedes     CommercialInvoice?      @relation("InvoiceRevision", fields: [supersedesId], references: [id], onDelete: SetNull)
+  revisions      CommercialInvoice[]     @relation("InvoiceRevision")
+  lines          CommercialInvoiceLine[]
+  receipts       PaymentReceipt[]
+
+  @@unique([workspaceId, invoiceNo])
+  @@unique([orderId, revisionNo])
+  @@index([workspaceId, status, dueDate])
+  @@index([workspaceId, orderId])
+  @@map("commercial_invoices")
+}
+
+model CommercialInvoiceLine {
+  id          String            @id @default(uuid())
+  workspaceId String            @map("workspace_id")
+  invoiceId   String            @map("invoice_id")
+  sortOrder   Int               @default(0) @map("sort_order")
+  description String
+  styleNo     String?           @map("style_no")
+  quantity    Decimal
+  unit        String            @default("PCS")
+  unitPrice   Decimal           @map("unit_price")
+  amount      Decimal
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id])
+  invoice     CommercialInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, invoiceId])
+  @@map("commercial_invoice_lines")
+}
+
+model PaymentReceipt {
+  id           String               @id @default(uuid())
+  workspaceId  String               @map("workspace_id")
+  invoiceId    String               @map("invoice_id")
+  orderId      String               @map("order_id")
+  receiptNo    String               @map("receipt_no")
+  status       PaymentReceiptStatus @default(DRAFT)
+  amount       Decimal
+  currency     String
+  receivedDate DateTime             @map("received_date")
+  method       PaymentMethod        @default(BANK_TRANSFER)
+  reference    String?
+  bankName     String?              @map("bank_name")
+  notes        String?
+  recordedBy   String?              @map("recorded_by")
+  confirmedBy  String?              @map("confirmed_by")
+  confirmedAt  DateTime?            @map("confirmed_at")
+  cancelledAt  DateTime?            @map("cancelled_at")
+  cancelReason String?              @map("cancel_reason")
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
+  workspace    Workspace            @relation(fields: [workspaceId], references: [id])
+  invoice      CommercialInvoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  order        Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, receiptNo])
+  @@index([workspaceId, invoiceId])
+  @@index([workspaceId, status, receivedDate])
+  @@map("payment_receipts")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 8 - payment gateways, checkout sessions, webhook inbox and manual transfers
+// ---------------------------------------------------------------------------
+
+enum PaymentGatewayMode {
+  SANDBOX
+  LIVE
+}
+
+enum CheckoutSessionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  EXPIRED
+  CANCELLED
+}
+
+enum ManualTransferStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+model PaymentGatewayConfig {
+  id           String             @id @default(uuid())
+  provider     String             @unique
+  label        String
+  enabled      Boolean            @default(false)
+  mode         PaymentGatewayMode @default(SANDBOX)
+  countries    String    @default("[]")
+  currencies   String   @default("[]")
+  priority     Int                @default(100)
+  instructions String?
+  config       Json?
+  updatedBy    String?            @map("updated_by")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  @@map("payment_gateway_configs")
+}
+
+model CheckoutSession {
+  id          String                @id @default(uuid())
+  workspaceId String                @map("workspace_id")
+  invoiceId   String                @map("invoice_id")
+  provider    String
+  reference   String                @unique
+  status      CheckoutSessionStatus @default(PENDING)
+  amount      Decimal
+  currency    String
+  checkoutUrl String?               @map("checkout_url")
+  providerRef String?               @map("provider_ref")
+  metadata    Json?
+  expiresAt   DateTime?             @map("expires_at")
+  createdBy   String?               @map("created_by")
+  completedAt DateTime?             @map("completed_at")
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
+
+  @@index([workspaceId, invoiceId, status])
+  @@index([workspaceId, createdAt])
+  @@map("checkout_sessions")
+}
+
+model WebhookEvent {
+  id          String             @id @default(uuid())
+  provider    String
+  eventId     String             @map("event_id")
+  eventType   String?            @map("event_type")
+  status      WebhookEventStatus @default(RECEIVED)
+  payload     Json?
+  error       String?
+  processedAt DateTime?          @map("processed_at")
+  createdAt   DateTime           @default(now()) @map("created_at")
+
+  @@unique([provider, eventId])
+  @@index([provider, createdAt])
+  @@map("webhook_events")
+}
+
+model ManualTransfer {
+  id            String               @id @default(uuid())
+  workspaceId   String               @map("workspace_id")
+  invoiceId     String               @map("invoice_id")
+  amount        Decimal
+  currency      String
+  reference     String
+  bankReference String?              @map("bank_reference")
+  senderName    String?              @map("sender_name")
+  paidAt        DateTime?            @map("paid_at")
+  proofNote     String?              @map("proof_note")
+  status        ManualTransferStatus @default(PENDING)
+  submittedBy   String?              @map("submitted_by")
+  verifiedBy    String?              @map("verified_by")
+  verifiedAt    DateTime?            @map("verified_at")
+  decisionNote  String?              @map("decision_note")
+  paymentId     String?              @map("payment_id")
+  createdAt     DateTime             @default(now()) @map("created_at")
+  updatedAt     DateTime             @updatedAt @map("updated_at")
+
+  @@index([workspaceId, invoiceId, status])
+  @@index([workspaceId, status, createdAt])
+  @@map("manual_transfers")
+}

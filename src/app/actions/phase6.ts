@@ -26,7 +26,7 @@ import {
   confirmPaymentReceipt,
   createPaymentReceipt
 } from '@/lib/workflow/payments';
-import type { ShipmentStatus } from '@prisma/client';
+import type { ShipmentStatus } from 'gmms-prisma-sqlite';
 
 function text(formData: FormData, key: string): string {
   const value = formData.get(key);

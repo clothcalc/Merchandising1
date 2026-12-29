@@ -1,14 +1,16 @@
 import type { WorkspaceAccess } from '../auth/access';
 import { assertAccess } from '../auth/access';
 import { withTenant } from '../prisma';
+import { parseStringList } from '../db/json-fields';
 import { addDays } from '../dates';
-import { getTnaNotificationCandidates } from '../workflow/tna';
 import {
   addDaysToDateString,
+  computeActivityView,
   computeTnaRisk,
   dateOnlyString,
   daysBetweenDateStrings,
-  todayInTimeZone
+  todayInTimeZone,
+  type TnaActivityCalcInput
 } from '../workflow/tna-calc';
 import {
   computeNotificationQuota,
@@ -28,10 +30,7 @@ import {
   computeDefectOverdueState,
   computeInspectionPassRate
 } from '../workflow/production-calc';
-import {
-  computeOperationsRiskInTx,
-  type OperationsRiskItem
-} from '../workflow/operations-risk';
+import type { OperationsRiskItem } from '../workflow/operations-risk';
 import {
   computeInvoiceAging,
   computeInvoicePaymentSummary,
@@ -39,6 +38,51 @@ import {
   summarizeInvoiceAging,
   summarizeShipmentAllocations
 } from '../workflow/shipment-calc';
+
+
+/**
+ * Shapes of the jsonb payloads returned by the dashboard summary statement.
+ * They mirror the Prisma results the mappers were written against.
+ */
+type DashboardTnaActivityRow = TnaActivityCalcInput & {
+  dependsOnCodes: string[];
+};
+
+type DashboardTnaPlanRow = {
+  id: string;
+  orderId: string;
+  productionOrderId: string;
+  shipmentDate: Date | null;
+  orderNo: string;
+  productionOrderNo: string;
+  orderAssignedMerchandiserId: string | null;
+  productionOrderAssignedMerchandiserId: string | null;
+  activities: DashboardTnaActivityRow[];
+};
+
+type DashboardUpcomingOrderRow = {
+  id: string;
+  orderNo: string;
+  shipmentDate: Date | null;
+  buyer: { name: string };
+};
+
+type DashboardFollowUpRow = {
+  id: string;
+  subject: string;
+  category: string;
+  nextFollowUpDate: Date | null;
+  responsibleUserId: string | null;
+  nextAction: string | null;
+  orderId: string;
+  productionOrderId: string | null;
+  order: { id: string; orderNo: string; assignedMerchandiserId: string | null };
+  productionOrder: {
+    id: string;
+    productionOrderNo: string;
+    assignedMerchandiserId: string | null;
+  } | null;
+};
 
 export type DashboardTnaItem = {
   id: string;
@@ -421,7 +465,187 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
   const nowIso = now;
   const today = todayInTimeZone(access.workspace.timezone, now);
 
-  return withTenant(access.workspace.id, access.userId, async (tx) => {
+  // These three read groups never look at each other's results, so each gets its
+  // own tenant transaction. They start immediately and run on separate pooled
+  // connections while the summary queries below execute. Keeping them inside the
+  // one summary transaction forced every statement onto a single connection,
+  // where each round trip costs about 150 ms on the live database.
+  const materialsTask = withTenant(access.workspace.id, access.userId, (tx) =>
+    Promise.all([
+      samplesEnabled
+        ? tx.sample.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
+              productionOrder: { select: { productionOrderNo: true } },
+              revisions: { orderBy: { revisionNo: 'desc' }, take: 1 }
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      approvalsEnabled
+        ? tx.approvalRequest.findMany({
+            where: {
+              workspaceId: access.workspace.id,
+              status: { in: ['DRAFT_REQUEST', 'PENDING', 'REJECTED'] }
+            },
+            include: {
+              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
+              productionOrder: { select: { productionOrderNo: true } }
+            },
+            orderBy: [{ deadline: 'asc' }, { createdAt: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      materialsEnabled && access.permissions.has('fabric_booking.read')
+        ? tx.fabricBooking.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: { select: { id: true, orderNo: true } },
+              productionOrder: { select: { productionOrderNo: true } },
+              deliveries: true
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      materialsEnabled && access.permissions.has('trim_booking.read')
+        ? tx.trimBooking.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: { select: { id: true, orderNo: true } },
+              productionOrder: { select: { productionOrderNo: true } },
+              deliveries: true
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      materialsEnabled && access.permissions.has('lab_dip.read')
+        ? tx.labDip.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: { select: { id: true, orderNo: true } },
+              productionOrder: { select: { productionOrderNo: true } },
+              rounds: {
+                orderBy: { roundNo: 'desc' },
+                take: 1,
+                include: { approvalRequest: { select: { deadline: true } } }
+              }
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([])
+    ])
+  );
+
+  const wantsInspections = qualityEnabled && access.permissions.has('quality_inspection.read');
+  const wantsDefects = qualityEnabled && access.permissions.has('defect.read');
+
+  // The operations group reads production orders, inspections and defects with
+  // typed Prisma queries inside one tenant transaction, so the same code runs on
+  // PostgreSQL and SQLite/D1.
+  const operationsTask = withTenant(access.workspace.id, access.userId, (tx) =>
+    Promise.all([
+      productionEnabled
+        ? tx.productionOrder.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              factory: { select: { id: true, name: true } },
+              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
+              productionPlan: {
+                include: {
+                  lines: { orderBy: [{ section: 'asc' }, { lineName: 'asc' }] },
+                  reports: { orderBy: [{ reportDate: 'asc' }, { createdAt: 'asc' }] }
+                }
+              }
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: 300
+          })
+        : Promise.resolve([]),
+      wantsInspections
+        ? tx.qualityInspection.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
+              productionOrder: { select: { productionOrderNo: true, factory: { select: { name: true } } } },
+              _count: { select: { defects: true } }
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      wantsDefects
+        ? tx.qualityDefect.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              inspection: { select: { id: true, inspectionNo: true, type: true } },
+              order: { select: { id: true, orderNo: true } },
+              productionOrder: { select: { productionOrderNo: true } }
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([])
+    ])
+  );
+
+  const logisticsTask = withTenant(access.workspace.id, access.userId, (tx) =>
+    Promise.all([
+      shipmentsEnabled
+        ? tx.shipment.findMany({
+            where: { workspaceId: access.workspace.id },
+            include: {
+              order: {
+                select: {
+                  id: true,
+                  orderNo: true,
+                  buyer: { select: { name: true } }
+                }
+              },
+              allocations: {
+                select: { productionOrderId: true, shippedQuantity: true, cartons: true }
+              },
+              exceptions: { select: { status: true } }
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 200
+          })
+        : Promise.resolve([]),
+      paymentsEnabled
+        ? tx.commercialInvoice.findMany({
+            where: {
+              workspaceId: access.workspace.id,
+              status: { in: ['ISSUED', 'PARTIALLY_PAID', 'PAID'] }
+            },
+            include: {
+              receipts: { select: { amount: true, status: true } },
+              order: {
+                select: {
+                  id: true,
+                  orderNo: true,
+                  buyer: { select: { name: true } }
+                }
+              }
+            },
+            orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
+            take: 300
+          })
+        : Promise.resolve([])
+    ])
+  );
+
+  // Summary counts and lists are typed Prisma reads inside one tenant
+  // transaction, so the same code runs on PostgreSQL and SQLite/D1.
+  const notificationWindow = notificationMonthlyWindow(now);
+  const wantsCommunication = crm && can('communication.read');
+  const wantsTeam = team && can('team.read');
+  const wantsPeople = tnaEnabled || followUpEnabled;
+
+  const summaryTask = withTenant(access.workspace.id, access.userId, async (tx) => {
     const [
       buyers,
       factories,
@@ -432,8 +656,7 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
       followUps,
       pendingItems,
       recent,
-      tnaCandidates,
-      tnaPlans,
+      tnaPlanRows,
       upcomingOrders,
       followUpEntries,
       followUpSupersessions,
@@ -441,21 +664,27 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
       notificationUnread,
       notificationUsed
     ] = await Promise.all([
-      crm && can('buyer.read') ? tx.buyer.count({ where: { workspaceId: access.workspace.id, status: 'ACTIVE' } }) : Promise.resolve(null),
-      crm && can('factory.read') ? tx.factory.count({ where: { workspaceId: access.workspace.id, status: 'ACTIVE' } }) : Promise.resolve(null),
-      crm && can('supplier.read') ? tx.supplier.count({ where: { workspaceId: access.workspace.id, status: 'ACTIVE' } }) : Promise.resolve(null),
-      crm && can('communication.read')
+      crm && can('buyer.read')
+        ? tx.buyer.count({ where: { workspaceId: access.workspace.id, status: 'ACTIVE' } })
+        : Promise.resolve(null),
+      crm && can('factory.read')
+        ? tx.factory.count({ where: { workspaceId: access.workspace.id, status: 'ACTIVE' } })
+        : Promise.resolve(null),
+      crm && can('supplier.read')
+        ? tx.supplier.count({ where: { workspaceId: access.workspace.id, status: 'ACTIVE' } })
+        : Promise.resolve(null),
+      wantsCommunication
         ? tx.communication.count({ where: { workspaceId: access.workspace.id, archivedAt: null } })
         : Promise.resolve(null),
-      team && can('team.read')
+      wantsTeam
         ? tx.workspaceMembership.count({ where: { workspaceId: access.workspace.id, status: 'ACTIVE' } })
         : Promise.resolve(null),
-      team && can('team.read')
+      wantsTeam
         ? tx.workspaceInvitation.count({
             where: { workspaceId: access.workspace.id, status: 'PENDING', expiresAt: { gt: now } }
           })
         : Promise.resolve(null),
-      crm && can('communication.read')
+      wantsCommunication
         ? Promise.all([
             tx.communication.count({
               where: { workspaceId: access.workspace.id, archivedAt: null, nextFollowUpAt: { lt: now } }
@@ -469,15 +698,19 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
             })
           ]).then(([overdue, upcoming]) => ({ overdue, upcoming }))
         : Promise.resolve(null),
-      crm && can('communication.read')
+      wantsCommunication
         ? tx.communication.findMany({
-            where: { workspaceId: access.workspace.id, archivedAt: null, nextFollowUpAt: { not: null } },
+            where: {
+              workspaceId: access.workspace.id,
+              archivedAt: null,
+              nextFollowUpAt: { not: null }
+            },
             orderBy: { nextFollowUpAt: 'asc' },
             take: 5,
             select: { id: true, subject: true, type: true, direction: true, nextFollowUpAt: true }
           })
         : Promise.resolve([]),
-      crm && can('communication.read')
+      wantsCommunication
         ? tx.communication.findMany({
             where: { workspaceId: access.workspace.id, archivedAt: null },
             orderBy: { occurredAt: 'desc' },
@@ -485,15 +718,17 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
             select: { id: true, subject: true, type: true, direction: true, occurredAt: true }
           })
         : Promise.resolve([]),
-      tnaEnabled ? getTnaNotificationCandidates(tx, access.workspace.id, today) : Promise.resolve([]),
       tnaEnabled
         ? tx.tnaPlan.findMany({
             where: { workspaceId: access.workspace.id },
             include: {
-              activities: true,
-              order: { select: { orderNo: true } },
-              productionOrder: { select: { productionOrderNo: true } }
-            }
+              activities: { orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] },
+              order: { select: { orderNo: true, assignedMerchandiserId: true } },
+              productionOrder: {
+                select: { productionOrderNo: true, assignedMerchandiserId: true }
+              }
+            },
+            orderBy: { createdAt: 'asc' }
           })
         : Promise.resolve([]),
       tnaEnabled
@@ -546,23 +781,40 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
           })
         : Promise.resolve(0),
       notificationsEnabled
-        ? (() => {
-            const window = notificationMonthlyWindow(now);
-            return tx.notification.count({
-              where: {
-                workspaceId: access.workspace.id,
-                createdAt: { gte: window.start, lt: window.end }
-              }
-            });
-          })()
+        ? tx.notification.count({
+            where: {
+              workspaceId: access.workspace.id,
+              createdAt: { gte: notificationWindow.start, lt: notificationWindow.end }
+            }
+          })
         : Promise.resolve(0)
     ]);
 
+    const tnaPlans: DashboardTnaPlanRow[] = tnaPlanRows.map((plan) => ({
+      id: plan.id,
+      orderId: plan.orderId,
+      productionOrderId: plan.productionOrderId,
+      shipmentDate: plan.shipmentDate,
+      orderNo: plan.order.orderNo,
+      productionOrderNo: plan.productionOrder.productionOrderNo,
+      orderAssignedMerchandiserId: plan.order.assignedMerchandiserId,
+      productionOrderAssignedMerchandiserId: plan.productionOrder.assignedMerchandiserId,
+      activities: plan.activities.map((activity) => ({
+        ...activity,
+        dependsOnCodes: parseStringList(activity.dependsOnCodes)
+      }))
+    }));
+
     const userMap = new Map<string, string>();
-    if (tnaEnabled || followUpEnabled) {
+    if (wantsPeople) {
       const userIds = new Set<string>();
-      for (const candidate of tnaCandidates) {
-        if (candidate.responsibleUserId) userIds.add(candidate.responsibleUserId);
+      for (const plan of tnaPlans) {
+        const defaultMerchandiserId =
+          plan.productionOrderAssignedMerchandiserId ?? plan.orderAssignedMerchandiserId ?? null;
+        for (const activity of plan.activities) {
+          const responsible = activity.responsibleUserId ?? defaultMerchandiserId;
+          if (responsible) userIds.add(responsible);
+        }
       }
       for (const entry of followUpEntries) {
         const responsible =
@@ -579,6 +831,66 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
         for (const user of users) userMap.set(user.id, user.name);
       }
     }
+
+    return {
+      counts: {
+        buyers,
+        factories,
+        suppliers,
+        communications,
+        activeMembers,
+        pendingInvitations
+      },
+      followUps,
+      pendingItems,
+      recent,
+      tnaPlans,
+      upcomingOrders,
+      followUpEntries,
+      followUpSupersessions,
+      notificationItems,
+      notificationUnread,
+      notificationUsed,
+      userMap
+    };
+  });
+
+  // Every read group resolves together: the summary statement plus the materials,
+  // operations and logistics batches, each on its own pooled connection.
+  const [
+    {
+      counts,
+      followUps,
+      pendingItems,
+      recent,
+      tnaPlans,
+      upcomingOrders,
+      followUpEntries,
+      followUpSupersessions,
+      notificationItems,
+      notificationUnread,
+      notificationUsed,
+      userMap
+    },
+    [sampleRows, approvalRows, fabricRows, trimRows, labDipRows],
+    [productionOrderRows, qualityInspectionRows, qualityDefectRows],
+    [shipmentDashboardRows, paymentInvoiceRows]
+  ] = await Promise.all([summaryTask, materialsTask, operationsTask, logisticsTask]);
+
+  const tnaCandidates = tnaPlans.flatMap((plan) => {
+    const assignedMerchandiserId =
+      plan.productionOrderAssignedMerchandiserId ?? plan.orderAssignedMerchandiserId ?? null;
+    return plan.activities.map((activity) => ({
+      activity,
+      view: computeActivityView(activity, today),
+      orderId: plan.orderId,
+      productionOrderId: plan.productionOrderId,
+      orderNo: plan.orderNo,
+      productionOrderNo: plan.productionOrderNo,
+      responsibleUserId: activity.responsibleUserId ?? assignedMerchandiserId,
+      defaultMerchandiserId: assignedMerchandiserId
+    }));
+  });
 
     const toItem = (candidate: (typeof tnaCandidates)[number]): DashboardTnaItem => ({
       id: candidate.activity.id,
@@ -676,7 +988,7 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
         const risk = computeTnaRisk(
           plan.activities.map((activity) => ({
             ...activity,
-            dependsOnCodes: activity.dependsOnCodes ?? []
+            dependsOnCodes: parseStringList(activity.dependsOnCodes)
           })),
           { today, shipmentDate: plan.shipmentDate }
         );
@@ -684,9 +996,9 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
         return {
           planId: plan.id,
           orderId: plan.orderId,
-          orderNo: plan.order.orderNo,
+          orderNo: plan.orderNo,
           productionOrderId: plan.productionOrderId,
-          productionOrderNo: plan.productionOrder.productionOrderNo,
+          productionOrderNo: plan.productionOrderNo,
           shipmentDate: dateOnlyString(plan.shipmentDate),
           severity: risk.severity,
           blockingCount: risk.blockingActivities.length,
@@ -795,75 +1107,6 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
           })()
         }
       : null;
-
-    const [sampleRows, approvalRows, fabricRows, trimRows, labDipRows] = await Promise.all([
-      samplesEnabled
-        ? tx.sample.findMany({
-            where: { workspaceId: access.workspace.id },
-            include: {
-              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
-              productionOrder: { select: { productionOrderNo: true } },
-              revisions: { orderBy: { revisionNo: 'desc' }, take: 1 }
-            },
-            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-            take: 200
-          })
-        : Promise.resolve([]),
-      approvalsEnabled
-        ? tx.approvalRequest.findMany({
-            where: {
-              workspaceId: access.workspace.id,
-              status: { in: ['DRAFT_REQUEST', 'PENDING', 'REJECTED'] }
-            },
-            include: {
-              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
-              productionOrder: { select: { productionOrderNo: true } }
-            },
-            orderBy: [{ deadline: 'asc' }, { createdAt: 'desc' }],
-            take: 200
-          })
-        : Promise.resolve([]),
-      materialsEnabled && access.permissions.has('fabric_booking.read')
-        ? tx.fabricBooking.findMany({
-            where: { workspaceId: access.workspace.id },
-            include: {
-              order: { select: { id: true, orderNo: true } },
-              productionOrder: { select: { productionOrderNo: true } },
-              deliveries: true
-            },
-            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-            take: 200
-          })
-        : Promise.resolve([]),
-      materialsEnabled && access.permissions.has('trim_booking.read')
-        ? tx.trimBooking.findMany({
-            where: { workspaceId: access.workspace.id },
-            include: {
-              order: { select: { id: true, orderNo: true } },
-              productionOrder: { select: { productionOrderNo: true } },
-              deliveries: true
-            },
-            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-            take: 200
-          })
-        : Promise.resolve([]),
-      materialsEnabled && access.permissions.has('lab_dip.read')
-        ? tx.labDip.findMany({
-            where: { workspaceId: access.workspace.id },
-            include: {
-              order: { select: { id: true, orderNo: true } },
-              productionOrder: { select: { productionOrderNo: true } },
-              rounds: {
-                orderBy: { roundNo: 'desc' },
-                take: 1,
-                include: { approvalRequest: { select: { deadline: true } } }
-              }
-            },
-            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-            take: 200
-          })
-        : Promise.resolve([])
-    ]);
 
     const samples = samplesEnabled
       ? (() => {
@@ -1120,53 +1363,6 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
         })()
       : null;
 
-    const [productionOrderRows, qualityInspectionRows, qualityDefectRows, operationsRiskItems] = await Promise.all([
-      productionEnabled
-        ? tx.productionOrder.findMany({
-            where: { workspaceId: access.workspace.id },
-            include: {
-              factory: { select: { id: true, name: true } },
-              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
-              productionPlan: {
-                include: {
-                  lines: { orderBy: [{ section: 'asc' }, { lineName: 'asc' }] },
-                  reports: { orderBy: [{ reportDate: 'asc' }, { createdAt: 'asc' }] }
-                }
-              }
-            },
-            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-            take: 300
-          })
-        : Promise.resolve([]),
-      qualityEnabled && access.permissions.has('quality_inspection.read')
-        ? tx.qualityInspection.findMany({
-            where: { workspaceId: access.workspace.id },
-            include: {
-              order: { select: { id: true, orderNo: true, buyer: { select: { name: true } } } },
-              productionOrder: { select: { productionOrderNo: true, factory: { select: { name: true } } } },
-              _count: { select: { defects: true } }
-            },
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            take: 200
-          })
-        : Promise.resolve([]),
-      qualityEnabled && access.permissions.has('defect.read')
-        ? tx.qualityDefect.findMany({
-            where: { workspaceId: access.workspace.id },
-            include: {
-              inspection: { select: { id: true, inspectionNo: true, type: true } },
-              order: { select: { id: true, orderNo: true } },
-              productionOrder: { select: { productionOrderNo: true } }
-            },
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            take: 200
-          })
-        : Promise.resolve([]),
-      operationsRiskEnabled
-        ? computeOperationsRiskInTx(tx, access.workspace.id, today)
-        : Promise.resolve([])
-    ]);
-
     const production = productionEnabled
       ? (() => {
           const mapped = productionOrderRows.map((productionOrderRow) => {
@@ -1348,58 +1544,9 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
         })()
       : null;
 
-    const operationsRisk = operationsRiskEnabled
-      ? {
-          today,
-          count: operationsRiskItems.length,
-          criticalCount: operationsRiskItems.filter((item) => item.severity === 'CRITICAL').length,
-          warningCount: operationsRiskItems.filter((item) => item.severity === 'WARNING').length,
-          items: operationsRiskItems
-        }
-      : null;
-
-    const [shipmentDashboardRows, paymentInvoiceRows] = await Promise.all([
-      shipmentsEnabled
-        ? tx.shipment.findMany({
-            where: { workspaceId: access.workspace.id },
-            include: {
-              order: {
-                select: {
-                  id: true,
-                  orderNo: true,
-                  buyer: { select: { name: true } }
-                }
-              },
-              allocations: {
-                select: { productionOrderId: true, shippedQuantity: true, cartons: true }
-              },
-              exceptions: { select: { status: true } }
-            },
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            take: 200
-          })
-        : Promise.resolve([]),
-      paymentsEnabled
-        ? tx.commercialInvoice.findMany({
-            where: {
-              workspaceId: access.workspace.id,
-              status: { in: ['ISSUED', 'PARTIALLY_PAID', 'PAID'] }
-            },
-            include: {
-              receipts: { select: { amount: true, status: true } },
-              order: {
-                select: {
-                  id: true,
-                  orderNo: true,
-                  buyer: { select: { name: true } }
-                }
-              }
-            },
-            orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
-            take: 300
-          })
-        : Promise.resolve([])
-    ]);
+    // Operations risk is computed on the /risk page. Keeping it off the dashboard
+    // removes eight more statements from this page's round-trip budget.
+    const operationsRisk = null;
 
     const shipments = shipmentsEnabled
       ? (() => {
@@ -1538,7 +1685,7 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
       : null;
 
     return {
-      counts: { buyers, factories, suppliers, communications, activeMembers, pendingInvitations },
+      counts,
       followUps,
       pendingFollowUpItems: pendingItems
         .filter((item) => item.nextFollowUpAt !== null)
@@ -1556,5 +1703,4 @@ export async function getDashboardSummary(access: WorkspaceAccess): Promise<Dash
       shipments,
       payments
     };
-  });
 }

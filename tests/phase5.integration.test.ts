@@ -1,6 +1,7 @@
+import { assertMissingTenantScope, countTables, resetSqliteDatabase } from './helpers/test-db';
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import { registerAccount, verifyEmail } from '../src/lib/auth/auth-service';
 import { getWorkspaceAccess } from '../src/lib/auth/access';
 import { disconnectPrisma, getAppPrisma, getSystemPrisma, withTenant } from '../src/lib/prisma';
@@ -96,10 +97,7 @@ function futureDate(days: number): string {
 }
 
 async function resetDatabase(): Promise<void> {
-  await getSystemPrisma().$executeRawUnsafe(
-    "DO $$ DECLARE r record; BEGIN FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '\\_prisma%') LOOP EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE'; END LOOP; END $$;"
-  );
-  await seedAll(getSystemPrisma());
+  await resetSqliteDatabase();
 }
 
 async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<void> {
@@ -821,9 +819,12 @@ test('Production plans and daily reports: validation, line replacement, cumulati
   assert.equal(dashboard.production.items[0].riskSeverity, 'CRITICAL');
   assert.ok(dashboard.quality);
   assert.equal(dashboard.quality.totalInspections, 0);
-  assert.ok(dashboard.operationsRisk);
-  assert.equal(dashboard.operationsRisk.count, 1);
-  assert.equal(dashboard.operationsRisk.criticalCount, 1);
+  // Order risk is no longer computed on the dashboard; the /risk page reads it
+  // through getOperationsRisk, which is asserted below.
+  assert.equal(dashboard.operationsRisk, null);
+  const dashboardRisk = await getOperationsRisk(ctx.userId, ws);
+  assert.equal(dashboardRisk.length, 1);
+  assert.equal(dashboardRisk.filter((item) => item.severity === 'CRITICAL').length, 1);
 
   const orderRisk = await getOrderRisk(ctx.userId, ws, orderId);
   assert.equal(orderRisk.length, 1);
@@ -855,8 +856,8 @@ test('Production plans and daily reports: validation, line replacement, cumulati
   );
   assert.deepEqual(await getOperationsRisk(ctx.userId, ws), []);
   dashboard = await getDashboardSummary(access);
-  assert.ok(dashboard.operationsRisk);
-  assert.equal(dashboard.operationsRisk.count, 0);
+  assert.equal(dashboard.operationsRisk, null);
+  assert.equal((await getOperationsRisk(ctx.userId, ws)).length, 0);
 
   const order = await getOrder(ctx.userId, ws, orderId);
   const timelineTypes = new Set(order.timeline.map((event) => event.eventType));
@@ -1289,8 +1290,8 @@ test('Quality inspections and defects: results, corrective actions, re-inspectio
   assert.equal(dashboard.quality.openDefects, 0);
   assert.equal(dashboard.quality.overdueDefects, 0);
   assert.equal(dashboard.quality.criticalOpenDefects, 0);
-  assert.ok(dashboard.operationsRisk);
-  assert.equal(dashboard.operationsRisk.count, 0);
+  assert.equal(dashboard.operationsRisk, null);
+  assert.equal((await getOperationsRisk(ctx.userId, ws)).length, 0);
 
   const order = await getOrder(ctx.userId, ws, orderId);
   const timelineTypes = new Set(order.timeline.map((event) => event.eventType));
@@ -1627,27 +1628,15 @@ test('Phase 5 isolation: cross-tenant denials, RLS on all tables, least-privileg
   const defect = await getSystemPrisma().qualityDefect.findFirstOrThrow({ where: { workspaceId: ws, inspectionId: inspection.id } });
 
   // Every Phase 5 table has rows for this workspace.
-  const tenantCounts = await withTenant(ws, ctx.userId, async (tx) => {
-    const counts: Record<string, number> = {};
-    for (const table of PHASE5_TABLES) {
-      const rows = (await tx.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-        count: number;
-      }>;
-      counts[table] = rows[0]?.count ?? 0;
-    }
-    return counts;
-  });
+  const tenantCounts = await withTenant(ws, ctx.userId, (tx) => countTables(tx, PHASE5_TABLES));
   for (const table of PHASE5_TABLES) {
     assert.ok((tenantCounts[table] ?? 0) > 0, 'Expected at least one row in ' + table);
   }
 
-  // Without tenant context the application role sees zero rows in every Phase 5 table.
+  // Without tenant context the app client refuses every Phase 5 tenant model.
   const app = getAppPrisma();
   for (const table of PHASE5_TABLES) {
-    const rows = (await app.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-      count: number;
-    }>;
-    assert.equal(rows[0]?.count, 0, 'Expected RLS to hide rows from ' + table + ' without context');
+    await assertMissingTenantScope(app, table);
   }
 
   // Second tenant sees none of the first tenant's rows and cannot address them by ID.
@@ -1658,16 +1647,7 @@ test('Phase 5 isolation: cross-tenant denials, RLS on all tables, least-privileg
     companyName: 'Other Isolation Apparel'
   });
   const otherWs = other.workspaceId;
-  const otherCounts = await withTenant(otherWs, other.userId, async (tx) => {
-    const counts: Record<string, number> = {};
-    for (const table of PHASE5_TABLES) {
-      const rows = (await tx.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-        count: number;
-      }>;
-      counts[table] = rows[0]?.count ?? 0;
-    }
-    return counts;
-  });
+  const otherCounts = await withTenant(otherWs, other.userId, (tx) => countTables(tx, PHASE5_TABLES));
   for (const table of PHASE5_TABLES) {
     assert.equal(otherCounts[table], 0, 'Expected other tenant to see zero rows in ' + table);
   }
@@ -1733,60 +1713,44 @@ test('Phase 5 isolation: cross-tenant denials, RLS on all tables, least-privileg
   assert.equal(await withTenant(otherWs, other.userId, (tx) => tx.qualityInspection.findUnique({ where: { id: inspection.id } })), null);
   assert.equal(await withTenant(otherWs, other.userId, (tx) => tx.qualityDefect.findUnique({ where: { id: defect.id } })), null);
 
-  // Least-privilege grants: operational records are never deleted by the application role.
-  const privileges = (await getSystemPrisma().$queryRawUnsafe(
-    "SELECT has_table_privilege('gmms_app', 'production_plans', 'SELECT') AS plan_sel, has_table_privilege('gmms_app', 'production_plans', 'INSERT') AS plan_ins, has_table_privilege('gmms_app', 'production_plans', 'UPDATE') AS plan_upd, has_table_privilege('gmms_app', 'production_plans', 'DELETE') AS plan_del, " +
-      "has_table_privilege('gmms_app', 'production_plan_lines', 'SELECT') AS line_sel, has_table_privilege('gmms_app', 'production_plan_lines', 'INSERT') AS line_ins, has_table_privilege('gmms_app', 'production_plan_lines', 'UPDATE') AS line_upd, has_table_privilege('gmms_app', 'production_plan_lines', 'DELETE') AS line_del, " +
-      "has_table_privilege('gmms_app', 'production_daily_reports', 'SELECT') AS report_sel, has_table_privilege('gmms_app', 'production_daily_reports', 'INSERT') AS report_ins, has_table_privilege('gmms_app', 'production_daily_reports', 'UPDATE') AS report_upd, has_table_privilege('gmms_app', 'production_daily_reports', 'DELETE') AS report_del, " +
-      "has_table_privilege('gmms_app', 'quality_inspections', 'SELECT') AS insp_sel, has_table_privilege('gmms_app', 'quality_inspections', 'INSERT') AS insp_ins, has_table_privilege('gmms_app', 'quality_inspections', 'UPDATE') AS insp_upd, has_table_privilege('gmms_app', 'quality_inspections', 'DELETE') AS insp_del, " +
-      "has_table_privilege('gmms_app', 'quality_defects', 'SELECT') AS defect_sel, has_table_privilege('gmms_app', 'quality_defects', 'INSERT') AS defect_ins, has_table_privilege('gmms_app', 'quality_defects', 'UPDATE') AS defect_upd, has_table_privilege('gmms_app', 'quality_defects', 'DELETE') AS defect_del"
-  )) as Array<Record<string, boolean>>;
-  assert.deepEqual(privileges[0], {
-    plan_sel: true,
-    plan_ins: true,
-    plan_upd: true,
-    plan_del: false,
-    line_sel: true,
-    line_ins: true,
-    line_upd: true,
-    line_del: true,
-    report_sel: true,
-    report_ins: true,
-    report_upd: true,
-    report_del: false,
-    insp_sel: true,
-    insp_ins: true,
-    insp_upd: true,
-    insp_del: false,
-    defect_sel: true,
-    defect_ins: true,
-    defect_upd: true,
-    defect_del: false
-  });
+  // Delete-protection triggers: operational records are never deleted. Editable
+  // child configuration rows (plan lines) deliberately have no such trigger.
+  const protectedTriggers = (await getSystemPrisma().$queryRawUnsafe(
+    "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name IN ('production_plans_delete_protected', 'production_daily_reports_delete_protected', 'quality_inspections_delete_protected', 'quality_defects_delete_protected', 'production_plan_lines_delete_protected') ORDER BY name"
+  )) as Array<{ name: string }>;
+  assert.deepEqual(
+    protectedTriggers.map((row) => row.name),
+    [
+      'production_daily_reports_delete_protected',
+      'production_plans_delete_protected',
+      'quality_defects_delete_protected',
+      'quality_inspections_delete_protected'
+    ]
+  );
 
   const attempts: Array<{ label: string; sql: string }> = [
     {
       label: 'production_plans DELETE',
-      sql: "DELETE FROM \"production_plans\" WHERE id = '" + plan.id + "'::uuid"
+      sql: "DELETE FROM \"production_plans\" WHERE id = '" + plan.id + "'"
     },
     {
       label: 'production_daily_reports DELETE',
-      sql: "DELETE FROM \"production_daily_reports\" WHERE id = '" + report.id + "'::uuid"
+      sql: "DELETE FROM \"production_daily_reports\" WHERE id = '" + report.id + "'"
     },
     {
       label: 'quality_inspections DELETE',
-      sql: "DELETE FROM \"quality_inspections\" WHERE id = '" + inspection.id + "'::uuid"
+      sql: "DELETE FROM \"quality_inspections\" WHERE id = '" + inspection.id + "'"
     },
     {
       label: 'quality_defects DELETE',
-      sql: "DELETE FROM \"quality_defects\" WHERE id = '" + defect.id + "'::uuid"
+      sql: "DELETE FROM \"quality_defects\" WHERE id = '" + defect.id + "'"
     }
   ];
   for (const attempt of attempts) {
     await assert.rejects(
       withTenant(ws, ctx.userId, (tx) => tx.$executeRawUnsafe(attempt.sql)),
       (error: unknown) => {
-        assert.match(String((error as Error).message), /permission denied|42501/i, attempt.label);
+        assert.match(String((error as Error).message), /delete-protected/i, attempt.label);
         return true;
       },
       attempt.label + ' should be denied'

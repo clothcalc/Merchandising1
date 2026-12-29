@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
 import { withTenant } from '../prisma';
 import { requireWorkspaceAccess } from '../auth/access';
 import { writeAudit } from '../audit';
@@ -186,7 +186,7 @@ export async function createRole(
     await assertPermissionKeysExist(tx, data.permissionKeys);
     assertCanGrantPermissions(access, data.permissionKeys);
     const duplicateName = await tx.role.findFirst({
-      where: { workspaceId, archivedAt: null, name: { equals: data.name, mode: 'insensitive' } },
+      where: { workspaceId, archivedAt: null, name: { equals: data.name } },
       select: { id: true }
     });
     if (duplicateName) {
@@ -267,7 +267,7 @@ export async function updateRole(
         workspaceId,
         archivedAt: null,
         id: { not: roleId },
-        name: { equals: data.name, mode: 'insensitive' }
+        name: { equals: data.name }
       },
       select: { id: true }
     });

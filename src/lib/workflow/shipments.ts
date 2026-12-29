@@ -1,4 +1,4 @@
-import { Prisma, type ShipmentConfirmationStatus, type ShipmentMode, type ShipmentStatus } from '@prisma/client';
+import { Prisma, type ShipmentConfirmationStatus, type ShipmentMode, type ShipmentStatus } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
@@ -935,12 +935,12 @@ export async function listShipments(userId: string, workspaceId: string, filters
         ...(search
           ? {
               OR: [
-                { shipmentNo: { contains: search, mode: 'insensitive' } },
-                { blNo: { contains: search, mode: 'insensitive' } },
-                { containerNo: { contains: search, mode: 'insensitive' } },
-                { forwarderName: { contains: search, mode: 'insensitive' } },
-                { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-                { order: { buyer: { name: { contains: search, mode: 'insensitive' } } } }
+                { shipmentNo: { contains: search } },
+                { blNo: { contains: search } },
+                { containerNo: { contains: search } },
+                { forwarderName: { contains: search } },
+                { order: { orderNo: { contains: search } } },
+                { order: { buyer: { name: { contains: search } } } }
               ]
             }
           : {})

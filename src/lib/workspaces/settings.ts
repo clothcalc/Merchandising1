@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Workspace } from '@prisma/client';
+import type { Workspace } from 'gmms-prisma-sqlite';
 import { withTenant } from '../prisma';
 import { requireWorkspaceAccess } from '../auth/access';
 import { writeAudit } from '../audit';

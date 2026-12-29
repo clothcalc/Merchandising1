@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import type { DbClient } from './prisma';
 
 export type AuditActorType = 'USER' | 'PLATFORM_ADMIN' | 'SUPPORT' | 'SYSTEM';

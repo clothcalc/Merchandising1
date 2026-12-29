@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { requireWorkspacePageAccess } from '@/lib/workspaces/page-context';
-import { getUserWorkspaces } from '@/lib/auth/access';
 import { buildNavigation } from '@/components/app/nav';
 import { AppShell } from '@/components/app/app-shell';
 import { WorkspaceHeader } from '@/components/app/workspace-header';
@@ -23,7 +22,7 @@ export default async function WorkspaceLayout({
   params: Promise<{ workspaceId: string }>;
 }) {
   const { workspaceId } = await params;
-  const { session, access } = await requireWorkspacePageAccess(workspaceId);
+  const { session, access, workspaces } = await requireWorkspacePageAccess(workspaceId);
   if (!access.entitlement.access.read) {
     const subscriptionStatus = access.entitlement.subscription?.effectiveStatus ?? 'NONE';
     return (
@@ -50,7 +49,6 @@ export default async function WorkspaceLayout({
     );
   }
 
-  const workspaces = await getUserWorkspaces(session.userId);
   const navGroups = buildNavigation(workspaceId, access);
   const subscriptionStatus = access.entitlement.subscription?.effectiveStatus ?? 'NONE';
   const planLabel = access.entitlement.plan

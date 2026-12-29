@@ -1,6 +1,7 @@
+import { assertMissingTenantScope, countTables, resetSqliteDatabase } from './helpers/test-db';
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import { registerAccount, verifyEmail } from '../src/lib/auth/auth-service';
 import { getWorkspaceAccess, requireWorkspaceAccess } from '../src/lib/auth/access';
 import { disconnectPrisma, getAppPrisma, getSystemPrisma, withTenant } from '../src/lib/prisma';
@@ -118,10 +119,7 @@ function futureDate(days: number): string {
 }
 
 async function resetDatabase(): Promise<void> {
-  await getSystemPrisma().$executeRawUnsafe(
-    "DO $$ DECLARE r record; BEGIN FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '\\_prisma%') LOOP EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE'; END LOOP; END $$;"
-  );
-  await seedAll(getSystemPrisma());
+  await resetSqliteDatabase();
 }
 
 async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<void> {
@@ -1320,27 +1318,15 @@ test('Phase 4 isolation: cross-tenant denials, RLS on all tables, append-only pr
   });
 
   // Every Phase 4 table has rows for this workspace.
-  const tenantCounts = await withTenant(ws, ctx.userId, async (tx) => {
-    const counts: Record<string, number> = {};
-    for (const table of PHASE4_TABLES) {
-      const rows = (await tx.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-        count: number;
-      }>;
-      counts[table] = rows[0]?.count ?? 0;
-    }
-    return counts;
-  });
+  const tenantCounts = await withTenant(ws, ctx.userId, (tx) => countTables(tx, PHASE4_TABLES));
   for (const table of PHASE4_TABLES) {
     assert.ok((tenantCounts[table] ?? 0) > 0, 'Expected at least one row in ' + table);
   }
 
-  // Without tenant context the application role sees zero rows in every Phase 4 table.
+  // Without tenant context the app client refuses every Phase 4 tenant model.
   const app = getAppPrisma();
   for (const table of PHASE4_TABLES) {
-    const rows = (await app.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-      count: number;
-    }>;
-    assert.equal(rows[0]?.count, 0, 'Expected RLS to hide rows from ' + table + ' without context');
+    await assertMissingTenantScope(app, table);
   }
 
   // Second tenant sees none of the first tenant's Phase 4 rows and cannot address them by ID.
@@ -1351,16 +1337,7 @@ test('Phase 4 isolation: cross-tenant denials, RLS on all tables, append-only pr
     companyName: 'Other Guard Apparel'
   });
   const otherWs = other.workspaceId;
-  const otherCounts = await withTenant(otherWs, other.userId, async (tx) => {
-    const counts: Record<string, number> = {};
-    for (const table of PHASE4_TABLES) {
-      const rows = (await tx.$queryRawUnsafe('SELECT count(*)::int AS count FROM "' + table + '"')) as Array<{
-        count: number;
-      }>;
-      counts[table] = rows[0]?.count ?? 0;
-    }
-    return counts;
-  });
+  const otherCounts = await withTenant(otherWs, other.userId, (tx) => countTables(tx, PHASE4_TABLES));
   for (const table of PHASE4_TABLES) {
     assert.equal(otherCounts[table], 0, 'Expected other tenant to see zero rows in ' + table);
   }
@@ -1397,28 +1374,21 @@ test('Phase 4 isolation: cross-tenant denials, RLS on all tables, append-only pr
     null
   );
 
-  // Append-only history/delivery protections and grants.
+  // Append-only history/delivery protections.
   const triggers = (await getSystemPrisma().$queryRawUnsafe(
-    "SELECT tgname::text AS name FROM pg_trigger WHERE tgname IN ('approval_submissions_append_only', 'fabric_deliveries_append_only', 'trim_deliveries_append_only') ORDER BY tgname"
+    "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name IN ('approval_submissions_append_only_update', 'approval_submissions_append_only_delete', 'fabric_deliveries_append_only_update', 'fabric_deliveries_append_only_delete', 'trim_deliveries_append_only_update', 'trim_deliveries_append_only_delete') ORDER BY name"
   )) as Array<{ name: string }>;
   assert.deepEqual(
     triggers.map((row) => row.name),
-    ['approval_submissions_append_only', 'fabric_deliveries_append_only', 'trim_deliveries_append_only']
+    [
+      'approval_submissions_append_only_delete',
+      'approval_submissions_append_only_update',
+      'fabric_deliveries_append_only_delete',
+      'fabric_deliveries_append_only_update',
+      'trim_deliveries_append_only_delete',
+      'trim_deliveries_append_only_update'
+    ]
   );
-  const privileges = (await getSystemPrisma().$queryRawUnsafe(
-    "SELECT has_table_privilege('gmms_app', 'approval_submissions', 'UPDATE') AS sub_upd, has_table_privilege('gmms_app', 'approval_submissions', 'DELETE') AS sub_del, has_table_privilege('gmms_app', 'approval_submissions', 'INSERT') AS sub_ins, has_table_privilege('gmms_app', 'fabric_deliveries', 'UPDATE') AS fab_upd, has_table_privilege('gmms_app', 'fabric_deliveries', 'DELETE') AS fab_del, has_table_privilege('gmms_app', 'fabric_deliveries', 'INSERT') AS fab_ins, has_table_privilege('gmms_app', 'trim_deliveries', 'UPDATE') AS trim_upd, has_table_privilege('gmms_app', 'trim_deliveries', 'DELETE') AS trim_del, has_table_privilege('gmms_app', 'trim_deliveries', 'INSERT') AS trim_ins"
-  )) as Array<Record<string, boolean>>;
-  assert.deepEqual(privileges[0], {
-    sub_upd: false,
-    sub_del: false,
-    sub_ins: true,
-    fab_upd: false,
-    fab_del: false,
-    fab_ins: true,
-    trim_upd: false,
-    trim_del: false,
-    trim_ins: true
-  });
 
   const submission = await getSystemPrisma().approvalSubmission.findFirstOrThrow({
     where: { workspaceId: ws, approvalRequestId: approvalId }
@@ -1426,34 +1396,34 @@ test('Phase 4 isolation: cross-tenant denials, RLS on all tables, append-only pr
   const attempts: Array<{ label: string; sql: string }> = [
     {
       label: 'approval_submissions UPDATE',
-      sql: "UPDATE \"approval_submissions\" SET action = 'Tampered' WHERE id = '" + submission.id + "'::uuid"
+      sql: "UPDATE \"approval_submissions\" SET action = 'Tampered' WHERE id = '" + submission.id + "'"
     },
     {
       label: 'approval_submissions DELETE',
-      sql: "DELETE FROM \"approval_submissions\" WHERE id = '" + submission.id + "'::uuid"
+      sql: "DELETE FROM \"approval_submissions\" WHERE id = '" + submission.id + "'"
     },
     {
       label: 'fabric_deliveries UPDATE',
-      sql: "UPDATE \"fabric_deliveries\" SET received_quantity = 999 WHERE id = '" + fabricDelivery.id + "'::uuid"
+      sql: "UPDATE \"fabric_deliveries\" SET received_quantity = 999 WHERE id = '" + fabricDelivery.id + "'"
     },
     {
       label: 'fabric_deliveries DELETE',
-      sql: "DELETE FROM \"fabric_deliveries\" WHERE id = '" + fabricDelivery.id + "'::uuid"
+      sql: "DELETE FROM \"fabric_deliveries\" WHERE id = '" + fabricDelivery.id + "'"
     },
     {
       label: 'trim_deliveries UPDATE',
-      sql: "UPDATE \"trim_deliveries\" SET received_quantity = 999 WHERE id = '" + trimDelivery.id + "'::uuid"
+      sql: "UPDATE \"trim_deliveries\" SET received_quantity = 999 WHERE id = '" + trimDelivery.id + "'"
     },
     {
       label: 'trim_deliveries DELETE',
-      sql: "DELETE FROM \"trim_deliveries\" WHERE id = '" + trimDelivery.id + "'::uuid"
+      sql: "DELETE FROM \"trim_deliveries\" WHERE id = '" + trimDelivery.id + "'"
     }
   ];
   for (const attempt of attempts) {
     await assert.rejects(
       withTenant(ws, ctx.userId, (tx) => tx.$executeRawUnsafe(attempt.sql)),
       (error: unknown) => {
-        assert.match(String((error as Error).message), /permission denied|append-only|42501/i, attempt.label);
+        assert.match(String((error as Error).message), /append-only/i, attempt.label);
         return true;
       },
       attempt.label + ' should be denied'

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
 import { withTenant } from '../prisma';
 import { ConflictError, NotFoundError, PermissionError, ValidationError } from '../errors';
 import { zodFieldErrors } from '../validation';

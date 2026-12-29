@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
 import { addDays } from '../dates';
 import { AppError } from '../errors';
 import { writeAudit } from '../audit';

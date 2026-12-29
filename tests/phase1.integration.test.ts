@@ -1,3 +1,4 @@
+import { assertMissingTenantScope, resetSqliteDatabase } from './helpers/test-db';
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerAccount, verifyEmail, login, requestPasswordReset, resetPassword, changePassword } from '../src/lib/auth/auth-service';
@@ -14,7 +15,7 @@ import { archiveContact, createContact, getContact } from '../src/lib/crm/contac
 import { archiveCommunication, createCommunication, getCommunication, listCommunications } from '../src/lib/crm/communications';
 import { getEntitlementSnapshot } from '../src/lib/subscriptions/entitlements';
 import { adjustSeatQuantity } from '../src/lib/subscriptions/service';
-import { hashPassword, verifyPassword } from '../src/lib/passwords';
+import { hashPassword, passwordNeedsRehash, verifyPassword } from '../src/lib/passwords';
 
 const PASSWORD = 'CorrectHorse!1';
 const MEMBER_PASSWORD = 'MemberPass!2026';
@@ -24,10 +25,7 @@ function daysFromNow(days: number): Date {
 }
 
 async function resetDatabase(): Promise<void> {
-  await getSystemPrisma().$executeRawUnsafe(
-    "DO $$ DECLARE r record; BEGIN FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '\\_prisma%') LOOP EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE'; END LOOP; END $$;"
-  );
-  await seedAll(getSystemPrisma());
+  await resetSqliteDatabase();
 }
 
 async function rejectsWithCode(promise: Promise<unknown>, code: string): Promise<void> {
@@ -162,27 +160,43 @@ test('auth: verification, password reset and session revocation work end to end'
   assert.ok(await getSessionByToken(third.token));
   assert.equal(await getSessionByToken(fourth.token), null);
 
-  // Passwords are hashed with bcrypt inside PostgreSQL (pgcrypto) so that the
-  // Workers runtime never spends CPU on password hashing. Legacy Argon2id
-  // hashes from earlier accounts are still accepted and upgraded on sign-in.
-  const legacyHash = '$argon2id$v=19$m=19456,t=2,p=1$77ko+ULJYdlTqz/yj77xug$7PxtLPxAP3c0utjAt5cwHPb7JzjxveZLK/nR6gRWhsQ';
-  assert.equal(await verifyPassword(legacyHash, 'LegacyArgon2!2026'), true);
-  assert.equal(await verifyPassword(legacyHash, 'WrongLegacy!2026'), false);
+  // Passwords use PBKDF2-HMAC-SHA256 via Web Crypto, tuned to stay inside the
+  // Workers free-plan CPU budget. Hashes from before the D1 port (bcrypt,
+  // Argon2id) are rejected; those accounts reset their password once.
+  const legacyArgonHash =
+    '$argon2id$v=19$m=19456,t=2,p=1$77ko+ULJYdlTqz/yj77xug$7PxtLPxAP3c0utjAt5cwHPb7JzjxveZLK/nR6gRWhsQ';
+  const legacyBcryptHash = '$2a$12$8K9v31JYQNROwE1rpzVV.eTClYIFCeRPwPB4e/ny6B0.Ka8EpvBeO';
+  assert.equal(await verifyPassword(legacyArgonHash, 'LegacyArgon2!2026'), false);
+  assert.equal(await verifyPassword(legacyBcryptHash, 'LegacyArgon2!2026'), false);
   const freshHash = await hashPassword('FreshPassword!2026');
-  assert.match(freshHash, /^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/);
+  assert.match(freshHash, /^pbkdf2-sha256\$30000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
   assert.equal(await verifyPassword(freshHash, 'FreshPassword!2026'), true);
   assert.equal(await verifyPassword(freshHash, 'AnotherPassword!2026'), false);
   assert.equal(await verifyPassword('not-a-valid-hash', 'FreshPassword!2026'), false);
+  assert.equal(passwordNeedsRehash(freshHash), false);
+  assert.equal(passwordNeedsRehash(legacyBcryptHash), true);
 
-  // An account holding an old Argon2id hash is upgraded to bcrypt on sign-in.
+  // An account holding a pre-D1 hash cannot sign in and resets its password.
   const legacyEmail = 'legacy-hash@example.test';
   const legacyUser = await registerVerified({ email: legacyEmail });
-  await getSystemPrisma().user.update({ where: { id: legacyUser.userId }, data: { passwordHash: legacyHash } });
-  await login({ email: legacyEmail, password: 'LegacyArgon2!2026' });
+  await getSystemPrisma().user.update({
+    where: { id: legacyUser.userId },
+    data: { passwordHash: legacyBcryptHash }
+  });
+  await rejectsWithCode(login({ email: legacyEmail, password: PASSWORD }), 'INVALID_CREDENTIALS');
+  await requestPasswordReset(legacyEmail);
+  const legacyResetMail = await getSystemPrisma().mailOutbox.findFirst({
+    where: { toEmail: legacyEmail, category: 'AUTH_PASSWORD_RESET' },
+    orderBy: { createdAt: 'desc' }
+  });
+  assert.ok(legacyResetMail);
+  const legacyResetToken = extractToken(legacyResetMail.textBody, /reset-password\?token=([^\s&]+)/);
+  await resetPassword(legacyResetToken, 'LegacyReset!2026');
+  const relogged = await login({ email: legacyEmail, password: 'LegacyReset!2026' });
+  assert.ok(relogged.token);
   const upgraded = await getSystemPrisma().user.findUniqueOrThrow({ where: { id: legacyUser.userId } });
-  assert.match(upgraded.passwordHash, /^\$2[aby]\$12\$/);
-  assert.equal(await verifyPassword(upgraded.passwordHash, 'LegacyArgon2!2026'), true);
-  assert.equal(await verifyPassword(upgraded.passwordHash, 'LegacyLogin!2026'), false);
+  assert.match(upgraded.passwordHash, /^pbkdf2-sha256\$30000\$/);
+  assert.equal(await verifyPassword(upgraded.passwordHash, 'LegacyReset!2026'), true);
 });
 
 test('auth: repeated failures from one email and IP are throttled without blocking another IP', async () => {
@@ -432,8 +446,9 @@ test('tenant isolation: direct workspace/ID access, search, create and RLS all s
     tx.buyer.findUnique({ where: { id: buyerA.id } })
   );
   assert.equal(viaWrongTenant, null);
-  const withoutContext = await getAppPrisma().buyer.findMany({ where: { id: buyerA.id } });
-  assert.equal(withoutContext.length, 0);
+  // Without a tenant scope the app client refuses the query outright instead of
+  // returning rows (SQLite has no row level security; the guard replaces it).
+  await assertMissingTenantScope(getAppPrisma(), 'buyers');
 });
 
 test('CRM: duplicate detection, archive/restore, primary contact rules and communication links', async () => {

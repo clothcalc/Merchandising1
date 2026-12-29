@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import type { WorkspaceAccess } from '../auth/access';
 import { requireWorkspaceAccess } from '../auth/access';

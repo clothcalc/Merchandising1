@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import {
@@ -292,10 +292,10 @@ export async function listQuotations(
       ...(search
         ? {
             OR: [
-              { reference: { contains: search, mode: 'insensitive' } },
-              { inquiry: { reference: { contains: search, mode: 'insensitive' } } },
-              { inquiry: { styleNo: { contains: search, mode: 'insensitive' } } },
-              { buyer: { name: { contains: search, mode: 'insensitive' } } }
+              { reference: { contains: search } },
+              { inquiry: { reference: { contains: search } } },
+              { inquiry: { styleNo: { contains: search } } },
+              { buyer: { name: { contains: search } } }
             ]
           }
         : {})

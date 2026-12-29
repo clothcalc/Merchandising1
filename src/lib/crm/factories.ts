@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Factory } from '@prisma/client';
+import type { Factory } from 'gmms-prisma-sqlite';
 import { withTenant } from '../prisma';
 import { writeAudit } from '../audit';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
@@ -176,8 +176,8 @@ export async function listFactories(
       ...(filters.search
         ? {
             OR: [
-              { name: { contains: filters.search, mode: 'insensitive' as const } },
-              { code: { contains: filters.search, mode: 'insensitive' as const } }
+              { name: { contains: filters.search } },
+              { code: { contains: filters.search } }
             ]
           }
         : {})
@@ -250,7 +250,7 @@ export async function createFactory(
   try {
     return await withTenant(workspaceId, userId, async (tx) => {
       const duplicateCode = await tx.factory.findFirst({
-        where: { workspaceId, code: { equals: data.code, mode: 'insensitive' } },
+        where: { workspaceId, code: { equals: data.code } },
         select: { id: true }
       });
       if (duplicateCode) {
@@ -262,7 +262,7 @@ export async function createFactory(
         where: {
           workspaceId,
           status: { not: 'ARCHIVED' },
-          name: { equals: data.name, mode: 'insensitive' }
+          name: { equals: data.name }
         },
         select: { id: true }
       });
@@ -325,7 +325,7 @@ export async function updateFactory(
         where: {
           workspaceId,
           id: { not: factoryId },
-          code: { equals: data.code, mode: 'insensitive' }
+          code: { equals: data.code }
         },
         select: { id: true }
       });
@@ -339,7 +339,7 @@ export async function updateFactory(
           workspaceId,
           id: { not: factoryId },
           status: { not: 'ARCHIVED' },
-          name: { equals: data.name, mode: 'insensitive' }
+          name: { equals: data.name }
         },
         select: { id: true }
       });
@@ -416,7 +416,7 @@ export async function restoreFactory(userId: string, workspaceId: string, factor
           workspaceId,
           id: { not: factoryId },
           status: { not: 'ARCHIVED' },
-          name: { equals: factory.name, mode: 'insensitive' }
+          name: { equals: factory.name }
         },
         select: { id: true }
       });

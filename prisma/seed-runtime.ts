@@ -1,4 +1,5 @@
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from 'gmms-prisma-sqlite';
+import { serializeStringList } from '../src/lib/db/json-fields';
 import { hashPassword } from '../src/lib/passwords';
 import {
   accessPolicySeeds,
@@ -191,15 +192,15 @@ export async function seedCatalog(prisma: PrismaClient): Promise<void> {
         label: gateway.label,
         enabled: gateway.enabled,
         mode: gateway.mode,
-        countries: gateway.countries,
-        currencies: gateway.currencies,
+        countries: serializeStringList(gateway.countries),
+        currencies: serializeStringList(gateway.currencies),
         priority: gateway.priority,
         instructions: gateway.instructions
       },
       update: {
         label: gateway.label,
-        countries: gateway.countries,
-        currencies: gateway.currencies,
+        countries: serializeStringList(gateway.countries),
+        currencies: serializeStringList(gateway.currencies),
         priority: gateway.priority,
         instructions: gateway.instructions
       }

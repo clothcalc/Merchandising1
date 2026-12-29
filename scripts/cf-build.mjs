@@ -40,10 +40,8 @@ try {
     ...process.env,
     NEXT_TELEMETRY_DISABLED: process.env.NEXT_TELEMETRY_DISABLED ?? '1'
   };
-  // Next.js evaluates src/lib/env.ts while collecting page data. These
-  // placeholders are only used during the build and are never deployed.
-  env.DATABASE_URL ||= 'postgresql://build:build@127.0.0.1:5432/build';
-  env.DIRECT_URL ||= env.DATABASE_URL;
+  // Next.js evaluates src/lib/env.ts while collecting page data. This
+  // placeholder is only used during the build and is never deployed.
   env.APP_URL ||= 'http://localhost:8787';
 
   const result = spawnSync(process.execPath, [cli, 'build'], { cwd: root, env, stdio: 'inherit' });

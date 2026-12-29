@@ -66,6 +66,46 @@ function resendProvider(apiKey: string, from: string): MailProvider {
   };
 }
 
+/**
+ * Brevo (formerly Sendinblue) transactional API.
+ *
+ * Chosen over Resend for the free tier: Brevo verifies a single sender address
+ * (a Gmail account is enough) instead of requiring DNS records on an owned
+ * domain, so a deployment can send real mail without buying anything.
+ */
+function brevoProvider(apiKey: string, from: string): MailProvider {
+  const match = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(from);
+  const senderName = match ? match[1] : '';
+  const senderEmail = (match ? match[2] : from).trim();
+  return {
+    name: 'brevo',
+    async send(message) {
+      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({
+          sender: senderName ? { name: senderName, email: senderEmail } : { email: senderEmail },
+          to: [{ email: message.to }],
+          subject: message.subject,
+          textContent: message.text,
+          ...(message.html ? { htmlContent: message.html } : {}),
+          ...(message.replyTo ? { replyTo: { email: message.replyTo } } : {})
+        })
+      });
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => '')).slice(0, 500);
+        throw new Error('Brevo rejected the message (' + response.status + ')' + (detail ? ': ' + detail : ''));
+      }
+      const payload = (await response.json().catch(() => ({}))) as { messageId?: string };
+      return { providerMessageId: payload.messageId ?? null };
+    }
+  };
+}
+
 function webhookProvider(url: string, token: string | null): MailProvider {
   return {
     name: 'webhook',
@@ -97,6 +137,14 @@ export function resolveMailProvider(env: Record<string, string | undefined> = pr
       throw new Error('MAIL_PROVIDER=resend requires RESEND_API_KEY and MAIL_FROM.');
     }
     return resendProvider(apiKey, from);
+  }
+  if (configured === 'brevo') {
+    const apiKey = (env.BREVO_API_KEY ?? '').trim();
+    const from = (env.MAIL_FROM ?? '').trim();
+    if (!apiKey || !from) {
+      throw new Error('MAIL_PROVIDER=brevo requires BREVO_API_KEY and MAIL_FROM.');
+    }
+    return brevoProvider(apiKey, from);
   }
   if (configured === 'webhook') {
     const url = (env.MAIL_WEBHOOK_URL ?? '').trim();

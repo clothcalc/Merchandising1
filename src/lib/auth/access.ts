@@ -1,6 +1,11 @@
-import type { MembershipStatus, OperatingMode, WorkspaceStatus, WorkspaceType } from '@prisma/client';
+import type { MembershipStatus, OperatingMode, WorkspaceStatus, WorkspaceType } from 'gmms-prisma-sqlite';
+import { cache } from 'react';
 import { getSystemPrisma } from '../prisma';
-import { getEntitlementSnapshot, type EntitlementSnapshot } from '../subscriptions/entitlements';
+import {
+  getCachedEntitlementSnapshot,
+  getEntitlementSnapshot,
+  type EntitlementSnapshot
+} from '../subscriptions/entitlements';
 import { AppError, NotFoundError, PermissionError, SubscriptionAccessError } from '../errors';
 
 export type WorkspaceAccess = {
@@ -45,66 +50,105 @@ const MODE_FIELD: Record<NonNullable<AccessRequirement['mode']>, 'read' | 'write
   automation: 'automation'
 };
 
-export async function getWorkspaceAccess(
-  userId: string,
-  workspaceId: string
-): Promise<WorkspaceAccess | null> {
-  const membership = await getSystemPrisma().workspaceMembership.findUnique({
-    where: { workspaceId_userId: { workspaceId, userId } },
-    include: {
-      user: true,
-      workspace: true,
-      membershipRoles: {
-        include: {
-          role: {
-            include: { rolePermissions: true }
+type AccessWorkspaceJson = {
+  id: string;
+  name: string;
+  legalName: string | null;
+  type: WorkspaceType;
+  mode: OperatingMode;
+  status: WorkspaceStatus;
+  slug: string;
+  baseCurrency: string;
+  timezone: string;
+  billingEmail: string | null;
+};
+
+type AccessUserJson = { id: string; email: string; name: string; phone: string | null };
+
+type AccessRowJson = {
+  membershipId: string;
+  membershipStatus: MembershipStatus;
+  workspace: AccessWorkspaceJson;
+  user: AccessUserJson;
+  roles: { id: string; key: string; name: string }[];
+  permissions: string[];
+};
+
+/**
+ * Per-render cache for the workspace access check.
+ *
+ * The workspace layout and the page inside it both call this for the same
+ * workspace, so `cache` collapses them into a single lookup per server render.
+ * The membership, its roles, the role permissions, the user and the workspace
+ * are all read by one statement, and the entitlement snapshot runs alongside it
+ * rather than after it. Previously this path cost a dozen round trips, which is
+ * why switching between pages felt slow.
+ */
+export const getWorkspaceAccess = cache(
+  async (userId: string, workspaceId: string): Promise<WorkspaceAccess | null> => {
+    const prisma = getSystemPrisma();
+    const [membership, entitlement] = await Promise.all([
+      prisma.workspaceMembership.findFirst({
+        where: { workspaceId, userId, status: 'ACTIVE' },
+        select: {
+          id: true,
+          status: true,
+          workspace: {
+            select: {
+              id: true,
+              name: true,
+              legalName: true,
+              type: true,
+              mode: true,
+              status: true,
+              slug: true,
+              baseCurrency: true,
+              timezone: true,
+              billingEmail: true
+            }
+          },
+          user: { select: { id: true, email: true, name: true, phone: true } },
+          membershipRoles: {
+            select: {
+              createdAt: true,
+              role: { select: { id: true, key: true, name: true } }
+            }
           }
         }
-      }
-    }
-  });
-  if (!membership || membership.status !== 'ACTIVE') return null;
+      }),
+      getCachedEntitlementSnapshot(prisma, workspaceId)
+    ]);
 
-  const roles = membership.membershipRoles.map((membershipRole) => ({
-    id: membershipRole.role.id,
-    key: membershipRole.role.key,
-    name: membershipRole.role.name
-  }));
-  const permissions = new Set<string>();
-  for (const membershipRole of membership.membershipRoles) {
-    for (const rolePermission of membershipRole.role.rolePermissions) {
-      permissions.add(rolePermission.permissionKey);
-    }
+    if (!membership) return null;
+
+    const membershipRoles = [...membership.membershipRoles].sort(
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.role.name.localeCompare(b.role.name)
+    );
+    const roles = membershipRoles.map((item) => item.role);
+    const roleIds = [...new Set(roles.map((role) => role.id))];
+    const permissionRows =
+      roleIds.length > 0
+        ? await prisma.rolePermission.findMany({
+            where: { roleId: { in: roleIds }, workspaceId },
+            select: { permissionKey: true },
+            distinct: ['permissionKey']
+          })
+        : [];
+    const permissions = permissionRows.map((row) => row.permissionKey);
+
+    return {
+      userId,
+      membershipId: membership.id,
+      membershipStatus: membership.status,
+      workspace: membership.workspace,
+      user: membership.user,
+      roles,
+      permissions: new Set(permissions),
+      isWorkspaceOwner: roles.some((role) => role.key === 'owner' || role.key === 'individual_owner'),
+      entitlement
+    };
   }
-  const entitlement = await getEntitlementSnapshot(getSystemPrisma(), workspaceId);
-  return {
-    userId,
-    membershipId: membership.id,
-    membershipStatus: membership.status,
-    workspace: {
-      id: membership.workspace.id,
-      name: membership.workspace.name,
-      legalName: membership.workspace.legalName,
-      type: membership.workspace.type,
-      mode: membership.workspace.mode,
-      status: membership.workspace.status,
-      slug: membership.workspace.slug,
-      baseCurrency: membership.workspace.baseCurrency,
-      timezone: membership.workspace.timezone,
-      billingEmail: membership.workspace.billingEmail
-    },
-    user: {
-      id: membership.user.id,
-      email: membership.user.email,
-      name: membership.user.name,
-      phone: membership.user.phone
-    },
-    roles,
-    permissions,
-    isWorkspaceOwner: roles.some((role) => role.key === 'owner' || role.key === 'individual_owner'),
-    entitlement
-  };
-}
+);
 
 export function canAccess(access: WorkspaceAccess, requirement: AccessRequirement): boolean {
   if (requirement.permission && !access.permissions.has(requirement.permission)) return false;

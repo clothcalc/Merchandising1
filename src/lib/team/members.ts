@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
 import { getSystemPrisma, withTenant } from '../prisma';
 import { requireWorkspaceAccess } from '../auth/access';
 import { writeAudit } from '../audit';

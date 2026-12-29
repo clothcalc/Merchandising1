@@ -1,4 +1,5 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
+import { serializeStringList } from '../db/json-fields';
 import {
   costingTemplateSeeds,
   productCategorySeeds,
@@ -73,7 +74,7 @@ export async function seedTnaDefaults(
         isCritical: line.isCritical,
         requiresBuyerApproval: line.requiresBuyerApproval,
         defaultPriority: line.defaultPriority,
-        dependsOnCodes: line.dependsOnCodes,
+        dependsOnCodes: serializeStringList(line.dependsOnCodes),
         sortOrder: index + 1
       }))
     });

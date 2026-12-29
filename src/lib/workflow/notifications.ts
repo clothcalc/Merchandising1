@@ -1,5 +1,5 @@
-import { Prisma } from '@prisma/client';
-import type { NotificationChannel, NotificationSeverity, ReminderRuleType } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
+import type { NotificationChannel, NotificationSeverity, ReminderRuleType } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { getSystemPrisma, withTenant } from '../prisma';
 import { NotFoundError, SubscriptionAccessError, ValidationError } from '../errors';

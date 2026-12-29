@@ -1,4 +1,4 @@
-import { Prisma, type PaymentMethod, type PaymentReceiptStatus } from '@prisma/client';
+import { Prisma, type PaymentMethod, type PaymentReceiptStatus } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
@@ -576,12 +576,12 @@ export async function listPaymentReceipts(
         ...(search
           ? {
               OR: [
-                { receiptNo: { contains: search, mode: 'insensitive' } },
-                { reference: { contains: search, mode: 'insensitive' } },
-                { bankName: { contains: search, mode: 'insensitive' } },
-                { invoice: { invoiceNo: { contains: search, mode: 'insensitive' } } },
-                { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-                { order: { buyer: { name: { contains: search, mode: 'insensitive' } } } }
+                { receiptNo: { contains: search } },
+                { reference: { contains: search } },
+                { bankName: { contains: search } },
+                { invoice: { invoiceNo: { contains: search } } },
+                { order: { orderNo: { contains: search } } },
+                { order: { buyer: { name: { contains: search } } } }
               ]
             }
           : {})

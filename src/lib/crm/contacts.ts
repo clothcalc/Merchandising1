@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
 import { withTenant } from '../prisma';
 import { writeAudit } from '../audit';
 import { ConflictError, NotFoundError, PermissionError, ValidationError } from '../errors';
@@ -186,18 +186,23 @@ async function findParentRow(
   targetType: CrmTargetType,
   parentId: string,
   workspaceId: string,
-  lock: boolean
+  _lock: boolean
 ) {
   const meta = TARGET_META[targetType];
-  const sql =
-    'SELECT "id", "status" FROM "' + meta.table + '" WHERE "id" = $1::uuid AND "workspace_id" = $2::uuid' +
-    (lock ? ' FOR UPDATE' : '');
-  const rows = await tx.$queryRawUnsafe<Array<{ id: string; status: string }>>(sql, parentId, workspaceId);
-  const row = rows[0];
+  const args = {
+    where: { id: parentId, workspaceId },
+    select: { id: true, status: true }
+  };
+  const row =
+    targetType === 'BUYER'
+      ? await tx.buyer.findFirst(args)
+      : targetType === 'FACTORY'
+        ? await tx.factory.findFirst(args)
+        : await tx.supplier.findFirst(args);
   if (!row) {
     throw new NotFoundError('The ' + meta.label + ' could not be found in this workspace.');
   }
-  return row;
+  return { id: row.id, status: row.status as string };
 }
 
 export async function listContacts(

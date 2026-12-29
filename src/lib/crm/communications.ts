@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Communication, CommunicationDirection, CommunicationLink, CommunicationType, Prisma } from '@prisma/client';
+import type { Communication, CommunicationDirection, CommunicationLink, CommunicationType, Prisma } from 'gmms-prisma-sqlite';
 import { withTenant } from '../prisma';
 import { writeAudit } from '../audit';
 import { ConflictError, NotFoundError, PermissionError, ValidationError } from '../errors';
@@ -305,10 +305,10 @@ export async function listCommunications(
       ...(filters.search
         ? {
             OR: [
-              { subject: { contains: filters.search, mode: 'insensitive' } },
-              { summary: { contains: filters.search, mode: 'insensitive' } },
-              { decision: { contains: filters.search, mode: 'insensitive' } },
-              { pendingAction: { contains: filters.search, mode: 'insensitive' } }
+              { subject: { contains: filters.search } },
+              { summary: { contains: filters.search } },
+              { decision: { contains: filters.search } },
+              { pendingAction: { contains: filters.search } }
             ]
           }
         : {}),

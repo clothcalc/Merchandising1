@@ -1,4 +1,4 @@
-import { Prisma, type ProductionPlanStatus, type ProductionReportStatus, type ProductionSection } from '@prisma/client';
+import { Prisma, type ProductionPlanStatus, type ProductionReportStatus, type ProductionSection } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
@@ -933,11 +933,11 @@ export async function listProductionReports(
         ...(search
           ? {
               OR: [
-                { reportNo: { contains: search, mode: 'insensitive' } },
-                { lineName: { contains: search, mode: 'insensitive' } },
-                { delayReason: { contains: search, mode: 'insensitive' } },
-                { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-                { productionOrder: { productionOrderNo: { contains: search, mode: 'insensitive' } } }
+                { reportNo: { contains: search } },
+                { lineName: { contains: search } },
+                { delayReason: { contains: search } },
+                { order: { orderNo: { contains: search } } },
+                { productionOrder: { productionOrderNo: { contains: search } } }
               ]
             }
           : {})
@@ -1052,11 +1052,11 @@ export async function listProductionPlans(
         ...(search
           ? {
               OR: [
-                { productionOrderNo: { contains: search, mode: 'insensitive' } },
-                { factoryPoNo: { contains: search, mode: 'insensitive' } },
-                { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-                { order: { buyer: { name: { contains: search, mode: 'insensitive' } } } },
-                { factory: { name: { contains: search, mode: 'insensitive' } } }
+                { productionOrderNo: { contains: search } },
+                { factoryPoNo: { contains: search } },
+                { order: { orderNo: { contains: search } } },
+                { order: { buyer: { name: { contains: search } } } },
+                { factory: { name: { contains: search } } }
               ]
             }
           : {})

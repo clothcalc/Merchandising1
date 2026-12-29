@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { PrismaClient } from '@prisma/client';
-import { getSystemPrisma, withTenant } from '../prisma';
+import type { PrismaClient } from 'gmms-prisma-sqlite';
+import { getSystemPrisma, withSystemTransaction, withTenant, withTransaction } from '../prisma';
 import { requireWorkspaceAccess } from '../auth/access';
 import { writeAudit } from '../audit';
 import { env } from '../env';
@@ -162,12 +162,11 @@ function isUniqueViolationOn(error: unknown, field: string): boolean {
 export async function expireOverdueInvitationsForWorkspace(workspaceId: string): Promise<number> {
   requireUuid(workspaceId);
   const now = new Date();
-  return getSystemPrisma().$transaction(async (tx) => {
-    const overdue = await tx.$queryRawUnsafe<Array<{ id: string; seat_id: string | null }>>(
-      'SELECT "id", "seat_id" FROM "workspace_invitations" WHERE "workspace_id" = $1::uuid AND "status" = \'PENDING\' AND "expires_at" <= $2::timestamptz FOR UPDATE SKIP LOCKED',
-      workspaceId,
-      now
-    );
+  return withSystemTransaction(async (tx) => {
+    const overdue = await tx.workspaceInvitation.findMany({
+      where: { workspaceId, status: 'PENDING', expiresAt: { lte: now } },
+      select: { id: true, seatId: true }
+    });
     let expiredCount = 0;
     for (const row of overdue) {
       const updated = await tx.workspaceInvitation.updateMany({
@@ -176,13 +175,13 @@ export async function expireOverdueInvitationsForWorkspace(workspaceId: string):
       });
       if (updated.count === 0) continue;
       let seatReleased = false;
-      if (row.seat_id) {
+      if (row.seatId) {
         const otherPending = await tx.workspaceInvitation.count({
-          where: { workspaceId, status: 'PENDING', seatId: row.seat_id, id: { not: row.id } }
+          where: { workspaceId, status: 'PENDING', seatId: row.seatId, id: { not: row.id } }
         });
         if (otherPending === 0) {
           const seatResult = await tx.licenseSeat.updateMany({
-            where: { id: row.seat_id, workspaceId, status: 'RESERVED' },
+            where: { id: row.seatId, workspaceId, status: 'RESERVED' },
             data: { status: 'AVAILABLE', assignedMembershipId: null, assignedAt: null, assignedBy: null }
           });
           seatReleased = seatResult.count > 0;
@@ -408,12 +407,11 @@ export async function resendInvitation(
   try {
     prepared = await withTenant(workspaceId, userId, async (tx) => {
       await lockWorkspace(tx, workspaceId);
-      const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>(
-        'SELECT "id" FROM "workspace_invitations" WHERE "id" = $1::uuid AND "workspace_id" = $2::uuid FOR UPDATE',
-        invitationId,
-        workspaceId
-      );
-      if (locked.length === 0) throw new NotFoundError('The invitation could not be found in this workspace.');
+      const locked = await tx.workspaceInvitation.findFirst({
+        where: { id: invitationId, workspaceId },
+        select: { id: true }
+      });
+      if (!locked) throw new NotFoundError('The invitation could not be found in this workspace.');
       const invitation = await tx.workspaceInvitation.findFirst({
         where: { id: invitationId, workspaceId },
         include: { invitationRoles: { select: { roleId: true } } }
@@ -541,12 +539,11 @@ export async function revokeInvitation(
   ensureCompanyWorkspace(access);
   return withTenant(workspaceId, userId, async (tx) => {
     await lockWorkspace(tx, workspaceId);
-    const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>(
-      'SELECT "id" FROM "workspace_invitations" WHERE "id" = $1::uuid AND "workspace_id" = $2::uuid FOR UPDATE',
-      invitationId,
-      workspaceId
-    );
-    if (locked.length === 0) throw new NotFoundError('The invitation could not be found in this workspace.');
+    const locked = await tx.workspaceInvitation.findFirst({
+      where: { id: invitationId, workspaceId },
+      select: { id: true }
+    });
+    if (!locked) throw new NotFoundError('The invitation could not be found in this workspace.');
     const invitation = await tx.workspaceInvitation.findFirst({ where: { id: invitationId, workspaceId } });
     if (!invitation) throw new NotFoundError('The invitation could not be found in this workspace.');
     if (invitation.status === 'ACCEPTED') {
@@ -708,12 +705,12 @@ export async function acceptInvitation(
   const newName = newAccountParsed ? newAccountParsed.name : null;
 
   try {
-    return await db.$transaction(async (tx) => {
-      const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>(
-        'SELECT "id" FROM "workspace_invitations" WHERE "id" = $1::uuid FOR UPDATE',
-        preview.id
-      );
-      if (locked.length === 0) {
+    return await withTransaction(db, async (tx) => {
+      const locked = await tx.workspaceInvitation.findFirst({
+        where: { id: preview.id },
+        select: { id: true }
+      });
+      if (!locked) {
         throw new AppError('INVALID_INVITATION', 'This invitation could not be found.', { httpStatus: 404 });
       }
       const invitation = await tx.workspaceInvitation.findUnique({

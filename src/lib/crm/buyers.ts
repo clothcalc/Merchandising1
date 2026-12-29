@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Buyer } from '@prisma/client';
+import type { Buyer } from 'gmms-prisma-sqlite';
 import { withTenant } from '../prisma';
 import { writeAudit } from '../audit';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
@@ -162,8 +162,8 @@ export async function listBuyers(
       ...(filters.search
         ? {
             OR: [
-              { name: { contains: filters.search, mode: 'insensitive' as const } },
-              { code: { contains: filters.search, mode: 'insensitive' as const } }
+              { name: { contains: filters.search } },
+              { code: { contains: filters.search } }
             ]
           }
         : {})
@@ -236,7 +236,7 @@ export async function createBuyer(
   try {
     return await withTenant(workspaceId, userId, async (tx) => {
       const duplicateCode = await tx.buyer.findFirst({
-        where: { workspaceId, code: { equals: data.code, mode: 'insensitive' } },
+        where: { workspaceId, code: { equals: data.code } },
         select: { id: true }
       });
       if (duplicateCode) {
@@ -248,7 +248,7 @@ export async function createBuyer(
         where: {
           workspaceId,
           status: { not: 'ARCHIVED' },
-          name: { equals: data.name, mode: 'insensitive' }
+          name: { equals: data.name }
         },
         select: { id: true }
       });
@@ -307,7 +307,7 @@ export async function updateBuyer(
         where: {
           workspaceId,
           id: { not: buyerId },
-          code: { equals: data.code, mode: 'insensitive' }
+          code: { equals: data.code }
         },
         select: { id: true }
       });
@@ -321,7 +321,7 @@ export async function updateBuyer(
           workspaceId,
           id: { not: buyerId },
           status: { not: 'ARCHIVED' },
-          name: { equals: data.name, mode: 'insensitive' }
+          name: { equals: data.name }
         },
         select: { id: true }
       });
@@ -394,7 +394,7 @@ export async function restoreBuyer(userId: string, workspaceId: string, buyerId:
           workspaceId,
           id: { not: buyerId },
           status: { not: 'ARCHIVED' },
-          name: { equals: buyer.name, mode: 'insensitive' }
+          name: { equals: buyer.name }
         },
         select: { id: true }
       });

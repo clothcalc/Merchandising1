@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
 import type { WorkspaceAccess } from '../auth/access';
 import { ConflictError, NotFoundError, PermissionError, ValidationError } from '../errors';
 import { isUuid } from '../validation';
@@ -42,11 +42,11 @@ export function assertCanManagePermissions(access: WorkspaceAccess, keys: Iterab
 }
 
 export async function lockWorkspace(tx: Tx, workspaceId: string): Promise<void> {
-  const rows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
-    'SELECT "id" FROM "workspaces" WHERE "id" = $1::uuid FOR UPDATE',
-    workspaceId
-  );
-  if (rows.length === 0) {
+  const workspace = await tx.workspace.findFirst({
+    where: { id: workspaceId },
+    select: { id: true }
+  });
+  if (!workspace) {
     throw new NotFoundError('The workspace is not available.');
   }
 }

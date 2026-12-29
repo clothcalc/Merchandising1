@@ -1,154 +1,239 @@
-# 13 — Cloudflare Workers deployment
+# 13 - Cloudflare Workers deployment (D1)
 
-**Status:** Implemented and verified in the local Workers runtime (`workerd`) on 2026-12-21.
-**Adapter:** [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare) 1.21.2 with Wrangler 4.176.0.
-**A live Cloudflare deployment additionally needs a Cloudflare-reachable PostgreSQL database and the two database secrets (see §4).**
+**Status:** Cloudflare-only D1 port implemented, deployed and verified on 2026-12-29.
+**Adapter:** `@opennextjs/cloudflare` 1.21.2 with Wrangler 4.176.0.
+**Live URL:** `https://gmms.clothcalc.workers.dev`
+**Database:** Cloudflare D1 `gmms` (binding `DB`, database id `5e91e5ac-6dcd-4539-8bf8-bffcd2c37934`, primary region APAC / served from the `SIN` colo).
 
 ## 1. What changed for Cloudflare
 
-| Area | Before | Now |
+| Area | Before (PostgreSQL) | Now (D1 / SQLite) |
 |---|---|---|
-| Next.js | 15.5.29 | **15.5.31** (minimum required by `@opennextjs/cloudflare` 1.21.x) |
-| Node.js | 24.21 documented | **24** pinned with `.node-version` and `engines.node >= 20.9` |
-| Prisma | Native query engine binary | **`@prisma/adapter-pg` + `pg`** on Node and Workers |
-| Prisma clients | Module-level singletons | **Per-request clients on Workers** (see §2) |
-| Database connections on Workers | Direct TCP to PostgreSQL | **Cloudflare Hyperdrive** (two bindings: system owner role + least-privilege `gmms_app` role) |
-| Password hashing | `@node-rs/argon2` native addon | **`@noble/hashes` Argon2id (pure JavaScript)**; PHC hashes stay compatible |
-| Next config | `workerThreads` experiment | Removed; OpenNext dev hook only in development |
-| Worker config | none | `wrangler.jsonc`, `open-next.config.ts`, `public/_headers`, `scripts/cf-build.mjs` |
+| Database | Supabase PostgreSQL 17 via Cloudflare Hyperdrive | **Cloudflare D1** in production; local SQLite file (`better-sqlite3`) on Node |
+| Prisma | `@prisma/client` + `@prisma/adapter-pg` | Generated client package `gmms-prisma-sqlite` with `engineType = "client"`; `@prisma/adapter-d1` on Workers and `@prisma/adapter-better-sqlite3` on Node |
+| Schema / migrations | `prisma/schema.prisma`, PostgreSQL migrations | `prisma/schema.sqlite.prisma`, `prisma/sqlite-migrations/0001_init` (99 tables, 221 indexes, 57 enums, `COLLATE NOCASE` on case-insensitive text columns) and `0002_integrity_triggers` (18 triggers) |
+| Tenant isolation | PostgreSQL RLS + least-privilege `gmms_app` role | Prisma tenant isolation extension on the dedicated app client + `AsyncLocalStorage` tenant context; SQLite triggers replace append-only and delete-protection grants (see section 1.2) |
+| Transactions | Interactive `$transaction` | Node uses real transactions; D1 rejects interactive transactions, so `withTransaction` / `withSystemTransaction` run the callback directly on Workers (see section 4) |
+| Password hashing | Argon2id (`@noble/hashes` / `@node-rs/argon2`) | WebCrypto **PBKDF2-SHA256** (`pbkdf2-sha256$30000$<salt>$<hash>`); legacy bcrypt/Argon2id hashes are rejected and those accounts use password reset (or are re-hashed during import) |
+| JSON list fields | PostgreSQL `text[]` / `jsonb` | JSON text columns read/written through `parseStringList` / `serializeStringList` |
+| Raw SQL | PostgreSQL-specific dashboard `jsonb` statements | Typed Prisma ORM calls only; the raw SQL sites were ported |
+| Cached Prisma client | Traced from `src/generated` into the bundle | Emitted to `node_modules/gmms-prisma-sqlite` and externalised in Next (`serverExternalPackages`) so OpenNext resolves the package's `workerd` export to `wasm.js` |
+| Worker placement | `placement.mode: smart` (drifted to `remote-DFW` under low traffic, far from D1) | **Targeted placement** `region: "aws:ap-southeast-1"` -> Worker runs in `SIN` next to the D1 primary (verified by the `cf-placement: remote-SIN` response header) |
+| Background mail | Cron calling `/api/jobs/mail` through the self service binding | Unchanged: `worker-entry.mjs` drains `mail_outbox` every 5 minutes via D1 now |
 
-### Why these changes were required
+### 1.1 Prisma client packaging
 
-- **Workers has no native addons.** `@node-rs/argon2` is a Rust/N-API binary and cannot run in `workerd`. `hash-wasm` was evaluated first but its embedded WebAssembly is compiled dynamically, which Workers disallows (`CompileError: Wasm code generation disallowed by embedder`). `@noble/hashes/argon2.js` is pure JavaScript, passes the same Argon2id parameters, and verifies existing `@node-rs/argon2` PHC hashes (covered by the integration test).
-- **Workers cannot use Prisma's Rust query engine.** The Prisma client runs through the `pg` driver adapter instead. The generated client stays at the default `prisma-client-js` location so OpenNext can patch it for the Workers runtime.
-- **Workers cannot reuse TCP sockets across requests.** `src/lib/prisma.ts` detects the Workers runtime (`navigator.userAgent === 'Cloudflare-Workers'`) and creates a small pair of Prisma clients per request, stored in a `WeakMap` keyed by the request-scoped context returned by `getCloudflareContext()` (OpenNext's `AsyncLocalStorage` store). All queries inside one request reuse the same connection pool; nothing survives to the next request. Node.js development, tests and scripts keep shared module-level clients.
-- **`next build` must not start Miniflare.** `initOpenNextCloudflareForDev()` is only called when `NODE_ENV === 'development'`.
-- **Workers cannot validate Supabase's pooler certificate.** The Supabase pooler chain ends in Supabase's own CA, which `workerd` rejects (`UnknownIssuer`), while direct pooler connections over plaintext are not acceptable. Two **Cloudflare Hyperdrive** configurations therefore sit in front of the Supabase direct endpoint: `HYPERDRIVE_SYSTEM` (owner role `gmms_owner`, used by the trusted system client) and `HYPERDRIVE_APP` (least-privilege `gmms_app`, used by the RLS tenant client). `src/lib/prisma.ts` reads those bindings through `getCloudflareContext().env` by default (`DATABASE_DRIVER=hyperdrive` in `wrangler.jsonc`); `.dev.vars` sets `DATABASE_DRIVER=direct` so local `workerd` preview uses local PostgreSQL URLs instead. Hyperdrive pools the upstream connections, so creating a Prisma client per request is cheap.
+- `prisma/schema.sqlite.prisma` sets `engineType = "client"` and generator `output = "../node_modules/gmms-prisma-sqlite"`.
+- `next.config.ts` lists `serverExternalPackages: ['gmms-prisma-sqlite']`; OpenNext esbuild resolves the package's `workerd` export to `wasm.js`, and wrangler bundles `query_compiler_bg.wasm`.
+- The generated package is not committed. On a clean checkout run `npm run db:sqlite:generate` before typecheck, tests or builds. After changing `prisma/schema.sqlite.prisma`, regenerate it and add a SQLite migration under `prisma/sqlite-migrations/`.
 
-### CPU and plan note
+### 1.2 Integrity triggers (replacing RLS and grants)
 
-Argon2id (19 MiB, t=2, p=1) takes roughly **0.5–1.0 s of CPU** in pure JavaScript on Workers (login, registration, password change, invitation acceptance), and Next.js rendering/Prisma adds more CPU. Cloudflare's Free plan allows only **10 ms CPU per request**; even trivial routes intermittently fail with **error 1102 "Worker exceeded CPU time limit"** on that plan. The **Workers Paid plan** (30 s default CPU limit, about $5/month) is required for a usable deployment. Do not lower Argon2 parameters just to fit the Free plan without a security review.
+- Append-only tables reject `UPDATE` and `DELETE` with `Table <t> is append-only; corrections must create a new record.`
+- Delete-protected tables reject `DELETE` with `Table <t> is delete-protected; records cannot be deleted.`
+- Child/link tables stay deletable as before.
+- Trigger names: `<table>_append_only_update`, `<table>_append_only_delete`, `<table>_delete_protected`.
+- Prisma surfaces the trigger as `P2003`; the trigger message is in `error.meta.driverAdapterError.cause.originalMessage` (raw `$executeRawUnsafe` shows it directly).
+- The tenant extension injects/validates `workspaceId` for all 83 tenant models and leaves the 16 global models unscoped; raw SQL is not allowed to bypass tenant scoping except through the explicit `runWithoutTenant` platform escape hatch.
+
+### 1.3 Password hashing
+
+- `src/lib/passwords.ts` uses WebCrypto PBKDF2-SHA256 with 30,000 iterations (tuned for the Workers CPU budget), stored as `pbkdf2-sha256$30000$<hex salt>$<hex hash>`.
+- Pre-port bcrypt (`$2a$...`) and Argon2id hashes are no longer accepted at login; affected users reset their password once. Known accounts (`shaharia63@gmail.com`, the platform admin) were re-hashed during import.
+- Do not change the algorithm or iteration count without a security/CPU review.
 
 ## 2. Files
 
 | File | Purpose |
 |---|---|
-| `wrangler.jsonc` | Worker `gmms`, `.open-next/worker.js`, `nodejs_compat`, `global_fetch_strictly_public`, `ASSETS` binding, self-reference service binding, `HYPERDRIVE_SYSTEM` and `HYPERDRIVE_APP` Hyperdrive bindings with local emulation strings, `workers_dev: true`, observability, `keep_vars: true`, non-secret runtime vars (including `DATABASE_DRIVER=hyperdrive`) |
-| `open-next.config.ts` | `defineCloudflareConfig({})` — no incremental cache; all pages are dynamic |
-| `public/_headers` | Long-lived immutable caching for `/_next/static/*` |
-| `.node-version` | Node 24 for local tooling and Workers Builds |
-| `.dev.vars.example` | Template for local `npm run preview` runtime variables (copy to `.dev.vars`, gitignored) |
-| `scripts/cf-build.mjs` | Runs the OpenNext build while temporarily moving local `.env*` files aside so they are never inlined in the worker bundle; restores them afterwards |
-| `src/lib/crypto.ts` | Argon2id hash/verify with PHC encoding and parameter bounds |
-| `src/lib/prisma.ts` | `getSystemPrisma()` / `getAppPrisma()`, `withTenant()`, per-request Workers clients, Hyperdrive bindings with direct-URL fallback |
+| `prisma/schema.sqlite.prisma` | SQLite/D1 Prisma schema (99 models, 57 enums), generator output `node_modules/gmms-prisma-sqlite` |
+| `prisma/sqlite-migrations/0001_init/migration.sql` | Baseline schema DDL |
+| `prisma/sqlite-migrations/0002_integrity_triggers/migration.sql` | 18 append-only / delete-protection triggers |
+| `scripts/sqlite-migrate.mjs` | Local SQLite migrator (same migration folders as D1) |
+| `scripts/gen-tenant-models.mjs` / `src/lib/db/tenant-models.ts` | Generated list of tenant vs global models |
+| `scripts/pg-to-sqlite-import.ts` | PostgreSQL -> local SQLite staging importer (scalar lists to JSON, Decimal/BigInt/DateTime, rehash, counts, FK check) |
+| `scripts/sqlite-to-d1-sql.cjs` | Exports staging rows as a data-only SQL file for `wrangler d1 execute` |
+| `src/lib/db/tenant-extension.ts`, `tenant-guard.ts`, `tenant-context.ts`, `json-fields.ts` | Tenant isolation extension, guard errors, AsyncLocalStorage context, JSON list codecs |
+| `src/lib/prisma-sqlite.ts` | D1 / better-sqlite3 client factories (per-request clients on Workers) |
+| `src/lib/prisma.ts` | `getSystemPrisma`, `getAppPrisma`, `withTenant`, `withTransaction`, `withSystemTransaction`, `runWithoutTenant` |
+| `wrangler.jsonc` | Worker `gmms`, `nodejs_compat`, `global_fetch_strictly_public`, `ASSETS`, `DB` D1 binding + migrations dir, self-reference binding, targeted placement, cron `*/5 * * * *`, observability, `keep_vars`, runtime vars |
+| `open-next.config.ts` | `defineCloudflareConfig({})` (no incremental cache) |
+| `worker-entry.mjs` | Wraps `.open-next/worker.js` and adds the `scheduled` handler that calls `/api/jobs/mail` via the self service binding |
+| `scripts/cf-build.mjs` | Sanitised OpenNext build (temporarily moves local `.env*` aside, sets only the `APP_URL` placeholder) |
+| `.dev.vars.example` | Local preview template (`NEXTJS_ENV`, `APP_URL`, `ENABLE_DEV_MAILBOX`) |
 
-### Environment variables
+### Runtime secrets and variables
 
-Required at runtime (set as Worker **secrets**, never committed):
+Worker **secrets** (set with `wrangler secret put`, never committed):
 
-| Variable | Example | Notes |
-|---|---|---|
-| `DATABASE_URL` | `postgresql://gmms_app.<project-ref>:<password>@<pooler-host>:5432/<db>?sslmode=require&schema=public` | Least-privilege `gmms_app` role, subject to RLS. Used on Node.js and as a fallback when Hyperdrive is not bound. |
-| `DIRECT_URL` | `postgresql://<owner>.<project-ref>:<password>@<pooler-host>:5432/<db>?sslmode=require&schema=public` | Migration/owner role used by trusted system flows (auth, sessions, mail) and as fallback. |
-| `APP_URL` | `https://gmms.clothcalc.workers.dev` | Absolute URL used in verification/reset/invitation links |
+| Secret | Notes |
+|---|---|
+| `APP_URL` | `https://gmms.clothcalc.workers.dev` - absolute URL for verification/reset/invitation links |
+| `BREVO_API_KEY` | Brevo transactional email (free tier); sandbox sender is `GMMS <shaharia63@gmail.com>`, authorized-IP restriction is OFF |
+| `CRON_SECRET` | At least 16 characters; authenticates the `/api/jobs/*` routes called by the cron handler |
 
-The two Hyperdrive bindings (`HYPERDRIVE_SYSTEM` and `HYPERDRIVE_APP`) carry their own origin credentials in Cloudflare; the Worker does not need the pooler URLs or database passwords to reach the database when `DATABASE_DRIVER=hyperdrive`.
+Optional secrets for later integrations: `INBOUND_EMAIL_SECRET`, payment gateway credentials, `WHATSAPP_WEBHOOK_URL`/`WHATSAPP_WEBHOOK_TOKEN` (all inert until set).
 
-Non-secret defaults are declared in `wrangler.jsonc` `vars` (`SESSION_TTL_DAYS`, `INVITATION_TTL_HOURS`, `EMAIL_TOKEN_TTL_HOURS`, login-throttle thresholds, `PASSWORD_MIN_LENGTH`, `ENABLE_DEV_MAILBOX=false`). Never enable `ENABLE_DEV_MAILBOX` on a public deployment: the mailbox shows verification, reset and invitation tokens.
+The Worker no longer needs any database secret: the D1 binding grants access. The stale `DATABASE_URL` and `DIRECT_URL` secrets were deleted on 2026-12-29.
 
-## 3. Local Workers preview
+Non-secret defaults live in `wrangler.jsonc` `vars`: `SESSION_TTL_DAYS`, `INVITATION_TTL_HOURS`, `EMAIL_TOKEN_TTL_HOURS`, login throttle thresholds, `PASSWORD_MIN_LENGTH=10`, `ENABLE_DEV_MAILBOX=false`, `MAIL_PROVIDER=brevo`, `MAIL_FROM`. Never enable `ENABLE_DEV_MAILBOX` on a public deployment.
 
-1. Start the local PostgreSQL 17 instance (port 55432) and apply migrations/seed as described in the README.
-2. Copy `.dev.vars.example` to `.dev.vars` and adjust credentials if needed. The example points at the local `gmms` database and enables the local mailbox.
-3. Run:
+Node-side environment (`.env`, gitignored): `SQLITE_DATABASE_URL="file:./.local/tmp/gmms-sqlite.db"`, `APP_URL`, lifecycle/security vars, and `SEED_PLATFORM_ADMIN_EMAIL` / `SEED_PLATFORM_ADMIN_PASSWORD`. `.env.test` points at `file:./.local/tmp/gmms-test.db` and is truncated by every test run - never point it at development or production data.
 
+## 3. Local development and preview
+
+### 3.1 Node.js (dev server, seeds, tests)
+
+```powershell
+npm install
+npm run db:sqlite:generate          # emits node_modules/gmms-prisma-sqlite
+Copy-Item .env.example .env         # SQLITE_DATABASE_URL, APP_URL, seed admin values
+npm run db:sqlite:migrate           # applies 0001_init + 0002_integrity_triggers
+npm run db:seed                     # catalogue + platform admin (reads .env through the seed config)
+npm run dev                         # http://localhost:3000
+```
+
+The integration suite (48 tests across 8 phase suites) runs against a dedicated SQLite file:
+
+```powershell
+Copy-Item .env.test.example .env.test
+npm run db:sqlite:test              # resets .local/tmp/gmms-test.db with both migrations
+npm test                            # compiles tests + runs 8 suites (~3 min)
+npm run typecheck
+```
+
+`npm test` truncates and re-seeds the file named by `.env.test` before each test. The SQLite assertions cover the tenant extension (`MissingTenantScopeError` code `MISSING_TENANT_SCOPE`), trigger-enforced append-only/delete protection, and tenant-scoped typed counts.
+
+### 3.2 Local Workers runtime (`workerd`) + local D1
+
+1. Apply migrations to local D1: `npx wrangler d1 migrations apply gmms --local`.
+2. Populate local D1 with data. Build a local SQLite staging file (either with `scripts/pg-to-sqlite-import.ts` from a local PostgreSQL copy, or by migrating/seeding `.local/tmp/gmms-sqlite.db`), then export and load it:
    ```powershell
+   node scripts/sqlite-to-d1-sql.cjs .local/tmp/gmms-sqlite.db .local/tmp/d1-local-data.sql
+   npx wrangler d1 execute gmms --local --file .local/tmp/d1-local-data.sql
+   ```
+3. ```powershell
+   Copy-Item .dev.vars.example .dev.vars
    npm run preview
    ```
+   `npm run preview` runs the sanitised OpenNext build and serves the Worker at `http://127.0.0.1:8787`.
 
-   `npm run preview` runs `scripts/cf-build.mjs` (sanitised OpenNext build) and starts the Worker in `workerd` via Wrangler on `http://127.0.0.1:8787`.
-
-4. Optional checks: `npm run typecheck`, `npm test`, `npm run cf:build`, `npx wrangler deploy --dry-run`.
-
-> OpenNext prints a warning that Windows is not fully supported and recommends WSL/Linux. The build and preview were verified on Windows with Node 24 by pointing `TEMP`/`TMP` at a writable workspace temp directory; Linux/macOS/CI are recommended for day-to-day builds.
+On Windows, set `$env:TEMP` and `$env:TMP` to a writable folder inside the workspace (for example `.local\tmp`) before running wrangler/OpenNext commands to avoid `EXDEV` cross-device rename and miniflare email-store directory errors.
 
 ## 4. Deploying to Cloudflare Workers
 
-### 4.1 Database preparation
+### 4.1 D1 migrations
 
-GMMS needs a PostgreSQL 17 database reachable from Cloudflare Workers. The database must contain two roles before migrations run:
-
-- an **owner/migration role** (table owner; used for `DIRECT_URL`), and
-- `gmms_app` — `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS` (used for `DATABASE_URL`).
-
-Run migrations and the catalogue seed from a machine that can reach the database, with `DATABASE_URL` and `DIRECT_URL` pointing at the cloud database (`.env` is not used for this on the Worker):
+The D1 database already exists (id in `wrangler.jsonc`). To create a fresh one:
 
 ```powershell
-$env:DATABASE_URL = 'postgresql://gmms_app:<password>@<host>:5432/<db>?sslmode=require'
-$env:DIRECT_URL   = 'postgresql://<owner>:<password>@<host>:5432/<db>?sslmode=require'
-npx prisma migrate deploy
-npm run db:seed
+npx wrangler d1 create gmms     # copy database_id into wrangler.jsonc
+npx wrangler d1 migrations apply gmms --remote
 ```
 
-The seed creates 163 permissions, 20 features, 10 role templates, 6 UAT plans (zero-USD fixtures), 7 access policies and the platform admin from `SEED_PLATFORM_ADMIN_EMAIL` / `SEED_PLATFORM_ADMIN_PASSWORD`. Replace the zero-USD fixtures before commercial use.
-
-**Cloudflare Hyperdrive** is required in practice for Workers: direct TLS connections from `workerd` to Supabase fail because Supabase's self-signed CA is not trusted by the Workers runtime. Create two Hyperdrive configurations against the Supabase **direct** endpoint (`db.<project-ref>.supabase.co:5432`): one with the owner role and one with `gmms_app`, then bind them in `wrangler.jsonc` as `HYPERDRIVE_SYSTEM` and `HYPERDRIVE_APP` (including `localConnectionString` values for local emulation):
+`wrangler.jsonc` points `migrations_dir` at `prisma/sqlite-migrations` with `migrations_pattern: "prisma/sqlite-migrations/*/migration.sql"`. Applying the two migrations on a fresh remote database executes 321 commands and creates 99 application tables plus 18 triggers. Verify:
 
 ```powershell
-npx wrangler hyperdrive create gmms-hyperdrive --connection-string="postgres://gmms_owner:<password>@db.<project-ref>.supabase.co:5432/<db>?sslmode=require"
-npx wrangler hyperdrive create gmms-hyperdrive-app --connection-string="postgres://gmms_app:<password>@db.<project-ref>.supabase.co:5432/<db>?sslmode=require"
+npx wrangler d1 execute gmms --remote --command "SELECT (SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%') AS tables, (SELECT count(*) FROM sqlite_master WHERE type='trigger') AS triggers;"
+npx wrangler d1 execute gmms --remote --command "PRAGMA foreign_key_check;"
 ```
 
-The Worker still requires both database roles. `DATABASE_URL` / `DIRECT_URL` remain as Node.js/fallback URLs and are still used by `prisma migrate deploy` and `db:seed` through the Supabase session pooler (`aws-<index>-<region>.pooler.supabase.com:5432` with usernames `<role>.<project-ref>`).
+### 4.2 Importing existing data from PostgreSQL
 
-### 4.2 Worker secrets and deploy
+The importer reads a PostgreSQL source (for example the previous Supabase `gmms` database) into a local SQLite staging file, and the exporter turns that file into data-only SQL for D1.
 
 ```powershell
-npx wrangler secret put DATABASE_URL
-npx wrangler secret put DIRECT_URL
+# 1. Empty staging schema with both SQLite migrations
+node scripts/sqlite-migrate.mjs --target file:./.local/tmp/gmms-staging.db --reset
+
+# 2. Copy every table (add --rehash for each known account so old bcrypt/Argon2id
+#    hashes are replaced with PBKDF2; accounts not listed must use password reset)
+npx tsx --tsconfig tsconfig.json scripts/pg-to-sqlite-import.ts `
+  --source "<postgresql connection string>" `
+  --target "file:./.local/tmp/gmms-staging.db" `
+  --rehash "shaharia63@gmail.com=<password>" `
+  --rehash "admin@gmms.clothcalc.workers.dev=<password>"
+
+# 3. Data-only SQL, parents before children, migration bookkeeping skipped
+node scripts/sqlite-to-d1-sql.cjs .local/tmp/gmms-staging.db .local/tmp/d1-data.sql
+
+# 4. Apply to remote D1 (runs in a single uploaded SQL batch)
+npx wrangler d1 execute gmms --remote --file .local/tmp/d1-data.sql
+```
+
+The importer verifies row counts, checks foreign keys, and converts scalar lists, Decimals and dates. The SQL file starts with `PRAGMA foreign_keys = ON;` and renders every column explicitly (`NULL`, numbers, text, blobs). It is not idempotent - load it into a freshly migrated database (or clear the tables first).
+
+Verify after import:
+
+```powershell
+npx wrangler d1 execute gmms --remote --command "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM workspaces) AS workspaces, (SELECT count(*) FROM workspace_memberships) AS memberships, (SELECT count(*) FROM sqlite_master WHERE type='trigger') AS triggers;"
+npx wrangler d1 execute gmms --remote --command "SELECT email, substr(password_hash, 1, 22) AS hash_prefix FROM users ORDER BY email;"
+npx wrangler d1 execute gmms --remote --command "PRAGMA foreign_key_check;"
+```
+
+### 4.3 Secrets and deployment
+
+```powershell
 npx wrangler secret put APP_URL
+npx wrangler secret put BREVO_API_KEY
+npx wrangler secret put CRON_SECRET
+npm run db:sqlite:generate
 npm run deploy
 ```
 
-- `npm run deploy` runs the sanitised OpenNext build and `opennextjs-cloudflare deploy`.
-- `wrangler.jsonc` sets `keep_vars: true` so dashboard/CLI variables are not removed by later deployments.
-- The worker name is `gmms`; on the maintained account (`clothcalc`) the URL is `https://gmms.clothcalc.workers.dev`. A custom domain can be attached in the Cloudflare dashboard.
-- **Workers Builds (GitHub)** is the recommended CI path: connect the repository, set the build command to `npm run cf:build` (or `npx opennextjs-cloudflare build` — the repository has no `.env` files) and the deploy command to `npx opennextjs-cloudflare deploy`, then add the runtime variables/secrets in the Workers dashboard. Do not commit `.env` files.
+`npm run deploy` runs `scripts/cf-build.mjs` (Next.js + OpenNext build with local `.env*` files hidden) followed by `opennextjs-cloudflare deploy`. `keep_vars: true` preserves runtime vars across deploys. The bundle is about 14.0 MB upload / 3.0 MB gzip; startup was ~170 ms in the last deployment log.
 
-### 4.3 Notes and limits
+For Workers Builds (GitHub), use `npm run db:sqlite:generate && npm run cf:build` as the build command and `npx opennextjs-cloudflare deploy` as the deploy command, keep D1 migrations as a manual/release step, and configure the three secrets in the dashboard. Do not commit `.env` files.
 
-- Prisma opens up to 5 pooled connections per client per request (one system client, one tenant client); Hyperdrive pools the upstream connections.
-- **Workers Paid plan is required.** On the Free plan's 10 ms CPU limit the Worker fails with error 1102 / HTTP 503 on normal pages and cannot run Argon2id hashing. Upgrade at Cloudflare Dashboard → Workers & Pages → Plans.
-- Cloudflare Workers cannot reach private/loopback addresses. `localhost` database URLs only work in local preview.
-- Direct Supabase connections are IPv6-only. Hyperdrive reaches the direct IPv6 endpoint; local tooling uses the shared IPv4 session pooler.
-- The GMMS deployment uses a dedicated Supabase project `gmms` in the `shaharia63's Org` organisation (`pjjowzxqlzwftjngjmvz`), project ref `yaklmsdsveaxucrhnyoi` (region `ap-northeast-2`), with an isolated database `gmms` and dedicated roles. PUBLIC connect and public-schema privileges were revoked; the Supabase Data API does not expose this database.
-- Bundle size from the dry-run: ~9.5 MB upload / ~2.3 MB gzip (includes Next.js server, Prisma client and the pure-JS Argon2id code).
-- No email provider or payment gateway is part of Phase 1; the outbox and billing skeletons behave the same on Workers.
+### 4.4 Placement and latency
 
-### 4.4 Current deployment (2026-12-21)
+- D1 `gmms` is in the APAC region and its queries are served from the `SIN` colo.
+- With `placement.mode: smart` the Worker had been placed at `remote-DFW` (Dallas) because of earlier low/one-region traffic. Every D1 statement then paid a trans-Pacific round trip and pages took 3-5 s.
+- `wrangler.jsonc` now uses an explicit placement hint:
+  ```jsonc
+  "placement": {
+    "mode": "targeted",
+    "region": "aws:ap-southeast-1"
+  }
+  ```
+  which runs the Worker in Singapore next to D1. Verify with `curl -sI https://gmms.clothcalc.workers.dev/login` and check for `Cf-Placement: remote-SIN`.
+- After this change, warm page loads from Dhaka (including the placement hop) are roughly 0.3-1.3 s: dashboard ~0.7-1.3 s (heaviest: ~132 KB HTML plus ~40 queries), roles/tna/catalog/workspaces/reports ~0.35-0.8 s, login ~0.75 s. Server-side `wallTime` is ~0.2-1.6 s with `cpuTime` ~0.1-1.0 s depending on the page; the login POST alone is ~0.3-0.4 s server time.
+- `wrangler d1 insights gmms` reports SQL execution time only (fractions of a millisecond per statement); it does not include Worker-to-D1 networking. Use `wrangler tail --format json` for `wallTime`/`cpuTime` and the `cf-placement` header for execution location.
+- If dashboard latency needs to drop further, the next step is reducing/batching the dashboard and access/entitlement queries (for example D1 batch transactions / nested relation selects); there is no placement issue left to fix.
+
+### 4.5 Current deployment (2026-12-29)
 
 | Item | Value |
 |---|---|
 | Live URL | `https://gmms.clothcalc.workers.dev` |
-| Cloudflare Worker | `gmms` (account `36f9124787dc53619e3b9a2e0fc42130`, workers.dev subdomain `clothcalc`) |
-| Hyperdrive | `HYPERDRIVE_SYSTEM` = `2230b8f873134896b977f4f1551dce5f` (owner), `HYPERDRIVE_APP` = `013f7fb6a57e47189d54c2a46a7cfe4a` (`gmms_app`) |
-| Supabase project | `yaklmsdsveaxucrhnyoi` (`gmms`, org `shaharia63's Org` / `pjjowzxqlzwftjngjmvz`, region `ap-northeast-2`), database `gmms` |
-| Pooler (local tooling) | `aws-1-ap-northeast-2.pooler.supabase.com:5432` (direct host for Hyperdrive: `db.yaklmsdsveaxucrhnyoi.supabase.co:5432`) |
-| Database roles | `gmms_owner` (owner/system), `gmms_app` (RLS tenant role, `NOBYPASSRLS`) |
-| Migrations / seed | Both Phase 1 migrations applied; 40 tables (39 models + `_prisma_migrations`), RLS on 27 tenant tables, 163 permissions, 20 features, 6 plans, 7 access policies seeded; one platform admin (`admin@gmms.clothcalc.workers.dev`) |
-| Secrets | `DATABASE_URL`, `DIRECT_URL`, `APP_URL` stored as Worker secrets; role passwords and the platform-admin password are kept locally in `.local/gmms-cloud-notes.json` (gitignored) |
-| Status | Code deployed against the dedicated Supabase project; Hyperdrive origins point to `db.yaklmsdsveaxucrhnyoi.supabase.co` with the new role credentials. On Cloudflare the Worker is on the **Workers Free plan**, so live requests intermittently fail with CPU error 1102/503 (`outcome=exceededCpu`, 10 ms CPU limit) until the account is upgraded to Workers Paid. Smoke-test accounts and test workspaces were removed; the database currently contains only the seeded catalogue and platform admin. |
+| Cloudflare Worker | `gmms` (account `36f9124787dc53619e3b9a2e0fc42130`) |
+| D1 | `gmms`, id `5e91e5ac-6dcd-4539-8bf8-bffcd2c37934`, region APAC, served from `SIN` |
+| Placement | targeted `aws:ap-southeast-1` (`remote-SIN`) |
+| Migrations | `0001_init` + `0002_integrity_triggers` (321 commands); 99 tables, 18 triggers |
+| Imported data | 1,422 rows across 31 non-empty tables from the previous Supabase database; users 3, workspaces 2, memberships 2, tna_template_lines 406, role_permissions 318, audit_logs 71; 0 FK violations |
+| Secrets | `APP_URL`, `BREVO_API_KEY`, `CRON_SECRET` (no database secrets) |
+| Cron | `*/5 * * * *` -> `/api/jobs/mail` via `WORKER_SELF_REFERENCE` |
+| Status | Live and serving on D1; previous Supabase project left untouched as an archive/rollback copy and no longer referenced by the Worker |
 
-## 5. What was verified
+## 5. Verified checks (2026-12-29)
 
 | Check | Result |
 |---|---|
-| `npm run typecheck` | 0 errors |
-| `npm test` (real PostgreSQL, integration suite incl. legacy Argon2id hash verification) | 7/7 tests passed |
-| `npm run build` (Next.js production build, no `workerThreads` flag) | Passed; all application routes compiled |
-| `npm run cf:build` | OpenNext build complete; `next-env.mjs` contains no local env values |
-| `npx wrangler deploy --dry-run` | Bundle accepted (9.5 MB / 2.27 MB gzip) |
-| Worker preview (`workerd`, local PostgreSQL) — signed-in GET smoke | 34 checks across public pages, workspace pages, account, CRM, communications, team, roles, departments, billing, settings, audit and all three CSV export routes; 0 failures with `.dev.vars` local mailbox enabled (`/dev/mailbox` returns 404 when `ENABLE_DEV_MAILBOX=false`) |
-| Worker preview — interactive Server Action flow | Login (Argon2id verify + session cookie), dashboard, create buyer via the form Server Action, buyer detail shows the new record |
-| Supabase cloud database from Node with Prisma adapter | Registration, email verification, login, migrations and seed all succeeded through the session pooler |
-| Live Worker (Hyperdrive) end-to-end | On the dedicated Supabase project: registration (Server Action, Argon2id), outbox verification token, email verification, session cookie, dashboard, account, team pages and buyer creation succeeded. Buyer detail, CRM/audit exports and other requests returned Cloudflare 1102/503 (`outcome=exceededCpu`, 10 ms CPU limit) — Workers Paid required. Smoke-test accounts/workspaces were removed after verification. |
+| `npm test` (SQLite integration suite) | 48/48 passed (Phase 1: 7, Phase 2: 5, Phase 3: 7, Phase 4: 6, Phase 5: 5, Phase 6: 6, Phase 7: 7, Phase 8: 5), 0 failed |
+| `npx tsc --noEmit` | 0 errors |
+| `npm run cf:build` | Next.js build + OpenNext build complete; `gmms-prisma-sqlite` WASM externalised as intended |
+| `npm run deploy` | Deployed successfully; bundle 13,992.89 KiB upload / 3,025.51 KiB gzip; worker startup 170 ms; `DB` D1 binding present |
+| Remote D1 migrations + import | Two migrations applied; 1,422 data rows loaded; 18 triggers present; `PRAGMA foreign_key_check` returns 0 rows; `shaharia63@gmail.com` and platform admin use `pbkdf2-sha256$30000$...` hashes |
+| Local `workerd` preview + local D1 | Login, dashboard, buyer creation through the Server Action form (303 to the new buyer), buyer list/detail, and cross-workspace buyer access (no data leak) all passed; validation messages name the field |
+| Live smoke - auth and pages | Login (`shaharia63@gmail.com`) 200 with session cookie; dashboard, workspaces, catalog, T&NA, templates, roles, billing, reports and risk all 200; response headers show `Cf-Placement: remote-SIN`; `wrangler tail` shows no exceptions for these requests |
+| Live smoke - validation and platform | Invalid login returns a `VALIDATION_ERROR` naming `password`; platform-admin login succeeds, `/platform/analytics` returns 200; `POST /api/jobs/mail` returns 200 with provider `brevo`, picked 0 (no pending mail) |
+| Write-path scope | Buyer creation and tenant-isolation checks were exercised on the local Workers runtime + local D1 (not on production data) to avoid polluting the live workspace |
+
+## 6. Notes and limits
+
+- **D1 transactions:** D1 does not support interactive `$transaction(callback)`. `withTransaction` / `withSystemTransaction` in `src/lib/prisma.ts` use real Prisma transactions on Node and call the callback directly on Workers. Do not add new bare `$transaction(callback)` calls to app code; if a future operation needs atomic multi-statement writes on D1, use a single statement, a D1 batch/array `$transaction([...])` where supported, or a compensating workflow.
+- **D1 limits:** free plan limits are 500 MB per database, 10 databases, 100 columns per table; this database is ~2.4 MB and the widest table is 38 columns, so it fits comfortably. D1 read replication is disabled.
+- **D1 compatibility:** `COLLATE NOCASE` on selected text columns preserves the previous case-insensitive equality/unique behavior. `mode: 'insensitive'` was removed (SQLite ignores it). Scalar-list fields are JSON strings parsed at the mapper boundary.
+- **Workers CPU:** password hashing is deliberately tuned to the Workers CPU budget and the page render CPU is partly spent in Prisma's WASM query engine and React SSR. The account handles the observed CPU times; keep an eye on `cpuTime` from `wrangler tail` if routes grow heavier.
+- **No paid services:** Brevo free tier is used for email; payments remain sandbox-only; no paid plan was added.
+- **Cleanup items:** the probe account `t1798098574565@example.org` and its timing-probe workspace came from earlier benchmarking and are still present in the imported data; remove them if a clean production dataset is wanted.

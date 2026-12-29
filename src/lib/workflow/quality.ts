@@ -1,4 +1,4 @@
-import { Prisma, type DefectSeverity, type DefectStatus, type QualityInspectionStatus, type QualityInspectionType } from '@prisma/client';
+import { Prisma, type DefectSeverity, type DefectStatus, type QualityInspectionStatus, type QualityInspectionType } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
@@ -1111,11 +1111,11 @@ export async function listInspections(
         ...(search
           ? {
               OR: [
-                { inspectionNo: { contains: search, mode: 'insensitive' } },
-                { inspectorName: { contains: search, mode: 'insensitive' } },
-                { inspectionCompany: { contains: search, mode: 'insensitive' } },
-                { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-                { productionOrder: { productionOrderNo: { contains: search, mode: 'insensitive' } } }
+                { inspectionNo: { contains: search } },
+                { inspectorName: { contains: search } },
+                { inspectionCompany: { contains: search } },
+                { order: { orderNo: { contains: search } } },
+                { productionOrder: { productionOrderNo: { contains: search } } }
               ]
             }
           : {})
@@ -1251,13 +1251,13 @@ export async function listDefects(
         ...(search
           ? {
               OR: [
-                { code: { contains: search, mode: 'insensitive' } },
-                { description: { contains: search, mode: 'insensitive' } },
-                { correctiveAction: { contains: search, mode: 'insensitive' } },
-                { responsibleParty: { contains: search, mode: 'insensitive' } },
-                { inspection: { inspectionNo: { contains: search, mode: 'insensitive' } } },
-                { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-                { productionOrder: { productionOrderNo: { contains: search, mode: 'insensitive' } } }
+                { code: { contains: search } },
+                { description: { contains: search } },
+                { correctiveAction: { contains: search } },
+                { responsibleParty: { contains: search } },
+                { inspection: { inspectionNo: { contains: search } } },
+                { order: { orderNo: { contains: search } } },
+                { productionOrder: { productionOrderNo: { contains: search } } }
               ]
             }
           : {})

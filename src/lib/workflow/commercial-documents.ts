@@ -1,4 +1,4 @@
-import { Prisma, type CommercialInvoiceStatus } from '@prisma/client';
+import { Prisma, type CommercialInvoiceStatus } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
@@ -785,10 +785,10 @@ export async function listCommercialInvoices(
         ...(search
           ? {
               OR: [
-                { invoiceNo: { contains: search, mode: 'insensitive' } },
-                { buyerReference: { contains: search, mode: 'insensitive' } },
-                { order: { orderNo: { contains: search, mode: 'insensitive' } } },
-                { order: { buyer: { name: { contains: search, mode: 'insensitive' } } } }
+                { invoiceNo: { contains: search } },
+                { buyerReference: { contains: search } },
+                { order: { orderNo: { contains: search } } },
+                { order: { buyer: { name: { contains: search } } } }
               ]
             }
           : {})

@@ -1,4 +1,4 @@
-import type { ProductionPlanStatus } from '@prisma/client';
+import type { ProductionPlanStatus } from 'gmms-prisma-sqlite';
 import { dateOnly, roundQuantity, toQuantityNumber, type QuantityLike } from './materials-calc';
 
 export type ProductionReportLike = {

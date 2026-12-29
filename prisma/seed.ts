@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from 'gmms-prisma-sqlite';
 import { seedAll } from './seed-runtime';
 
 async function main() {

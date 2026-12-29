@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { requireWorkspacePageAccess } from '@/lib/workspaces/page-context';
 import { canWorkflowPage, statusLabel } from '@/lib/workflow/page-access';
+import { parseStringList } from '@/lib/db/json-fields';
 import { getTnaTemplate, listTnaCategories } from '@/lib/workflow/tna';
 import { AccessDenied } from '@/components/app/access-denied';
 import { PageHeader } from '@/components/app/page-header';
@@ -45,7 +46,7 @@ export default async function TnaTemplatePage({
       isCritical: line.isCritical,
       requiresBuyerApproval: line.requiresBuyerApproval,
       defaultPriority: line.defaultPriority,
-      dependsOnCodes: line.dependsOnCodes
+      dependsOnCodes: parseStringList(line.dependsOnCodes)
     })),
     null,
     2
@@ -114,7 +115,7 @@ export default async function TnaTemplatePage({
                 <td className="px-4 py-3 text-xs">
                   {[line.isCritical ? 'Critical' : null, line.requiresBuyerApproval ? 'Buyer approval' : null, statusLabel(line.defaultPriority)].filter(Boolean).join(' - ')}
                 </td>
-                <td className="px-4 py-3 text-xs">{line.dependsOnCodes.length > 0 ? line.dependsOnCodes.join(', ') : '-'}</td>
+                <td className="px-4 py-3 text-xs">{parseStringList(line.dependsOnCodes).length > 0 ? parseStringList(line.dependsOnCodes).join(', ') : '-'}</td>
               </tr>
             ))}
           </tbody>

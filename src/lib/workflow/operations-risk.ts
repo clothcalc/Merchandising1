@@ -1,4 +1,5 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from 'gmms-prisma-sqlite';
+import { parseStringList } from '../db/json-fields';
 import { requireWorkspaceAccess } from '../auth/access';
 import { withTenant } from '../prisma';
 import { getPhase4TnaAlerts } from './phase4-tna';
@@ -177,7 +178,7 @@ export async function computeOperationsRiskInTx(
   // T&A critical-path and overdue risk.
   for (const plan of tnaPlans) {
     const risk = computeTnaRisk(
-      plan.activities.map((activity) => ({ ...activity, dependsOnCodes: activity.dependsOnCodes ?? [] })),
+      plan.activities.map((activity) => ({ ...activity, dependsOnCodes: parseStringList(activity.dependsOnCodes) })),
       { today, shipmentDate: plan.shipmentDate }
     );
     if (risk.severity === 'NONE') continue;

@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { withTenant } from '../prisma';
 import {
@@ -193,7 +193,7 @@ async function validateInquiryReferences(
       });
     }
     style = await tx.style.findFirst({
-      where: { workspaceId, buyerId: buyer.id, styleNo: { equals: styleNo, mode: 'insensitive' } },
+      where: { workspaceId, buyerId: buyer.id, styleNo: { equals: styleNo } },
       select: { id: true, styleNo: true, categoryId: true }
     });
     if (style) {
@@ -223,7 +223,7 @@ async function validateInquiryReferences(
     const duplicate = await tx.inquiry.findFirst({
       where: {
         workspaceId,
-        reference: { equals: reference, mode: 'insensitive' },
+        reference: { equals: reference },
         ...(excludeInquiryId ? { id: { not: excludeInquiryId } } : {})
       },
       select: { id: true }
@@ -261,11 +261,11 @@ export async function listInquiries(
       ...(search
         ? {
             OR: [
-              { reference: { contains: search, mode: 'insensitive' } },
-              { styleNo: { contains: search, mode: 'insensitive' } },
-              { description: { contains: search, mode: 'insensitive' } },
-              { buyer: { name: { contains: search, mode: 'insensitive' } } },
-              { buyer: { code: { contains: search, mode: 'insensitive' } } }
+              { reference: { contains: search } },
+              { styleNo: { contains: search } },
+              { description: { contains: search } },
+              { buyer: { name: { contains: search } } },
+              { buyer: { code: { contains: search } } }
             ]
           }
         : {})
