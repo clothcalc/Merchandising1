@@ -1,12 +1,10 @@
 import type { MembershipStatus, OperatingMode, WorkspaceStatus, WorkspaceType } from 'gmms-prisma-sqlite';
 import { cache } from 'react';
 import { getSystemPrisma } from '../prisma';
-import {
-  getCachedEntitlementSnapshot,
-  getEntitlementSnapshot,
-  type EntitlementSnapshot
-} from '../subscriptions/entitlements';
+import { asText } from '../db/sql-batch';
+import type { EntitlementSnapshot } from '../subscriptions/entitlements';
 import { AppError, NotFoundError, PermissionError, SubscriptionAccessError } from '../errors';
+import { loadWorkspaceAccess } from './access-reads';
 
 export type WorkspaceAccess = {
   userId: string;
@@ -79,74 +77,12 @@ type AccessRowJson = {
  *
  * The workspace layout and the page inside it both call this for the same
  * workspace, so `cache` collapses them into a single lookup per server render.
- * The membership, its roles, the role permissions, the user and the workspace
- * are all read by one statement, and the entitlement snapshot runs alongside it
- * rather than after it. Previously this path cost a dozen round trips, which is
- * why switching between pages felt slow.
+ * The membership, roles, permissions and entitlement snapshot are loaded
+ * together by one batched query (see access-reads.ts).
  */
 export const getWorkspaceAccess = cache(
   async (userId: string, workspaceId: string): Promise<WorkspaceAccess | null> => {
-    const prisma = getSystemPrisma();
-    const [membership, entitlement] = await Promise.all([
-      prisma.workspaceMembership.findFirst({
-        where: { workspaceId, userId, status: 'ACTIVE' },
-        select: {
-          id: true,
-          status: true,
-          workspace: {
-            select: {
-              id: true,
-              name: true,
-              legalName: true,
-              type: true,
-              mode: true,
-              status: true,
-              slug: true,
-              baseCurrency: true,
-              timezone: true,
-              billingEmail: true
-            }
-          },
-          user: { select: { id: true, email: true, name: true, phone: true } },
-          membershipRoles: {
-            select: {
-              createdAt: true,
-              role: { select: { id: true, key: true, name: true } }
-            }
-          }
-        }
-      }),
-      getCachedEntitlementSnapshot(prisma, workspaceId)
-    ]);
-
-    if (!membership) return null;
-
-    const membershipRoles = [...membership.membershipRoles].sort(
-      (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.role.name.localeCompare(b.role.name)
-    );
-    const roles = membershipRoles.map((item) => item.role);
-    const roleIds = [...new Set(roles.map((role) => role.id))];
-    const permissionRows =
-      roleIds.length > 0
-        ? await prisma.rolePermission.findMany({
-            where: { roleId: { in: roleIds }, workspaceId },
-            select: { permissionKey: true },
-            distinct: ['permissionKey']
-          })
-        : [];
-    const permissions = permissionRows.map((row) => row.permissionKey);
-
-    return {
-      userId,
-      membershipId: membership.id,
-      membershipStatus: membership.status,
-      workspace: membership.workspace,
-      user: membership.user,
-      roles,
-      permissions: new Set(permissions),
-      isWorkspaceOwner: roles.some((role) => role.key === 'owner' || role.key === 'individual_owner'),
-      entitlement
-    };
+    return loadWorkspaceAccess(userId, workspaceId, new Date());
   }
 );
 
@@ -217,24 +153,37 @@ export type UserWorkspaceSummary = {
 };
 
 export async function getUserWorkspaces(userId: string): Promise<UserWorkspaceSummary[]> {
-  const memberships = await getSystemPrisma().workspaceMembership.findMany({
-    where: { userId, status: 'ACTIVE' },
-    orderBy: { createdAt: 'asc' },
-    include: {
-      workspace: true,
-      membershipRoles: { include: { role: true } }
+  // One statement returns every active membership with its role names,
+  // replacing the membership + workspace + roles relation queries.
+  const rows = (await getSystemPrisma().$queryRawUnsafe(
+    'SELECT m.id AS "membershipId", w.id AS "workspaceId", w.name AS "workspaceName", w.type AS "workspaceType", w.mode AS "workspaceMode", w.status AS "workspaceStatus", w.timezone AS "workspaceTimezone", r.name AS "roleName" ' +
+      'FROM workspace_memberships m JOIN workspaces w ON w.id = m.workspace_id ' +
+      'LEFT JOIN membership_roles mr ON mr.membership_id = m.id LEFT JOIN roles r ON r.id = mr.role_id ' +
+      "WHERE m.user_id = ? AND m.status = 'ACTIVE' ORDER BY m.created_at ASC, mr.created_at ASC",
+    userId
+  )) as Array<Record<string, unknown>>;
+  const byMembership = new Map<string, UserWorkspaceSummary>();
+  for (const row of rows) {
+    const membershipId = asText(row.membershipId);
+    let summary = byMembership.get(membershipId);
+    if (!summary) {
+      summary = {
+        workspaceId: asText(row.workspaceId),
+        workspaceName: asText(row.workspaceName),
+        type: asText(row.workspaceType) as WorkspaceType,
+        mode: asText(row.workspaceMode) as OperatingMode,
+        status: asText(row.workspaceStatus) as WorkspaceStatus,
+        membershipId,
+        roleNames: [],
+        timezone: asText(row.workspaceTimezone)
+      };
+      byMembership.set(membershipId, summary);
     }
-  });
-  return memberships.map((membership) => ({
-    workspaceId: membership.workspace.id,
-    workspaceName: membership.workspace.name,
-    type: membership.workspace.type,
-    mode: membership.workspace.mode,
-    status: membership.workspace.status,
-    membershipId: membership.id,
-    roleNames: membership.membershipRoles.map((membershipRole) => membershipRole.role.name),
-    timezone: membership.workspace.timezone
-  }));
+    if (row.roleName !== null && row.roleName !== undefined) {
+      summary.roleNames.push(asText(row.roleName));
+    }
+  }
+  return Array.from(byMembership.values());
 }
 
 export function assertFeature(access: WorkspaceAccess, featureKey: string): void {

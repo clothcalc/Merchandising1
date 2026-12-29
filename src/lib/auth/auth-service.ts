@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Prisma } from 'gmms-prisma-sqlite';
 import { z } from 'zod';
 import { env } from '../env';
@@ -279,7 +280,9 @@ export async function login(
     succeeded: false,
     createdAt: { gte: windowStart }
   };
-  const [emailIpAttempts, emailAttempts] = await Promise.all([
+  // The throttle checks and the user lookup are independent, so they travel in
+  // one parallel wave instead of two sequential round trips.
+  const [emailIpAttempts, emailAttempts, user] = await Promise.all([
     getSystemPrisma().loginAttempt.findMany({
       where: { ...failureBase, ipAddress },
       orderBy: { createdAt: 'desc' },
@@ -291,7 +294,8 @@ export async function login(
       orderBy: { createdAt: 'desc' },
       take: env.LOGIN_MAX_FAILURES_EMAIL,
       select: { createdAt: true }
-    })
+    }),
+    getSystemPrisma().user.findUnique({ where: { email } })
   ]);
   const retryCandidates = [
     retryAfterFor(emailIpAttempts, env.LOGIN_MAX_FAILURES_EMAIL_IP, windowMs, now),
@@ -307,7 +311,6 @@ export async function login(
     );
   }
 
-  const user = await getSystemPrisma().user.findUnique({ where: { email } });
   const hashForVerification = user?.passwordHash ?? dummyPasswordHash();
   const passwordValid = await verifyPassword(hashForVerification, password);
   if (!user || !passwordValid || !user.isActive) {
@@ -325,20 +328,25 @@ export async function login(
     : null;
 
   // Sign-in issues the session, records the successful attempt, updates the
-  // user's sign-in stamps and appends the audit entry in one transaction.
+  // user's sign-in stamps and appends the audit entry. IDs are generated up
+  // front so all five writes, including the landing workspace lookup, run in
+  // one parallel wave instead of three sequential steps.
   const token = generateOpaqueToken();
   const expiresAt = addDays(now, env.SESSION_TTL_DAYS);
   const ipAddressForSession = normalizeIpAddress(context?.ipAddress);
   const userAgentForSession = context?.userAgent ? context.userAgent.slice(0, 1000) : null;
+  const attemptId = randomUUID();
+  const sessionId = randomUUID();
 
   const created = await withSystemTransaction(async (tx) => {
-    const [attempt, session, firstWorkspace] = await Promise.all([
+    const [, , firstWorkspace] = await Promise.all([
       tx.loginAttempt.create({
-        data: { emailNormalized: email, ipAddress, succeeded: true },
+        data: { id: attemptId, emailNormalized: email, ipAddress, succeeded: true },
         select: { id: true }
       }),
       tx.session.create({
         data: {
+          id: sessionId,
           userId: user.id,
           tokenHash: hashOpaqueToken(token),
           expiresAt,
@@ -352,33 +360,34 @@ export async function login(
         where: { userId: user.id, status: 'ACTIVE' },
         orderBy: { createdAt: 'asc' },
         select: { workspaceId: true }
+      }),
+      tx.user.update({
+        where: { id: user.id },
+        data: {
+          emailVerifiedAt: user.emailVerifiedAt ?? now,
+          lastLoginAt: now,
+          ...(rehashed ? { passwordHash: rehashed } : {})
+        }
+      }),
+      tx.auditLog.create({
+        data: {
+          id: randomUUID(),
+          actorUserId: user.id,
+          actorType: 'USER',
+          action: 'auth.login_succeeded',
+          entityType: 'USER',
+          entityId: user.id,
+          ipAddress,
+          userAgent: context?.userAgent ?? null,
+          afterData: {
+            sessionId,
+            loginAttemptId: attemptId,
+            passwordRehashed: Boolean(rehashed)
+          }
+        }
       })
     ]);
-    await tx.user.update({
-      where: { id: user.id },
-      data: {
-        emailVerifiedAt: user.emailVerifiedAt ?? now,
-        lastLoginAt: now,
-        ...(rehashed ? { passwordHash: rehashed } : {})
-      }
-    });
-    await tx.auditLog.create({
-      data: {
-        actorUserId: user.id,
-        actorType: 'USER',
-        action: 'auth.login_succeeded',
-        entityType: 'USER',
-        entityId: user.id,
-        ipAddress,
-        userAgent: context?.userAgent ?? null,
-        afterData: {
-          sessionId: session.id,
-          loginAttemptId: attempt.id,
-          passwordRehashed: Boolean(rehashed)
-        }
-      }
-    });
-    return { session, firstWorkspaceId: firstWorkspace?.workspaceId ?? null };
+    return { firstWorkspaceId: firstWorkspace?.workspaceId ?? null };
   });
 
   return {
@@ -386,8 +395,8 @@ export async function login(
     email: user.email,
     name: user.name,
     token,
-    expiresAt: created.session.expiresAt,
-    sessionId: created.session.id,
+    expiresAt,
+    sessionId,
     firstWorkspaceId: created.firstWorkspaceId
   };
 }

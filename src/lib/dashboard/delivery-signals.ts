@@ -1,7 +1,7 @@
 import type { WorkspaceAccess } from '../auth/access';
 import { withTenant } from '../prisma';
 import { dateOnlyString, todayInTimeZone } from '../workflow/tna-calc';
-import { asDate, asNumber, runSqlBatch, sqlDate, type SqlStatement } from './sql-batch';
+import { asDate, asNumber, runSqlBatch, sqlDate, type SqlStatement } from '../db/sql-batch';
 
 /**
  * Delivery and risk signals shown on the dashboard. These use the same

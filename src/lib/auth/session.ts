@@ -1,5 +1,6 @@
 import type { Session, User } from 'gmms-prisma-sqlite';
 import { getSystemPrisma, type DbClient } from '../prisma';
+import { asBool, asDate, asOptionalText, asText } from '../db/sql-batch';
 import { env } from '../env';
 import { addDays } from '../dates';
 import { generateOpaqueToken, hashOpaqueToken } from '../crypto';
@@ -37,16 +38,48 @@ export async function createSessionRecord(
 
 export async function getSessionByToken(token: string): Promise<SessionWithUser | null> {
   if (!token) return null;
-  const session = await getSystemPrisma().session.findUnique({
-    where: { tokenHash: hashOpaqueToken(token) },
-    include: { user: true }
-  });
-  if (!session) return null;
+  // One joined statement instead of the session lookup plus its user relation.
+  const rows = (await getSystemPrisma().$queryRawUnsafe(
+    'SELECT s.id AS "sessionId", s.user_id AS "sessionUserId", s.session_token_hash AS "tokenHash", s.expires_at AS "expiresAt", s.revoked_at AS "revokedAt", s.ip_address AS "ipAddress", s.user_agent AS "userAgent", s.last_seen_at AS "lastSeenAt", s.created_at AS "sessionCreatedAt", ' +
+      'u.id AS "userId", u.email AS "email", u.email_verified_at AS "emailVerifiedAt", u.name AS "name", u.password_hash AS "passwordHash", u.phone AS "phone", u.avatar_url AS "avatarUrl", u.locale AS "locale", u.timezone AS "timezone", u.is_active AS "isActive", u.last_login_at AS "lastLoginAt", u.created_at AS "userCreatedAt", u.updated_at AS "userUpdatedAt" ' +
+      'FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.session_token_hash = ? LIMIT 1',
+    hashOpaqueToken(token)
+  )) as Array<Record<string, unknown>>;
+  const row = rows[0];
+  if (!row) return null;
   const now = new Date();
-  if (session.revokedAt || session.expiresAt.getTime() <= now.getTime() || !session.user.isActive) {
+  const revokedAt = asDate(row.revokedAt);
+  const expiresAt = asDate(row.expiresAt);
+  const isActive = asBool(row.isActive);
+  if (revokedAt || !expiresAt || expiresAt.getTime() <= now.getTime() || !isActive) {
     return null;
   }
-  return session;
+  return {
+    id: asText(row.sessionId),
+    userId: asText(row.sessionUserId),
+    tokenHash: asText(row.tokenHash),
+    expiresAt,
+    revokedAt: null,
+    ipAddress: asOptionalText(row.ipAddress),
+    userAgent: asOptionalText(row.userAgent),
+    lastSeenAt: asDate(row.lastSeenAt),
+    createdAt: asDate(row.sessionCreatedAt)!,
+    user: {
+      id: asText(row.userId),
+      email: asText(row.email),
+      emailVerifiedAt: asDate(row.emailVerifiedAt),
+      name: asText(row.name),
+      passwordHash: asText(row.passwordHash),
+      phone: asOptionalText(row.phone),
+      avatarUrl: asOptionalText(row.avatarUrl),
+      locale: asText(row.locale),
+      timezone: asText(row.timezone),
+      isActive,
+      lastLoginAt: asDate(row.lastLoginAt),
+      createdAt: asDate(row.userCreatedAt)!,
+      updatedAt: asDate(row.userUpdatedAt)!
+    }
+  };
 }
 
 export async function touchSessionIfStale(session: Pick<Session, 'id' | 'lastSeenAt'>): Promise<void> {

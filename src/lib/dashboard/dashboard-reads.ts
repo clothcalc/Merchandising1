@@ -11,7 +11,7 @@ import { addDays } from '../dates';
 import { withTenant } from '../prisma';
 import { notificationMonthlyWindow } from '../workflow/notifications';
 import type { TnaActivityCalcInput } from '../workflow/tna-calc';
-import { asBool, asDate, asNumber, runSqlBatch, sqlDate, type SqlRow, type SqlStatement } from './sql-batch';
+import { asBool, asDate, asNumber, runSqlBatch, sqlDate, type SqlRow, type SqlStatement } from '../db/sql-batch';
 
 export type DashboardTnaActivityRow = TnaActivityCalcInput & {
   dependsOnCodes: string[];

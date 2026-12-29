@@ -1,17 +1,20 @@
-import type { Prisma } from 'gmms-prisma-sqlite';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 
 /**
- * Batched read helper for the dashboard.
+ * Batched read helper for server-rendered pages.
  *
  * Prisma emits one round trip per query and cannot join relations on the D1
- * adapter, so a dashboard render used to send dozens of statements to D1 one
- * after another. On Workers the D1 binding's `batch()` sends every statement
- * of a read group in a single request and returns the results in order; on
- * Node (tests, `next dev`) the same statements run through the Prisma
- * transaction client. Every statement includes its own `workspace_id` filter
- * because raw SQL is not rewritten by the Prisma tenant extension.
+ * adapter, so pages with many related reads used to send dozens of statements
+ * to D1 one after another. On Workers the D1 binding's `batch()` sends every
+ * statement of a read group in a single request and returns the results in
+ * order; on Node (tests, `next dev`) the same statements run through the
+ * Prisma client. Callers are responsible for restricting tenant data in their
+ * SQL because raw queries are not rewritten by the Prisma tenant extension.
  */
+
+export type RawQueryExecutor = {
+  $queryRawUnsafe(query: string, ...values: unknown[]): Promise<unknown>;
+};
 
 export type SqlStatement = {
   key: string;
@@ -40,7 +43,7 @@ export function sqlDate(value: Date): string {
 }
 
 export async function runSqlBatch(
-  tx: Prisma.TransactionClient,
+  executor: RawQueryExecutor,
   statements: SqlStatement[]
 ): Promise<Record<string, SqlRow[]>> {
   if (statements.length === 0) return {};
@@ -58,9 +61,17 @@ export async function runSqlBatch(
   }
   const out: Record<string, SqlRow[]> = {};
   for (const statement of statements) {
-    out[statement.key] = await tx.$queryRawUnsafe<SqlRow[]>(statement.sql, ...(statement.params ?? []));
+    out[statement.key] = (await executor.$queryRawUnsafe(statement.sql, ...(statement.params ?? []))) as SqlRow[];
   }
   return out;
+}
+
+export function asText(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+export function asOptionalText(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value);
 }
 
 /** Coerces a raw SQLite/Prisma value into a Date, or null when absent. */
