@@ -1,0 +1,592 @@
+[
+  {
+    "slug": "ai-defect-recognition",
+    "title": "Defect Classification & Pareto",
+    "formula": "DHU = Σ defects ÷ inspected units × 100; largest-code share % = highest single defect-code count ÷ Σ defects × 100 (ASQ defect terminology: one unit may carry several defects)."
+  },
+  {
+    "slug": "ai-fit-checker",
+    "title": "Fit & Measurement Checker",
+    "formula": "Deviation = measured − spec; the point passes when −tolerance(−) ≤ deviation ≤ tolerance(+). The result counts points outside tolerance."
+  },
+  {
+    "slug": "ai-gsm-predictor",
+    "title": "GSM from Swatch Mass",
+    "formula": "GSM (g/m²) = total specimen mass (g) ÷ (specimen area (cm²) × number of specimens) × 10,000. Ounces per square yard = GSM ÷ 33.906."
+  },
+  {
+    "slug": "ai-marker-optimizer",
+    "title": "Marker Efficiency & Utilisation",
+    "formula": "Marker area (m²) = marker length × usable width; marker efficiency % = total pattern area ÷ marker area × 100; fabric per garment (m) = marker length ÷ garments in the marker."
+  },
+  {
+    "slug": "ai-shade-band-analyzer",
+    "title": "Shade Band Analyzer",
+    "formula": "ΔE*ab (CIE 1976) = √(ΔL*² + Δa*² + Δb*²) per roll; a roll joins the approved band when ΔE*ab ≤ the accepted tolerance, otherwise it is banded separately."
+  },
+  {
+    "slug": "ai-smv-from-video",
+    "title": "SMV from Element Time Study",
+    "formula": "Basic time (s) = Σ(observed element time × rating ÷ 100); SMV (min) = basic time × (1 + allowance% ÷ 100) ÷ 60."
+  },
+  {
+    "slug": "ai-thread-predictor",
+    "title": "Thread Consumption by Seam",
+    "formula": "Thread per garment (m) = Σ(seam length cm × stitch-type thread factor) ÷ 100 × (1 + wastage% ÷ 100)."
+  },
+  {
+    "slug": "ai-wash-recipe-optimizer",
+    "title": "Wash Recipe Dosing",
+    "formula": "Bath volume (L) = dry load (kg) × liquor ratio (L/kg); chemical charge (kg) = bath volume × dose (g/L) ÷ 1,000; chemical cost per garment = charge × price ÷ garments in the load."
+  },
+  {
+    "slug": "costing-cm",
+    "title": "CM (Cost of Making)",
+    "formula": "CM = SMV × cost per minute ÷ (efficiency ÷ 100), then × (1 + overhead%) × (1 + profit%). CM is not Cost per Minute."
+  },
+  {
+    "slug": "costing-cost-breakdown-sheet",
+    "title": "Cost Breakdown Sheet",
+    "formula": "Cost breakdown total = Σ entered line amounts; displayed total reconciles every row."
+  },
+  {
+    "slug": "costing-cost-per-minute",
+    "title": "Cost per Minute",
+    "formula": "Cost per minute = total operating cost ÷ total available production minutes."
+  },
+  {
+    "slug": "costing-embroidery-cost",
+    "title": "Embroidery Cost",
+    "formula": "Cost per garment = (stitches ÷ 1,000 × rate per thousand) × (1 + reject allowance % ÷ 100) + setup cost ÷ order quantity."
+  },
+  {
+    "slug": "costing-fabric-consumption",
+    "title": "Fabric Consumption",
+    "formula": "Consumption (kg) = (body length ÷ 100) × (chest width ÷ 100) × 2 × GSM × (1 + wastage%) ÷ 1000. Method: knit body-panel estimate only."
+  },
+  {
+    "slug": "costing-fob-price",
+    "title": "FOB Price",
+    "formula": "FOB = (CM + fabric + trims + overhead) × (1 + margin%)."
+  },
+  {
+    "slug": "costing-landed-cost",
+    "title": "Landed Cost",
+    "formula": "Landed = FOB × (1 + duty%) + freight + clearing."
+  },
+  {
+    "slug": "costing-print-cost",
+    "title": "Print Cost",
+    "formula": "Per-piece print cost = [(setup + screens × screen rate) ÷ order quantity + run cost] × (1 + reject allowance % ÷ 100)."
+  },
+  {
+    "slug": "costing-profit-margin",
+    "title": "Profit Margin",
+    "formula": "Gross margin % = (selling price − cost) ÷ selling price × 100; markup % = (selling price − cost) ÷ cost × 100."
+  },
+  {
+    "slug": "costing-smv-sam",
+    "title": "SMV / SAM",
+    "formula": "SMV = observed time × (rating ÷ 100) × (1 + allowance ÷ 100)."
+  },
+  {
+    "slug": "costing-thread-consumption",
+    "title": "Thread Consumption (Costing)",
+    "formula": "Thread metres = Σ[seam length × user-entered thread factor × (1 + allowance % ÷ 100)]."
+  },
+  {
+    "slug": "costing-total-garment-cost",
+    "title": "Total Garment Cost",
+    "formula": "Total garment cost = Σ entered component costs."
+  },
+  {
+    "slug": "costing-trim-cost",
+    "title": "Trim Cost",
+    "formula": "Trim total = Σ[quantity × unit cost × (1 + waste % ÷ 100)]."
+  },
+  {
+    "slug": "costing-wash-cost",
+    "title": "Wash Cost",
+    "formula": "Wash cost per garment = Σ entered batch cost lines ÷ good output."
+  },
+  {
+    "slug": "cutting-room-cutting-capacity",
+    "title": "Cutting Capacity",
+    "formula": "Cutting capacity = lays × plies per lay × pieces per ply."
+  },
+  {
+    "slug": "cutting-room-cutting-ratio",
+    "title": "Cutting Ratio",
+    "formula": "Plies = GCD(qtyS, qtyM, qtyL, qtyXL). Per-ply ratio = each size ÷ plies."
+  },
+  {
+    "slug": "cutting-room-end-bit",
+    "title": "End Bit",
+    "formula": "Usable end-bit total = Σ remainder length where entered classification is usable."
+  },
+  {
+    "slug": "cutting-room-fabric-loss",
+    "title": "Fabric Loss",
+    "formula": "Fabric loss % = [issued − cut − returned − usable remnant] ÷ issued × 100."
+  },
+  {
+    "slug": "cutting-room-lay-height",
+    "title": "Lay Height",
+    "formula": "Maximum plies = floor[min(authorized safe height ÷ compressed thickness, authorized maximum plies)]."
+  },
+  {
+    "slug": "cutting-room-marker-efficiency",
+    "title": "Marker Efficiency",
+    "formula": "Marker efficiency (%) = total pattern area ÷ marker area × 100."
+  },
+  {
+    "slug": "cutting-room-roll-mix-planning",
+    "title": "Roll Mix Planning",
+    "formula": "Allocated length = min(Σ selected roll lengths, user-entered authorized demand); shortage = demand − allocated."
+  },
+  {
+    "slug": "fabric-consumption-shrinkage-wastage",
+    "title": "Consumption with Shrinkage & Wastage",
+    "formula": "Adjusted consumption = base consumption × (1 + shrinkage % ÷ 100) × (1 + wastage % ÷ 100)."
+  },
+  {
+    "slug": "fabric-cutting-ratio",
+    "title": "Cutting Ratio (Fabric)",
+    "formula": "Allocated quantity = Σ[floor(size quantity ÷ common ply factor) × common ply factor]; balance remains visible."
+  },
+  {
+    "slug": "fabric-fabric-weight",
+    "title": "Fabric Weight",
+    "formula": "Fabric weight (kg) = length (m) × width (m) × GSM (g/m²) ÷ 1,000."
+  },
+  {
+    "slug": "fabric-fabric-yield",
+    "title": "Fabric Yield",
+    "formula": "Fabric yield % = usable output ÷ issued input × 100."
+  },
+  {
+    "slug": "fabric-gsm",
+    "title": "GSM",
+    "formula": "GSM (g/m²) = specimen mass converted to grams ÷ [length converted to metres × width converted to metres]."
+  },
+  {
+    "slug": "fabric-marker-efficiency",
+    "title": "Marker Efficiency (Fabric)",
+    "formula": "Marker efficiency % = pattern area ÷ marker area × 100."
+  },
+  {
+    "slug": "fabric-relaxation",
+    "title": "Relaxation",
+    "formula": "Signed relaxation change % = (after − before) ÷ before × 100; a negative value is shrinkage (contraction) and a positive value is growth (extension)."
+  },
+  {
+    "slug": "fabric-roll-length",
+    "title": "Roll Length",
+    "formula": "Roll length (m) = roll mass converted to grams ÷ [GSM (g/m²) × width converted to metres]."
+  },
+  {
+    "slug": "fabric-shrinkage",
+    "title": "Shrinkage",
+    "formula": "Shrinkage (%) = (original length − after-wash length) ÷ original length × 100. Negative values indicate growth."
+  },
+  {
+    "slug": "fabric-spreading-loss",
+    "title": "Spreading Loss",
+    "formula": "Spreading loss % = Σ entered loss lengths ÷ issued length × 100."
+  },
+  {
+    "slug": "fabric-width-conversion",
+    "title": "Open / Tube Width Conversion",
+    "formula": "Converted width = source width × user-entered authorized conversion factor."
+  },
+  {
+    "slug": "finance-commercial-bank-charge",
+    "title": "Bank Charge",
+    "formula": "Bank charge = Σ[user-entered basis × entered rate % ÷ 100 + flat charge], then entered tax is applied."
+  },
+  {
+    "slug": "finance-commercial-duty-tax",
+    "title": "Duty & Tax",
+    "formula": "Duty = user-entered customs value × entered duty rate % ÷ 100; tax = (customs value + duty) × entered tax rate % ÷ 100; total = duty + tax."
+  },
+  {
+    "slug": "finance-commercial-exchange-rate",
+    "title": "Exchange Rate Impact",
+    "formula": "Settlement impact in quoted currency = foreign amount × (settlement rate − base rate); positive is a higher quoted-currency settlement."
+  },
+  {
+    "slug": "finance-commercial-import-cost",
+    "title": "Import Cost",
+    "formula": "Import landed total = Σ entered cost lines; landed unit cost = landed total ÷ units."
+  },
+  {
+    "slug": "finance-commercial-lc-cost",
+    "title": "LC Cost",
+    "formula": "LC cost = Σ[user-entered charge base × entered bank rate % ÷ 100 + flat charge] × (1 + entered tax % ÷ 100)."
+  },
+  {
+    "slug": "finance-commercial-profit-margin",
+    "title": "Profit Margin (Commercial)",
+    "formula": "Gross profit = revenue − cost; margin % = gross profit ÷ revenue × 100; markup % = gross profit ÷ cost × 100."
+  },
+  {
+    "slug": "ie-capacity-study",
+    "title": "Capacity Study",
+    "formula": "Capacity = operators × working minutes × target efficiency ÷ garment SMV."
+  },
+  {
+    "slug": "ie-dhu",
+    "title": "DHU (End-of-Line)",
+    "formula": "DHU = defects ÷ units inspected × 100."
+  },
+  {
+    "slug": "ie-line-balancing",
+    "title": "Line Balancing",
+    "formula": "Balance efficiency (%) = total SMV ÷ (operations × bottleneck SMV) × 100."
+  },
+  {
+    "slug": "ie-line-efficiency",
+    "title": "Line Efficiency",
+    "formula": "Line efficiency (%) = earned minutes ÷ available minutes × 100."
+  },
+  {
+    "slug": "ie-machine-productivity",
+    "title": "Machine Productivity",
+    "formula": "Productivity = output units ÷ machine-hours."
+  },
+  {
+    "slug": "ie-manpower-requirement",
+    "title": "Manpower Requirement",
+    "formula": "Operators = target output × SAM ÷ (available minutes × efficiency ÷ 100)."
+  },
+  {
+    "slug": "ie-rft",
+    "title": "RFT (Right First Time)",
+    "formula": "First-pass yield (%) = first-pass units ÷ inspected units × 100."
+  },
+  {
+    "slug": "industrial-engineering-cph",
+    "title": "CPH",
+    "formula": "Cycles per operator hour = completed cycles ÷ operator hours."
+  },
+  {
+    "slug": "industrial-engineering-oee",
+    "title": "OEE (Overall Equipment Effectiveness)",
+    "formula": "OEE (%) = availability × performance × quality (each expressed as a percentage)."
+  },
+  {
+    "slug": "industrial-engineering-operator-efficiency",
+    "title": "Operator Efficiency",
+    "formula": "Operator efficiency % = output × SAM ÷ attended minutes × 100."
+  },
+  {
+    "slug": "industrial-engineering-pitch-time",
+    "title": "Pitch Time",
+    "formula": "Pitch time (min/piece) = available line minutes ÷ required output."
+  },
+  {
+    "slug": "industrial-engineering-sam-smv",
+    "title": "SAM / SMV",
+    "formula": "SAM = observed time × rating % ÷ 100 × (1 + allowance % ÷ 100); this uses an additive allowance convention."
+  },
+  {
+    "slug": "industrial-engineering-takt-time",
+    "title": "Takt Time",
+    "formula": "Takt time = available production minutes ÷ customer demand units."
+  },
+  {
+    "slug": "industrial-engineering-target-vs-actual",
+    "title": "Target vs Actual",
+    "formula": "Cumulative actual = Σ actual; variance = Σ actual − Σ target; attainment % = Σ actual ÷ Σ target × 100."
+  },
+  {
+    "slug": "industrial-engineering-wip",
+    "title": "WIP",
+    "formula": "Closing WIP = opening WIP + input − output."
+  },
+  {
+    "slug": "lab-tests-bursting-strength",
+    "title": "Bursting Strength",
+    "formula": "Mean bursting strength = Σ replicate values ÷ replicate count; compare with user-entered requirement."
+  },
+  {
+    "slug": "lab-tests-color-fastness",
+    "title": "Color Fastness",
+    "formula": "Disposition uses recorded method and user-entered requirement; no official grade is calculated from instrument signals."
+  },
+  {
+    "slug": "lab-tests-fiber-composition",
+    "title": "Fiber Composition",
+    "formula": "Composition total % = Σ entered component percentages; imbalance = 100 − total."
+  },
+  {
+    "slug": "lab-tests-pilling",
+    "title": "Pilling",
+    "formula": "Disposition uses the recorded observed grade against the user-entered requirement; no grade is inferred."
+  },
+  {
+    "slug": "lab-tests-tear-strength",
+    "title": "Tear Strength",
+    "formula": "Mean tear strength = Σ replicate values ÷ replicate count; compare with user-entered requirement."
+  },
+  {
+    "slug": "logistics-packing-barcode-quantity",
+    "title": "Barcode Quantity",
+    "formula": "Barcode quantity = units × labels per unit × (1 + allowance % ÷ 100)."
+  },
+  {
+    "slug": "logistics-packing-carton-cbm",
+    "title": "Carton CBM",
+    "formula": "Carton CBM = length × width × height after converting each dimension to metres."
+  },
+  {
+    "slug": "logistics-packing-container-loading",
+    "title": "Container Loading",
+    "formula": "Cartons by volume = floor(user-entered internal capacity × entered utilization % ÷ carton volume)."
+  },
+  {
+    "slug": "logistics-packing-export-cost",
+    "title": "Export Cost",
+    "formula": "Export cost total = Σ entered charges; export cost per unit = total ÷ shipment units."
+  },
+  {
+    "slug": "logistics-packing-packing-ratio",
+    "title": "Packing Ratio",
+    "formula": "Cartons needed = ceil(total units ÷ units per carton); last-carton units = total units mod units per carton."
+  },
+  {
+    "slug": "logistics-packing-polybag-size",
+    "title": "Polybag Size",
+    "formula": "Polybag length = folded length + user-entered length clearance; width = folded width + entered width clearance."
+  },
+  {
+    "slug": "merchandising-carton-measurement",
+    "title": "Carton Measurement",
+    "formula": "Carton volume (m³) = length × width × height after each dimension is converted to metres."
+  },
+  {
+    "slug": "merchandising-cbm",
+    "title": "CBM",
+    "formula": "Shipment CBM = length × width × height after metre conversion × carton quantity."
+  },
+  {
+    "slug": "merchandising-delivery-lead-time",
+    "title": "Delivery Lead Time",
+    "formula": "Delivery lead time days = task duration + dependency duration + explicit buffer."
+  },
+  {
+    "slug": "merchandising-freight-cost",
+    "title": "Freight Cost",
+    "formula": "Freight cost = selected actual, volumetric, or chargeable basis × user-entered rate; chargeable uses the higher entered basis."
+  },
+  {
+    "slug": "merchandising-order-quantity",
+    "title": "Order Quantity",
+    "formula": "Order quantity = Σ[base quantity × (1 + overage % ÷ 100)]."
+  },
+  {
+    "slug": "merchandising-po-breakdown",
+    "title": "PO Breakdown",
+    "formula": "Allocated total = Σ line allocations; imbalance = PO quantity − allocated total; completion % = allocated ÷ PO × 100."
+  },
+  {
+    "slug": "merchandising-shipment-ratio",
+    "title": "Shipment Ratio",
+    "formula": "Whole allocated units = floor(total units ÷ Σ ratio) × Σ ratio; remainder = total units − allocated."
+  },
+  {
+    "slug": "merchandising-trim-card-consumption",
+    "title": "Trim Card Consumption",
+    "formula": "Trim requirement = usage per garment × order quantity × (1 + wastage % ÷ 100)."
+  },
+  {
+    "slug": "pattern-fit-ease-allowance",
+    "title": "Ease Allowance",
+    "formula": "Ease allowance = garment measurement − body measurement."
+  },
+  {
+    "slug": "pattern-fit-fit-balance",
+    "title": "Fit Balance",
+    "formula": "Disposition passes only when every applicable user-defined balance checkpoint passes."
+  },
+  {
+    "slug": "pattern-fit-measurement-tolerance",
+    "title": "Measurement Tolerance (Pattern)",
+    "formula": "Pass when actual − graded spec is between −minus tolerance and +plus tolerance."
+  },
+  {
+    "slug": "pattern-fit-pattern-grading",
+    "title": "Pattern Grading",
+    "formula": "Graded measurement per row = base measurement + grade steps × user-entered increment."
+  },
+  {
+    "slug": "pattern-fit-shrinkage-adjustment",
+    "title": "Shrinkage Adjustment",
+    "formula": "Required pre-process dimension = target finished dimension ÷ (1 − shrinkage % ÷ 100)."
+  },
+  {
+    "slug": "quality-aql",
+    "title": "Advanced AQL Inspection",
+    "formula": ""
+  },
+  {
+    "slug": "quality-defect-pct",
+    "title": "Defect %",
+    "formula": "Defects per hundred units (DHU-basis) % = total defects ÷ inspected units × 100, and may exceed 100%; defective units % = defective units ÷ inspected units × 100, and cannot exceed 100%."
+  },
+  {
+    "slug": "quality-dhu",
+    "title": "DHU (Inspection)",
+    "formula": "DHU = defects ÷ units inspected × 100."
+  },
+  {
+    "slug": "quality-dpmo",
+    "title": "DPMO",
+    "formula": "DPMO = defects ÷ (units × opportunities per unit) × 1,000,000."
+  },
+  {
+    "slug": "quality-fit-approval",
+    "title": "Fit Approval",
+    "formula": "Pass only when every applicable recorded fit checkpoint passes."
+  },
+  {
+    "slug": "quality-inspection-sample-size",
+    "title": "Inspection Sample Size",
+    "formula": "Policy record = user-entered authorized sample size, Ac, and Re; no official standard table is calculated."
+  },
+  {
+    "slug": "quality-measurement-tolerance",
+    "title": "Measurement Tolerance (Quality)",
+    "formula": "Deviation = actual − spec; Pass when deviation ≤ plus tolerance and deviation ≥ −minus tolerance."
+  },
+  {
+    "slug": "quality-rft",
+    "title": "RFT (Quality)",
+    "formula": "First-pass yield (%) = first-pass units ÷ inspected units × 100."
+  },
+  {
+    "slug": "quality-shade-band",
+    "title": "Shade Band Evaluation",
+    "formula": "Average reading = Σ recorded readings ÷ reading count; grouping limits remain user-authorized."
+  },
+  {
+    "slug": "quality-sigma-level",
+    "title": "Sigma Level",
+    "formula": "Sigma (short-term) = 0.8406 + √(29.37 − 2.221 × ln(DPMO)). Long-term Zlt = Zst − 1.5."
+  },
+  {
+    "slug": "quality-size-set-approval",
+    "title": "Size Set Approval",
+    "formula": "Pass only when every applicable entered criterion passes; fail overrides incomplete."
+  },
+  {
+    "slug": "sewing-bundle-size",
+    "title": "Bundle Size",
+    "formula": "Whole bundle size = floor(WIP limit ÷ handling intervals)."
+  },
+  {
+    "slug": "sewing-needle-recommendation",
+    "title": "Needle Recommendation",
+    "formula": "Compatibility = candidate needle is between the user-entered authorized minimum and maximum."
+  },
+  {
+    "slug": "sewing-rpm-vs-spi",
+    "title": "Machine RPM vs SPI",
+    "formula": "Ideal seam feed (in/min) = machine RPM ÷ target stitches per inch."
+  },
+  {
+    "slug": "sewing-seam-allowance",
+    "title": "Seam Allowance",
+    "formula": "Pass when |actual allowance − user-entered authorized specification| ≤ entered tolerance."
+  },
+  {
+    "slug": "sewing-seam-strength",
+    "title": "Seam Strength",
+    "formula": "Seam strength index = measured maximum seam force (N) ÷ seam length (mm), reported in N/mm; disposition compares that index with the user-entered minimum for the same index."
+  },
+  {
+    "slug": "sewing-spi",
+    "title": "SPI",
+    "formula": "SPI = stitch count ÷ measured seam length converted to inches."
+  },
+  {
+    "slug": "sewing-thread-consumption",
+    "title": "Thread Consumption",
+    "formula": "Thread metres = (seam length cm × consumption factor ÷ 100) × (1 + wastage%). Estimate — verify with a spool test."
+  },
+  {
+    "slug": "sustainability-baseline-comparison",
+    "title": "Baseline Comparison",
+    "formula": "Signed change % = (current − baseline) ÷ baseline × 100; interpretation follows the entered lower-is-better direction."
+  },
+  {
+    "slug": "sustainability-carbon-footprint",
+    "title": "Carbon Footprint",
+    "formula": "Carbon estimate = Σ[activity quantity × user-entered emission factor]; per output = total ÷ good output."
+  },
+  {
+    "slug": "sustainability-chemical-impact",
+    "title": "Chemical Impact",
+    "formula": "Impact score = Σ[quantity × user-authorized impact weight]."
+  },
+  {
+    "slug": "sustainability-energy-consumption",
+    "title": "Energy Consumption",
+    "formula": "Converted energy = Σ[source energy × user-entered factor]; per output = total ÷ good output."
+  },
+  {
+    "slug": "sustainability-water-consumption",
+    "title": "Water Consumption",
+    "formula": "Consumption per output = (withdrawal − discharge) ÷ good output; withdrawal and reuse are reported separately."
+  },
+  {
+    "slug": "washing-denim-backstain-risk",
+    "title": "Backstain Risk",
+    "formula": "Score = user-entered observation score × user-authorized weight; compare with user-authorized threshold."
+  },
+  {
+    "slug": "washing-denim-chemical-consumption",
+    "title": "Chemical Consumption",
+    "formula": "Chemical consumption (kg) = entered dose % ÷ 100 × entered batch mass basis (kg)."
+  },
+  {
+    "slug": "washing-denim-denim-weight-loss",
+    "title": "Denim Weight Loss",
+    "formula": "Dry weight loss % = (before dry mass − after dry mass) ÷ before dry mass × 100."
+  },
+  {
+    "slug": "washing-denim-enzyme-pct",
+    "title": "Enzyme %",
+    "formula": "Enzyme % on dry mass = enzyme mass ÷ garment dry mass × 100."
+  },
+  {
+    "slug": "washing-denim-pp-spray",
+    "title": "PP Spray",
+    "formula": "Active used per piece = used volume × entered concentration % ÷ 100 ÷ pieces; loss = prepared − used."
+  },
+  {
+    "slug": "washing-denim-shade-delta-e",
+    "title": "Shade Variation / Delta E",
+    "formula": "CIE76 ΔE = √(ΔL² + Δa² + Δb²); weighted mode uses user-entered coordinate weights."
+  },
+  {
+    "slug": "washing-denim-shrinkage-after-wash",
+    "title": "Shrinkage After Wash",
+    "formula": "Signed change % = (after − before) ÷ before × 100; a negative value is shrinkage and a positive value is growth. The legacy knowledge-centre shrinkage calculator reports the opposite sign convention (shrinkage positive); read the label on each result."
+  },
+  {
+    "slug": "washing-denim-stone-ratio",
+    "title": "Stone Ratio",
+    "formula": "Stone ratio = stone mass ÷ garment dry mass."
+  },
+  {
+    "slug": "washing-denim-wash-recipe-cost",
+    "title": "Wash Recipe Cost",
+    "formula": "Wash recipe cost per garment = Σ entered cost lines ÷ good output."
+  },
+  {
+    "slug": "washing-denim-whisker-template",
+    "title": "Whisker Template Size",
+    "formula": "Template-to-waist ratio % = template width ÷ garment waist × 100."
+  }
+]
