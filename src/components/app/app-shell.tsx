@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   Bell,
@@ -138,91 +138,68 @@ export function AppShell({
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
   const statusTone = STATUS_TONE[subscriptionStatus] ?? STATUS_TONE.NONE;
   const flattened = navGroups.flatMap((group) => group.items);
-  const [tooltip, setTooltip] = useState<{ label: string; top: number; left: number } | null>(null);
-
-  useEffect(() => {
-    setTooltip(null);
-  }, [pathname]);
-
-  const showTooltip = (label: string, element: HTMLElement) => {
-    const rect = element.getBoundingClientRect();
-    setTooltip({
-      label,
-      top: Math.min(Math.max(rect.top + rect.height / 2, 24), window.innerHeight - 24),
-      left: Math.max(rect.right + 10, 86)
-    });
-  };
-
-  const hideTooltip = () => setTooltip(null);
 
   return (
     <div className="min-h-screen bg-paper">
-      <aside data-app-chrome className="fixed inset-y-0 left-0 z-30 hidden w-[76px] flex-col items-center bg-dark text-[#EDE9DF] md:flex">
-        <Link href={base + '/dashboard'} className="mt-4 flex h-11 w-11 shrink-0 items-center justify-center rounded-[2px] bg-paper font-display text-[10px] font-bold tracking-[0.07em] text-ink shadow-[inset_0_0_0_1px_rgba(0,0,0,0.22),0_2px_0_rgba(0,0,0,0.35)]" aria-label="GMMS dashboard">
-          GM
+      <aside data-app-chrome className="fixed inset-y-0 left-0 z-30 hidden w-[236px] flex-col bg-dark text-[#EDE9DF] md:flex">
+        <Link href={base + '/dashboard'} className="mx-4 mt-4 flex shrink-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[2px] bg-paper font-display text-[10px] font-bold tracking-[0.07em] text-ink shadow-[inset_0_0_0_1px_rgba(0,0,0,0.22),0_2px_0_rgba(0,0,0,0.35)]">GM</span>
+          <span className="min-w-0">
+            <span className="block font-display text-base font-semibold leading-5 text-[#FAF7EE]">GMMS</span>
+            <span className="block truncate text-[10px] uppercase tracking-[0.14em] text-[#FAF7EE]/40">Merchandising</span>
+          </span>
         </Link>
         <nav
-          className="gmms-side-nav mt-6 flex w-full min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain px-2 py-2"
+          className="gmms-side-nav mt-5 flex w-full min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-2"
           aria-label="Primary navigation"
-          onScroll={hideTooltip}
         >
           {navGroups.map((group, groupIndex) => (
-            <div key={group.label} className="flex shrink-0 flex-col items-center gap-1.5">
-              {groupIndex > 0 ? <span className="my-1.5 h-px w-6 bg-white/10" aria-hidden="true" /> : null}
-              {group.items.map((item) => {
-                const Icon = ICONS[item.icon];
-                const active = isActive(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-label={item.label}
-                    aria-current={active ? 'page' : undefined}
-                    onMouseEnter={(event) => showTooltip(item.label, event.currentTarget)}
-                    onMouseLeave={hideTooltip}
-                    onFocus={(event) => showTooltip(item.label, event.currentTarget)}
-                    onBlur={hideTooltip}
-                    className={clsx(
-                      'relative flex h-10 w-11 shrink-0 items-center justify-center rounded-[10px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70',
-                      active
-                        ? 'bg-white/10 text-[#FAF7EE] before:content-[""] before:absolute before:-left-4 before:bottom-2.5 before:top-2.5 before:w-[3px] before:rounded-r before:bg-accent'
-                        : 'text-[#FAF7EE]/50 hover:bg-white/5 hover:text-[#FAF7EE]'
-                    )}
-                  >
-                    <Icon className="h-5 w-5" strokeWidth={1.7} />
-                  </Link>
-                );
-              })}
+            <div key={group.label} className="w-full shrink-0">
+              <p className={clsx('px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#FAF7EE]/35', groupIndex === 0 ? 'pt-1' : 'pt-5')}>{group.label}</p>
+              <div className="flex flex-col gap-1">
+                {group.items.map((item) => {
+                  const Icon = ICONS[item.icon];
+                  const active = isActive(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? 'page' : undefined}
+                      className={clsx(
+                        'relative flex h-10 w-full shrink-0 items-center gap-3 rounded-[10px] px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70',
+                        active
+                          ? 'bg-white/10 text-[#FAF7EE]'
+                          : 'text-[#FAF7EE]/60 hover:bg-white/5 hover:text-[#FAF7EE]'
+                      )}
+                    >
+                      {active ? <span className="absolute inset-y-2 left-0 w-[3px] rounded-r bg-accent" aria-hidden="true" /> : null}
+                      <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.7} />
+                      <span className="truncate">{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
           ))}
         </nav>
-        <div className="mb-4 flex shrink-0 flex-col items-center gap-3">
-          <span className="h-2 w-2 rounded-full bg-[#7FA187] shadow-[0_0_0_4px_rgba(127,161,135,0.12)]" aria-hidden="true" />
+        <div className="w-full shrink-0 border-t border-white/10 px-2 pb-3 pt-2">
           <Link
             href="/account"
-            aria-label="Account"
-            onMouseEnter={(event) => showTooltip('Account', event.currentTarget)}
-            onMouseLeave={hideTooltip}
-            onFocus={(event) => showTooltip('Account', event.currentTarget)}
-            onBlur={hideTooltip}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EEE9DE] text-[10px] font-bold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+            className="flex items-center gap-3 rounded-[10px] px-2.5 py-2 text-sm font-medium text-[#FAF7EE]/60 transition hover:bg-white/5 hover:text-[#FAF7EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
           >
-            {initials(userName)}
+            <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EEE9DE] text-[10px] font-bold text-ink">
+              {initials(userName)}
+              <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-dark bg-[#7FA187]" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium leading-4">Account</span>
+              <span className="block truncate text-[10px] leading-4 text-[#FAF7EE]/35">{roleNames[0] ?? userEmail}</span>
+            </span>
           </Link>
         </div>
       </aside>
 
-      {tooltip ? (
-        <span
-          role="tooltip"
-          className="pointer-events-none fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2.5 py-1.5 text-xs font-semibold text-paper shadow-lift"
-          style={{ top: tooltip.top, left: tooltip.left }}
-        >
-          {tooltip.label}
-        </span>
-      ) : null}
-
-      <div className="app-frame flex min-h-screen flex-col md:pl-[76px]">
+      <div className="app-frame flex min-h-screen flex-col md:pl-[236px]">
         <header data-app-chrome className="sticky top-0 z-20 border-b border-line bg-paper/90 backdrop-blur">
           <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
             <details className="group relative min-w-0">
