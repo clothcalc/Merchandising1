@@ -44,6 +44,7 @@ import { SubmitButton } from '@/components/forms/submit-button';
 const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
   inquiries: FileText,
+  calculators: Calculator,
   costing: Calculator,
   quotations: Send,
   orders: ClipboardList,

@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from '@/lib/auth/access';
 export type NavIcon =
   | 'dashboard'
   | 'inquiries'
+  | 'calculators'
   | 'costing'
   | 'quotations'
   | 'orders'
@@ -46,7 +47,7 @@ export function buildNavigation(workspaceId: string, access: WorkspaceAccess): N
     groups[0].items.push({ href: base + '/notifications', label: 'Notifications', icon: 'notifications' });
   }
 
-  const merchandising: NavItem[] = [];
+  const merchandising: NavItem[] = [{ href: base + '/calculators', label: 'Merchandising tools', icon: 'calculators' }];
   if (features['module.inquiry']?.enabled && permissions.has('inquiry.read')) {
     merchandising.push({ href: base + '/inquiries', label: 'Inquiries', icon: 'inquiries' });
   }

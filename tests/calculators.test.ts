@@ -1,0 +1,374 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  CALCULATORS,
+  CALCULATOR_CATEGORIES,
+  calculatorById,
+  defaultValues,
+  resolveAqlPlan,
+  type CalculatorOutcome,
+  type ToolValue
+} from '../src/lib/merchandising/formulas';
+
+function run(id: string, overrides: Record<string, ToolValue> = {}): CalculatorOutcome {
+  const definition = calculatorById(id);
+  return definition.compute({ ...defaultValues(definition), ...overrides });
+}
+
+function metric(outcome: CalculatorOutcome, label: string, unit?: string): number | string {
+  const found = outcome.metrics.find((item) => item.label === label && (unit === undefined || item.unit === unit));
+  assert.ok(found, 'Missing metric "' + label + '"' + (unit ? ' (' + unit + ')' : ''));
+  return found.value;
+}
+
+function approx(actual: number | string, expected: number, epsilon = 1e-3): void {
+  assert.equal(typeof actual, 'number', 'Expected numeric metric, got ' + typeof actual);
+  assert.ok(
+    Math.abs((actual as number) - expected) <= epsilon,
+    'Expected ' + expected + ' ± ' + epsilon + ', got ' + actual
+  );
+}
+
+test('merchandising calculator catalogue is complete and computes defaults', () => {
+  assert.ok(CALCULATORS.length >= 20, 'Expected a broad calculator catalogue');
+  const ids = new Set<string>();
+  for (const calculator of CALCULATORS) {
+    assert.ok(!ids.has(calculator.id), 'Duplicate calculator id ' + calculator.id);
+    ids.add(calculator.id);
+    assert.ok((CALCULATOR_CATEGORIES as readonly string[]).includes(calculator.category), calculator.id + ' has unknown category');
+    assert.ok(calculator.title.length > 3, calculator.id + ' title');
+    assert.ok(calculator.description.length > 20, calculator.id + ' description');
+    assert.ok(calculator.formula.length > 0, calculator.id + ' needs formula reference');
+    assert.ok(calculator.reference.length > 5, calculator.id + ' needs reference');
+    assert.ok(calculator.verifiedWith.length > 10, calculator.id + ' needs verified example');
+    assert.ok(calculator.fields.length > 0, calculator.id + ' needs fields');
+    const outcome = calculator.compute(defaultValues(calculator));
+    assert.ok(outcome.metrics.length > 0, calculator.id + ' produces no metrics');
+    for (const item of outcome.metrics) {
+      if (typeof item.value === 'number') {
+        assert.ok(Number.isFinite(item.value), calculator.id + ' / ' + item.label + ' is not finite');
+      }
+    }
+  }
+});
+
+test('fabric & material formulas match worked examples', () => {
+  const knit = run('knit-cad-consumption');
+  approx(metric(knit, 'Blueprint (net)'), 1.793988, 1e-5);
+  approx(metric(knit, 'Unit consumption'), 2.3282376264, 1e-6);
+  approx(metric(knit, 'Order base need'), 232.82376264, 1e-4);
+  approx(metric(knit, 'Allowed with buffer'), 244.464950772, 1e-4);
+  // Independent recomputation of the blueprint and cascade.
+  const blueprint = ((70 + 2 + 1.5) * (50 + 5 + 1.5) * 2 * 12 * 180) / 10_000_000;
+  approx(
+    metric(knit, 'Unit consumption'),
+    blueprint * 1.03 * 1.02 * (100 / 85) * 1.05,
+    1e-9
+  );
+
+  const marker = run('marker-fabric-consumption');
+  approx(metric(marker, 'Net consumption'), 1.5);
+  approx(metric(marker, 'With shrinkage'), 1.5 / 0.97, 1e-9);
+  approx(metric(marker, 'Total consumption'), (1.5 / 0.97) * 1.03, 1e-9);
+  approx(metric(marker, 'Consumption per dozen'), ((1.5 / 0.97) * 1.03) * 12, 1e-9);
+  const markerNoShrink = run('marker-fabric-consumption', { shrinkagePct: 0 });
+  approx(metric(markerNoShrink, 'Total consumption'), 1.545, 1e-9);
+
+  const gsm = run('fabric-gsm');
+  approx(metric(gsm, 'GSM'), 182, 1e-9);
+  approx(metric(gsm, 'Fabric weight'), 182 / 33.906, 1e-6);
+  approx(metric(gsm, 'Grams per linear metre'), 182 * 58 * 0.0254, 1e-6);
+
+  const kgMeter = run('fabric-kg-meter');
+  approx(metric(kgMeter, 'Length', 'm'), (25 * 1000) / (180 * 72 * 0.0254), 1e-9);
+  approx(metric(kgMeter, 'Length', 'yd'), (25 * 1000) / (180 * 72 * 0.0254) / 0.9144, 1e-9);
+  approx(metric(kgMeter, 'Metres per kg'), (25 * 1000) / (180 * 72 * 0.0254) / 25, 1e-9);
+  const tubular = run('fabric-kg-meter', { widthMode: 'tubular' });
+  approx(metric(tubular, 'Length', 'm'), (25 * 1000) / (180 * 72 * 2 * 0.0254), 1e-9);
+
+  const fabricCost = run('fabric-cost-kg-to-metre');
+  approx(metric(fabricCost, 'GLM'), 180 * 58 * 0.0254, 1e-9);
+  approx(metric(fabricCost, 'Cost per kg'), 440 * 1.05 * 1.03, 1e-9);
+  approx(metric(fabricCost, 'Cost per metre'), (440 * 1.05 * 1.03 * 180 * 58 * 0.0254) / 1000, 1e-9);
+  approx(metric(fabricCost, 'Cost per yard'), ((440 * 1.05 * 1.03 * 180 * 58 * 0.0254) / 1000) * 0.9144, 1e-9);
+
+  const booking = run('fabric-booking');
+  approx(metric(booking, 'Garments to cut'), 10200);
+  approx(metric(booking, 'Net fabric'), 15300);
+  approx(metric(booking, 'Fabric to book', 'm'), 15300 * 1.05 * 1.03, 1e-6);
+  approx(metric(booking, 'Fabric to book', 'yd'), (15300 * 1.05 * 1.03) / 0.9144, 1e-6);
+  approx(metric(booking, 'Estimated weight'), (15300 * 1.05 * 1.03 * 58 * 0.0254 * 180) / 1000, 1e-4);
+
+  const shrink = run('fabric-shrinkage');
+  approx(metric(shrink, 'Length shrinkage'), 5, 1e-9);
+  approx(metric(shrink, 'Width shrinkage'), (150 - 145) / 150 * 100, 1e-9);
+  approx(metric(shrink, 'Area shrinkage'), 100 * (1 - 0.95 * (1 - 5 / 150)), 1e-9);
+  approx(metric(shrink, 'Cut length for target'), 100 / 0.95, 1e-9);
+  const growth = run('fabric-shrinkage', { afterLengthCm: 102 });
+  approx(metric(growth, 'Length shrinkage'), -2, 1e-9);
+  approx(metric(growth, 'Cut length for target'), 100 / 1.02, 1e-9);
+
+  const yarn = run('yarn-count');
+  approx(metric(yarn, 'Tex'), 590.5 / 30, 1e-9);
+  approx(metric(yarn, 'Metric count'), 1000 / (590.5 / 30), 1e-6);
+  approx(metric(yarn, 'Denier'), 9 * (590.5 / 30), 1e-9);
+  approx(metric(yarn, 'dtex'), 10 * (590.5 / 30), 1e-9);
+  const yarnTex = run('yarn-count', { knownSystem: 'Tex', knownValue: 20 });
+  approx(metric(yarnTex, 'English cotton count'), 590.5 / 20, 1e-9);
+  approx(metric(yarnTex, 'Denier'), 180, 1e-9);
+  const yarnDenier = run('yarn-count', { knownSystem: 'Denier', knownValue: 150 });
+  approx(metric(yarnDenier, 'Tex'), 150 / 9, 1e-9);
+
+  const thread = run('thread-consumption');
+  approx(metric(thread, 'Net thread per garment'), 2.5, 1e-9);
+  approx(metric(thread, 'Gross thread per garment'), 2.75, 1e-9);
+  approx(metric(thread, 'Thread for order'), 13750, 1e-9);
+  approx(metric(thread, 'Cones required'), 3);
+  const thread2 = run('thread-consumption', { seamLengthCm: 100, factor: 14, wastagePct: 0, orderQty: 1000, coneLengthM: 5000 });
+  approx(metric(thread2, 'Net thread per garment'), 14, 1e-9);
+  approx(metric(thread2, 'Thread for order'), 14000, 1e-9);
+  approx(metric(thread2, 'Cones required'), 3);
+});
+
+test('costing formulas match worked examples', () => {
+  const fob = run('fob-costing');
+  approx(metric(fob, 'Direct cost'), 7, 1e-9);
+  approx(metric(fob, 'Overhead'), 0.56, 1e-9);
+  approx(metric(fob, 'Total cost'), 7.56, 1e-9);
+  approx(metric(fob, 'Profit'), 0.9072, 1e-9);
+  approx(metric(fob, 'FOB price'), (7.56 * 1.12) / 0.95, 1e-9);
+  approx(metric(fob, 'Commission'), ((7.56 * 1.12) / 0.95) * 0.05, 1e-9);
+  const fob100 = run('fob-costing', {
+    fabricCost: 100,
+    trimsCost: 0,
+    processingCost: 0,
+    manufacturingCost: 0,
+    packagingCost: 0,
+    testingCost: 0,
+    transportCost: 0,
+    overheadPct: 8,
+    profitPct: 12,
+    commissionPct: 5,
+    orderQty: 1000
+  });
+  approx(metric(fob100, 'Direct cost'), 100, 1e-9);
+  approx(metric(fob100, 'Total cost'), 108, 1e-9);
+  approx(metric(fob100, 'Profit'), 12.96, 1e-9);
+  approx(metric(fob100, 'FOB price'), 127.326315789, 1e-6);
+  approx(metric(fob100, 'Order FOB value'), 127326.315789, 1e-3);
+
+  const cm = run('cm-from-monthly');
+  approx(metric(cm, 'Machine-hour cost'), 144.230769231, 1e-6);
+  approx(metric(cm, 'CM per piece'), 20.032051282, 1e-6);
+  approx(metric(cm, 'CM per dozen'), 240.384615385, 1e-6);
+  approx(metric(cm, 'CM per dozen (USD)'), 240.384615385 / 78, 1e-6);
+
+  const cpm = run('cpm-cm');
+  approx(metric(cpm, 'Available minutes'), 6_240_000, 1e-6);
+  approx(metric(cpm, 'Earned minutes'), 4_992_000, 1e-6);
+  approx(metric(cpm, 'CPM at 100%'), 2, 1e-9);
+  approx(metric(cpm, 'CPM at target efficiency'), 2.5, 1e-9);
+  approx(metric(cpm, 'CM per piece'), 30, 1e-9);
+  approx(metric(cpm, 'CM per dozen'), 360, 1e-9);
+  const cpm100 = run('cpm-cm', { efficiencyPct: 100 });
+  approx(metric(cpm100, 'CPM at target efficiency'), 2, 1e-9);
+  approx(metric(cpm100, 'CM per piece'), 24, 1e-9);
+
+  const margin = run('profit-margin-markup');
+  approx(metric(margin, 'Profit per piece'), 4, 1e-9);
+  approx(metric(margin, 'Profit margin'), 40, 1e-9);
+  approx(metric(margin, 'Cost markup'), (4 / 6) * 100, 1e-9);
+  approx(metric(margin, 'Price for target margin'), 10, 1e-9);
+  const margin50 = run('profit-margin-markup', { targetMarginPct: 50 });
+  approx(metric(margin50, 'Price for target margin'), 12, 1e-9);
+
+  const packaging = run('packaging-cost');
+  approx(metric(packaging, 'Carton share per piece'), 0.018, 1e-9);
+  approx(metric(packaging, 'Packaging per piece'), 0.128, 1e-9);
+  approx(metric(packaging, 'Cartons required'), 200);
+  approx(metric(packaging, 'Total packaging cost'), 1280, 1e-9);
+
+  const print = run('print-cost');
+  approx(metric(print, 'Printing per piece'), 0.1, 1e-9);
+  approx(metric(print, 'Screens per piece'), 0.006, 1e-9);
+  approx(metric(print, 'Print cost per piece'), 0.106 * 1.03, 1e-9);
+  approx(metric(print, 'Total order print cost'), 0.106 * 1.03 * 5000, 1e-6);
+
+  const embroidery = run('embroidery-cost');
+  approx(metric(embroidery, 'Stitching per piece'), 2.4, 1e-9);
+  approx(metric(embroidery, 'Setup share per piece'), 0.01, 1e-9);
+  approx(metric(embroidery, 'Embroidery cost per piece'), 2.51 * 1.03, 1e-9);
+  approx(metric(embroidery, 'Total order cost'), 2.51 * 1.03 * 5000, 1e-6);
+});
+
+test('IE & production formulas match worked examples', () => {
+  const smv = run('smv');
+  approx(metric(smv, 'Basic time'), 0.75, 1e-9);
+  approx(metric(smv, 'SMV / SAM'), 0.75 * 1.15, 1e-9);
+  approx(metric(smv, 'Output per hour'), (60 / (0.75 * 1.15)) * 0.8, 1e-9);
+  const smv100 = run('smv', { efficiencyPct: 100 });
+  approx(metric(smv100, 'Output per hour'), 60 / (0.75 * 1.15), 1e-9);
+
+  const eff = run('line-efficiency');
+  approx(metric(eff, 'Earned minutes'), 8000, 1e-9);
+  approx(metric(eff, 'Available minutes'), 9600, 1e-9);
+  approx(metric(eff, 'Line efficiency'), (8000 / 9600) * 100, 1e-9);
+
+  const capacity = run('production-capacity');
+  approx(metric(capacity, 'Hourly per line'), 70, 1e-9);
+  approx(metric(capacity, 'Daily per line'), 560, 1e-9);
+  approx(metric(capacity, 'Factory daily output'), 560, 1e-9);
+  approx(metric(capacity, 'Days to complete'), 10);
+  const capacity11 = run('production-capacity', { orderQty: 6000 });
+  approx(metric(capacity11, 'Days to complete'), 11);
+  const capacity2 = run('production-capacity', { lines: 2 });
+  approx(metric(capacity2, 'Factory daily output'), 1120, 1e-9);
+  approx(metric(capacity2, 'Days to complete'), 5);
+
+  const manpower = run('manpower-required');
+  approx(metric(manpower, 'Operators required'), 20, 1e-9);
+  approx(metric(manpower, 'Operators to deploy'), 20);
+  const manpower21 = run('manpower-required', { targetOutput: 600 });
+  approx(metric(manpower21, 'Operators required'), 600 * 12 / (480 * 0.7), 1e-9);
+  approx(metric(manpower21, 'Operators to deploy'), Math.ceil(600 * 12 / (480 * 0.7)));
+
+  const balance = run('line-balance-takt');
+  approx(metric(balance, 'Pitch time', 'min'), 12 / 10, 1e-9);
+  approx(metric(balance, 'Pitch time', 'sec'), 72, 1e-9);
+  approx(metric(balance, 'Line balance efficiency'), (12 / (10 * 1.5)) * 100, 1e-9);
+  approx(metric(balance, 'Takt time', 'min'), 480 / 600, 1e-9);
+  approx(metric(balance, 'Takt time', 'sec'), 48, 1e-9);
+
+  const loss = run('efficiency-loss');
+  approx(metric(loss, 'Efficiency loss'), 15, 1e-9);
+  approx(metric(loss, 'Available minutes'), 9600, 1e-9);
+  approx(metric(loss, 'Lost standard minutes'), 1440, 1e-9);
+  approx(metric(loss, 'Lost cost'), 3600, 1e-9);
+  const gain = run('efficiency-loss', { actualEfficiencyPct: 85 });
+  approx(metric(gain, 'Efficiency loss'), 0, 1e-9);
+  approx(metric(gain, 'Lost standard minutes'), 0, 1e-9);
+});
+
+test('AQL sampling follows ISO 2859-1 / ANSI Z1.4 tables and arrow rules', () => {
+  assert.deepEqual(resolveAqlPlan('J', '2.5'), { sampleSize: 80, ac: 5, re: 6, letter: 'J' });
+  assert.deepEqual(resolveAqlPlan('J', '4.0'), { sampleSize: 80, ac: 7, re: 8, letter: 'J' });
+  assert.deepEqual(resolveAqlPlan('J', '0'), { sampleSize: 80, ac: 0, re: 1, letter: 'J' });
+  // E at AQL 2.5 is ↓ → F (20, 1/2); D at AQL 2.5 is ↑ → C (5, 0/1).
+  assert.deepEqual(resolveAqlPlan('E', '2.5'), { sampleSize: 20, ac: 1, re: 2, letter: 'F' });
+  assert.deepEqual(resolveAqlPlan('D', '2.5'), { sampleSize: 5, ac: 0, re: 1, letter: 'C' });
+  // M at AQL 6.5 is ↑ → L (200, 21/22).
+  assert.deepEqual(resolveAqlPlan('M', '6.5'), { sampleSize: 200, ac: 21, re: 22, letter: 'L' });
+
+  const plan = run('aql-sampling');
+  assert.equal(metric(plan, 'Code letter'), 'J');
+  approx(metric(plan, 'Base sample size'), 80);
+  approx(metric(plan, 'Sample to inspect'), 80);
+  assert.equal(metric(plan, 'Critical plan'), 'Ac 0 / Re 1 @ 80');
+  assert.equal(metric(plan, 'Major plan'), 'Ac 5 / Re 6 @ 80');
+  assert.equal(metric(plan, 'Minor plan'), 'Ac 7 / Re 8 @ 80');
+  assert.equal(plan.verdict?.label, 'PASS');
+
+  const failMajor = run('aql-sampling', { majorObserved: 6 });
+  assert.equal(failMajor.verdict?.label, 'FAIL');
+  const failCritical = run('aql-sampling', { criticalObserved: 1, majorObserved: 0, minorObserved: 0 });
+  assert.equal(failCritical.verdict?.label, 'FAIL');
+
+  const lot60 = run('aql-sampling', { lotQty: 60, majorObserved: 1, minorObserved: 0 });
+  assert.equal(metric(lot60, 'Code letter'), 'E');
+  approx(metric(lot60, 'Base sample size'), 13);
+  assert.equal(metric(lot60, 'Major plan'), 'Ac 1 / Re 2 @ 20');
+  approx(metric(lot60, 'Sample to inspect'), 20);
+  assert.equal(lot60.verdict?.label, 'PASS');
+
+  const lot30 = run('aql-sampling', { lotQty: 30, majorAql: '2.5', minorAql: '2.5', majorObserved: 0, minorObserved: 0 });
+  assert.equal(metric(lot30, 'Code letter'), 'D');
+  assert.equal(metric(lot30, 'Critical plan'), 'Ac 0 / Re 1 @ 8');
+  assert.equal(metric(lot30, 'Major plan'), 'Ac 0 / Re 1 @ 5');
+  // Critical AQL 0 uses the code-letter sample (D = 8), so the larger sample is pulled.
+  approx(metric(lot30, 'Sample to inspect'), 8);
+
+  const lot20000 = run('aql-sampling', {
+    lotQty: 20000,
+    majorAql: '2.5',
+    minorAql: '6.5',
+    majorObserved: 0,
+    minorObserved: 0
+  });
+  assert.equal(metric(lot20000, 'Code letter'), 'M');
+  assert.equal(metric(lot20000, 'Major plan'), 'Ac 14 / Re 15 @ 315');
+  assert.equal(metric(lot20000, 'Minor plan'), 'Ac 21 / Re 22 @ 200');
+  approx(metric(lot20000, 'Sample to inspect'), 315);
+
+  const tinyLot = run('aql-sampling', { lotQty: 4, level: 'II', criticalAql: '0', majorAql: '2.5', minorAql: '4.0', criticalObserved: 0, majorObserved: 0, minorObserved: 0 });
+  assert.equal(metric(tinyLot, 'Code letter'), 'A');
+  approx(metric(tinyLot, 'Base sample size'), 2);
+  // AQL 2.5 at A follows ↓ ↓ to C (sample 5) > lot 4 → inspect all 4 pieces.
+  assert.equal(metric(tinyLot, 'Major plan'), 'Ac 0 / Re 1 @ 5');
+  approx(metric(tinyLot, 'Sample to inspect'), 4);
+});
+
+test('quality formulas match worked examples', () => {
+  const dhu = run('dhu-quality');
+  approx(metric(dhu, 'DHU'), 14, 1e-9);
+  approx(metric(dhu, 'Defective %'), 11.2, 1e-9);
+  approx(metric(dhu, 'First pass yield'), 88.8, 1e-9);
+  approx(metric(dhu, 'Defects per defective piece'), 35 / 28, 1e-9);
+
+  const reject = run('reject-cost');
+  approx(metric(reject, 'Rejection (scrap)'), 5, 1e-9);
+  approx(metric(reject, 'Rework'), 10, 1e-9);
+  approx(metric(reject, 'Total defect'), 15, 1e-9);
+  approx(metric(reject, 'First pass yield'), 85, 1e-9);
+  approx(metric(reject, 'Final yield'), 95, 1e-9);
+  approx(metric(reject, 'DHU'), 22, 1e-9);
+  approx(metric(reject, 'Cost per good piece'), 20 / 0.95, 1e-9);
+
+  const four = run('fabric-inspection-score');
+  approx(metric(four, 'Points per 100 sq yd'), (21 * 3600) / (100 * 58), 1e-9);
+  approx(metric(four, 'Points per linear yd'), 0.21, 1e-9);
+  assert.equal(four.verdict?.label, 'PASS');
+  const fourFail = run('fabric-inspection-score', { totalPoints: 100, buyerLimit: 40 });
+  approx(metric(fourFail, 'Points per 100 sq yd'), (100 * 3600) / (100 * 58), 1e-9);
+  assert.equal(fourFail.verdict?.label, 'FAIL');
+
+  const ten = run('fabric-inspection-score', { system: 'ten', totalPoints: 36, buyerLimit: 1 });
+  approx(metric(ten, 'Points per linear yd'), 0.36, 1e-9);
+  assert.equal(ten.verdict?.label, 'PASS');
+  const tenFail = run('fabric-inspection-score', { system: 'ten', totalPoints: 120, buyerLimit: 1 });
+  approx(metric(tenFail, 'Points per linear yd'), 1.2, 1e-9);
+  assert.equal(tenFail.verdict?.label, 'FAIL');
+
+  const granite = run('fabric-inspection-score', { system: 'graniteville', totalPoints: 12, buyerLimit: 40 });
+  approx(metric(granite, 'Points per 100 sq yd'), (12 * 3600) / (100 * 58), 1e-9);
+  assert.equal(granite.verdict?.label, 'PASS');
+});
+
+test('shipping, planning and ratio formulas match worked examples', () => {
+  const carton = run('carton-shipping');
+  approx(metric(carton, 'Carton volume', 'CBM'), 0.072, 1e-9);
+  approx(metric(carton, 'Carton volume', 'CFT'), 0.072 * 35.3147, 1e-9);
+  approx(metric(carton, 'Cartons required'), 200);
+  approx(metric(carton, 'Total shipment volume'), 14.4, 1e-9);
+  approx(metric(carton, 'Air volumetric weight'), 12, 1e-9);
+  approx(metric(carton, 'Chargeable air weight'), 12, 1e-9);
+  approx(metric(carton, 'Container cartons (volume)'), 930);
+  approx(metric(carton, 'Container cartons (weight)'), 2208);
+  approx(metric(carton, 'Container cartons usable'), 930);
+  const heavy = run('carton-shipping', { cartonGrossWeightKg: 30 });
+  approx(metric(heavy, 'Chargeable air weight'), 30, 1e-9);
+  approx(metric(heavy, 'Container cartons (weight)'), Math.floor(26500 / 30));
+  approx(metric(heavy, 'Container cartons usable'), Math.min(930, Math.floor(26500 / 30)));
+
+  const ratio = run('size-ratio');
+  approx(metric(ratio, 'Size S'), 1000);
+  approx(metric(ratio, 'Size M'), 2000);
+  approx(metric(ratio, 'Size L'), 2000);
+  approx(metric(ratio, 'Size XL'), 1000);
+  const ratioEqual = run('size-ratio', { orderQty: 6000, ratioS: 1, ratioM: 1, ratioL: 1, ratioXL: 1 });
+  approx(metric(ratioEqual, 'Size S'), 1500);
+  approx(metric(ratioEqual, 'Size XL'), 1500);
+
+  const cutting = run('order-quantity');
+  approx(metric(cutting, 'Cutting quantity'), 10300);
+  approx(metric(cutting, 'Extra pieces'), 300);
+});
