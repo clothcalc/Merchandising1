@@ -1,6 +1,7 @@
 import type { WorkspaceAccess } from '../auth/access';
-import { getAppPrisma, withTenant } from '../prisma';
+import { withTenant } from '../prisma';
 import { dateOnlyString, todayInTimeZone } from '../workflow/tna-calc';
+import { asDate, asNumber, runSqlBatch, sqlDate, type SqlStatement } from './sql-batch';
 
 /**
  * Delivery and risk signals shown on the dashboard. These use the same
@@ -58,9 +59,13 @@ function round(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
 
+function sqlList(values: string[]): string {
+  return values.map((value) => "'" + value.replace(/'/g, "''") + "'").join(', ');
+}
+
 /**
- * Reads only what the signals need. Deliberately a narrow query set so the
- * dashboard stays fast even for a workspace with a long order ledger.
+ * Reads only what the signals need. All five reads are sent to D1 in one batch
+ * so the whole group costs a single round trip.
  */
 export async function getDeliverySignals(access: WorkspaceAccess): Promise<DeliverySignals> {
   const today = todayInTimeZone(access.workspace.timezone);
@@ -70,108 +75,85 @@ export async function getDeliverySignals(access: WorkspaceAccess): Promise<Deliv
     return date.toISOString().slice(0, 10);
   })();
   const todayDate = new Date(today + 'T00:00:00.000Z');
+  const todayText = sqlDate(todayDate);
+  const windowStartText = sqlDate(new Date(windowStart + 'T00:00:00.000Z'));
+  const workspaceId = access.workspace.id;
 
-  return withTenant(access.workspace.id, access.userId, async (tx) => {
-    const [delayedRows, shippedRows, overdueRows, overdueCount, pendingApprovalCount, pendingOverdueCount] =
-      await Promise.all([
-        tx.order.findMany({
-          where: {
-            workspaceId: access.workspace.id,
-            status: { in: OPEN_ORDER_STATUSES },
-            deliveryDate: { lt: todayDate }
-          },
-          select: {
-            id: true,
-            orderNo: true,
-            deliveryDate: true,
-            quantity: true,
-            buyer: { select: { name: true } },
-            shipments: {
-              where: { status: { not: 'CANCELLED' }, cancelledAt: null },
-              select: { allocations: { select: { shippedQuantity: true } } }
-            }
-          },
-          orderBy: [{ deliveryDate: 'asc' }],
-          take: 200
-        }),
-        tx.order.findMany({
-          where: {
-            workspaceId: access.workspace.id,
-            shipments: {
-              some: {
-                status: { not: 'CANCELLED' },
-                cancelledAt: null,
-                actualShipmentDate: { gte: new Date(windowStart + 'T00:00:00.000Z') }
-              }
-            }
-          },
-          select: {
-            id: true,
-            deliveryDate: true,
-            shipments: {
-              where: { status: { not: 'CANCELLED' }, cancelledAt: null },
-              select: { actualShipmentDate: true }
-            }
-          },
-          take: 1000
-        }),
-        tx.tnaActivity.findMany({
-          where: {
-            workspaceId: access.workspace.id,
-            status: { notIn: CLOSED_ACTIVITY_STATUSES as never },
-            OR: [{ revisedDate: { lt: todayDate } }, { revisedDate: null, plannedDate: { lt: todayDate } }]
-          },
-          select: {
-            id: true,
-            orderId: true,
-            name: true,
-            department: true,
-            plannedDate: true,
-            revisedDate: true,
-            status: true,
-            order: { select: { orderNo: true } }
-          },
-          orderBy: [{ plannedDate: 'asc' }],
-          take: 200
-        }),
-        tx.tnaActivity.count({
-          where: {
-            workspaceId: access.workspace.id,
-            status: { notIn: CLOSED_ACTIVITY_STATUSES as never },
-            OR: [{ revisedDate: { lt: todayDate } }, { revisedDate: null, plannedDate: { lt: todayDate } }]
-          }
-        }),
-        tx.approvalRequest.count({
-          where: { workspaceId: access.workspace.id, status: { in: PENDING_APPROVAL_STATUSES as never } }
-        }),
-        tx.approvalRequest.count({
-          where: {
-            workspaceId: access.workspace.id,
-            status: { in: PENDING_APPROVAL_STATUSES as never },
-            deadline: { lt: todayDate }
-          }
-        })
-      ]);
+  const openStatuses = sqlList(OPEN_ORDER_STATUSES);
+  const closedStatuses = sqlList(CLOSED_ACTIVITY_STATUSES);
+  const pendingStatuses = sqlList(PENDING_APPROVAL_STATUSES);
+
+  const statements: SqlStatement[] = [
+    {
+      key: 'delayedOrders',
+      sql:
+        'SELECT o.id AS "id", o.order_no AS "orderNo", o.delivery_date AS "deliveryDate", o.quantity AS "quantity", b.name AS "buyerName", ' +
+        "COALESCE((SELECT SUM(a.shipped_quantity) FROM shipment_allocations a JOIN shipments s ON s.id = a.shipment_id WHERE s.order_id = o.id AND s.workspace_id = o.workspace_id AND s.status != 'CANCELLED' AND s.cancelled_at IS NULL), 0) AS \"shippedQuantity\" " +
+        'FROM orders o JOIN buyers b ON b.id = o.buyer_id ' +
+        'WHERE o.workspace_id = ? AND o.status IN (' + openStatuses + ') AND o.delivery_date < ? ' +
+        'ORDER BY o.delivery_date ASC LIMIT 200',
+      params: [workspaceId, todayText]
+    },
+    {
+      key: 'shippedOrders',
+      sql:
+        'SELECT o.id AS "id", o.delivery_date AS "deliveryDate", ' +
+        "(SELECT MIN(s.actual_shipment_date) FROM shipments s WHERE s.order_id = o.id AND s.workspace_id = o.workspace_id AND s.status != 'CANCELLED' AND s.cancelled_at IS NULL AND s.actual_shipment_date IS NOT NULL) AS \"firstShipmentDate\" " +
+        'FROM orders o WHERE o.workspace_id = ? AND EXISTS (' +
+        "SELECT 1 FROM shipments s2 WHERE s2.order_id = o.id AND s2.workspace_id = o.workspace_id AND s2.status != 'CANCELLED' AND s2.cancelled_at IS NULL AND s2.actual_shipment_date >= ?" +
+        ') LIMIT 1000',
+      params: [workspaceId, windowStartText]
+    },
+    {
+      key: 'overdueActivities',
+      sql:
+        'SELECT a.id AS "id", a.order_id AS "orderId", a.name AS "name", a.department AS "department", a.planned_date AS "plannedDate", a.revised_date AS "revisedDate", o.order_no AS "orderNo" ' +
+        'FROM tna_activities a JOIN orders o ON o.id = a.order_id ' +
+        'WHERE a.workspace_id = ? AND a.status NOT IN (' + closedStatuses + ') ' +
+        'AND (a.revised_date < ? OR (a.revised_date IS NULL AND a.planned_date < ?)) ' +
+        'ORDER BY a.planned_date ASC LIMIT 200',
+      params: [workspaceId, todayText, todayText]
+    },
+    {
+      key: 'overdueActivityCount',
+      sql:
+        'SELECT COUNT(*) AS "count" FROM tna_activities a ' +
+        'WHERE a.workspace_id = ? AND a.status NOT IN (' + closedStatuses + ') ' +
+        'AND (a.revised_date < ? OR (a.revised_date IS NULL AND a.planned_date < ?))',
+      params: [workspaceId, todayText, todayText]
+    },
+    {
+      key: 'pendingApprovalCounts',
+      sql:
+        'SELECT COUNT(*) AS "total", COALESCE(SUM(CASE WHEN deadline < ? THEN 1 ELSE 0 END), 0) AS "overdue" ' +
+        'FROM approval_requests WHERE workspace_id = ? AND status IN (' + pendingStatuses + ')',
+      params: [todayText, workspaceId]
+    }
+  ];
+
+  return withTenant(workspaceId, access.userId, async (tx) => {
+    const results = await runSqlBatch(tx, statements);
+    const delayedRows = results.delayedOrders ?? [];
+    const shippedRows = results.shippedOrders ?? [];
+    const overdueRows = results.overdueActivities ?? [];
+    const overdueCount = asNumber((results.overdueActivityCount ?? [])[0]?.count);
+    const approvalCounts = (results.pendingApprovalCounts ?? [])[0] ?? {};
+    const pendingApprovalCount = asNumber(approvalCounts.total);
+    const pendingOverdueCount = asNumber(approvalCounts.overdue);
 
     const delayedOrders: DeliverySignalOrder[] = [];
     for (const row of delayedRows) {
-      const orderedQuantity = Number(row.quantity.toString());
-      const shippedQuantity = round(
-        row.shipments.reduce(
-          (total, shipment) =>
-            total + shipment.allocations.reduce((sum, allocation) => sum + Number(allocation.shippedQuantity.toString()), 0),
-          0
-        )
-      );
+      const orderedQuantity = asNumber(row.quantity);
+      const shippedQuantity = round(asNumber(row.shippedQuantity));
       // A partially shipped order only counts as delayed while it still has an
       // unshipped balance; otherwise it would be reported forever.
       if (orderedQuantity > 0 && shippedQuantity + 0.00005 >= orderedQuantity) continue;
       if (orderedQuantity <= 0 && shippedQuantity > 0) continue;
-      const dueDate = dateOnlyString(row.deliveryDate);
+      const dueDate = dateOnlyString(asDate(row.deliveryDate));
       delayedOrders.push({
-        orderId: row.id,
-        orderNo: row.orderNo,
-        buyerName: row.buyer.name,
+        orderId: String(row.id),
+        orderNo: String(row.orderNo),
+        buyerName: String(row.buyerName),
         dueDate,
         shippedDate: null,
         overdueDays: dueDate ? daysBetween(dueDate, today) : 0,
@@ -185,13 +167,9 @@ export async function getDeliverySignals(access: WorkspaceAccess): Promise<Deliv
     let onTime = 0;
     let late = 0;
     for (const row of shippedRows) {
-      const dueDate = dateOnlyString(row.deliveryDate);
+      const dueDate = dateOnlyString(asDate(row.deliveryDate));
       if (!dueDate) continue;
-      const dates = row.shipments
-        .map((shipment) => dateOnlyString(shipment.actualShipmentDate))
-        .filter((value): value is string => Boolean(value))
-        .sort();
-      const first = dates[0];
+      const first = dateOnlyString(asDate(row.firstShipmentDate));
       if (!first) continue;
       measured += 1;
       if (daysBetween(dueDate, first) <= 0) onTime += 1;
@@ -200,13 +178,14 @@ export async function getDeliverySignals(access: WorkspaceAccess): Promise<Deliv
 
     const overdueActivities: DeliverySignalActivity[] = overdueRows
       .map((row) => {
-        const effectiveDate = dateOnlyString(row.revisedDate) ?? dateOnlyString(row.plannedDate);
+        const effectiveDate =
+          dateOnlyString(asDate(row.revisedDate)) ?? dateOnlyString(asDate(row.plannedDate));
         return {
-          activityId: row.id,
-          orderId: row.orderId,
-          orderNo: row.order.orderNo,
-          name: row.name,
-          department: row.department,
+          activityId: String(row.id),
+          orderId: String(row.orderId),
+          orderNo: String(row.orderNo),
+          name: String(row.name),
+          department: String(row.department),
           effectiveDate,
           overdueDays: effectiveDate ? daysBetween(effectiveDate, today) : 0
         };
@@ -241,5 +220,3 @@ export async function getDeliverySignalsIfAllowed(access: WorkspaceAccess): Prom
   if (!allowed) return null;
   return getDeliverySignals(access);
 }
-
-void getAppPrisma;
