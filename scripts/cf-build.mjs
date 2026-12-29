@@ -23,11 +23,21 @@ const holdDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gmms-cf-env-'));
 const heldFiles = [];
 const envFilePattern = /^\.env(\..+)?$/;
 
+function moveFile(source, destination) {
+  try {
+    fs.renameSync(source, destination);
+  } catch (error) {
+    if (error.code !== 'EXDEV') throw error;
+    fs.copyFileSync(source, destination);
+    fs.unlinkSync(source);
+  }
+}
+
 for (const name of fs.readdirSync(root)) {
   if (!envFilePattern.test(name) || name.endsWith('.example')) continue;
   const source = path.join(root, name);
   if (!fs.statSync(source).isFile()) continue;
-  fs.renameSync(source, path.join(holdDir, name));
+  moveFile(source, path.join(holdDir, name));
   heldFiles.push(name);
 }
 
@@ -49,7 +59,7 @@ try {
 } finally {
   for (const name of heldFiles) {
     try {
-      fs.renameSync(path.join(holdDir, name), path.join(root, name));
+      moveFile(path.join(holdDir, name), path.join(root, name));
     } catch (error) {
       console.error('[cf-build] Could not restore ' + name + ' from ' + holdDir + ': ' + error.message);
       exitCode = 1;

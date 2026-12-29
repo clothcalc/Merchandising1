@@ -102,6 +102,24 @@ input[type='radio'] {
   }
 }
 
+.gmms-side-nav {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(250, 247, 238, 0.28) transparent;
+}
+
+.gmms-side-nav::-webkit-scrollbar {
+  width: 4px;
+}
+
+.gmms-side-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gmms-side-nav::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(250, 247, 238, 0.28);
+}
+
 @media print {
   html,
   body {
