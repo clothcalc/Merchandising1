@@ -9,6 +9,23 @@
 
 export type ToolValue = number | string;
 
+/**
+ * Marker used in field/metric units wherever the amount is money. Units are
+ * rendered through `resolveUnit` so the workspace base currency code (USD, EUR,
+ * BDT …) appears at runtime instead of a vague "currency" placeholder. Amounts
+ * are never converted: the code only labels the figures already entered.
+ */
+export const CURRENCY_UNIT_TOKEN = '{ccy}';
+
+export const DEFAULT_CURRENCY_CODE = 'USD';
+
+export function resolveUnit(unit: string | undefined, currencyCode: string): string | undefined {
+  if (!unit) return unit;
+  if (!unit.includes(CURRENCY_UNIT_TOKEN)) return unit;
+  const code = (currencyCode || DEFAULT_CURRENCY_CODE).trim().toUpperCase();
+  return unit.split(CURRENCY_UNIT_TOKEN).join(code || DEFAULT_CURRENCY_CODE);
+}
+
 export type CalculatorOption = { value: string; label: string };
 
 export type CalculatorField = {
@@ -470,8 +487,8 @@ export const CALCULATORS: CalculatorDefinition[] = [
     verifiedWith: '180 GSM × 58 in (1.4732 m) = 265.18 g/m; (420 + 20) × 1.05 × 1.03 = 475.86/kg → 126.19/m, 115.39/yd.',
     notes: ['Combine processing, dyeing, finishing and other per-kg charges into the processing field (or add them to the base price).'],
     fields: [
-      { key: 'pricePerKg', label: 'Base price per kg', unit: 'currency', defaultValue: 420, min: 0, step: 0.01 },
-      { key: 'processingPerKg', label: 'Processing / dyeing / finishing', unit: 'currency/kg', defaultValue: 20, min: 0, step: 0.01 },
+      { key: 'pricePerKg', label: 'Base price per kg', unit: '{ccy}', defaultValue: 420, min: 0, step: 0.01 },
+      { key: 'processingPerKg', label: 'Processing / dyeing / finishing', unit: '{ccy}/kg', defaultValue: 20, min: 0, step: 0.01 },
       { key: 'marginPct', label: 'Supplier margin', unit: '%', defaultValue: 5, min: 0, step: 0.1 },
       { key: 'wastagePct', label: 'Wastage', unit: '%', defaultValue: 3, min: 0, step: 0.1 },
       { key: 'gsm', label: 'Fabric GSM', unit: 'g/m²', defaultValue: 180, min: 0, step: 1 },
@@ -488,9 +505,9 @@ export const CALCULATORS: CalculatorDefinition[] = [
       return {
         metrics: [
           { label: 'GLM', value: glm, unit: 'g/m' },
-          { label: 'Cost per kg', value: costPerKg, unit: 'currency/kg', tone: 'accent' },
-          { label: 'Cost per metre', value: costPerM, unit: 'currency/m', tone: 'accent' },
-          { label: 'Cost per yard', value: costPerM * 0.9144, unit: 'currency/yd' }
+          { label: 'Cost per kg', value: costPerKg, unit: '{ccy}/kg', tone: 'accent' },
+          { label: 'Cost per metre', value: costPerM, unit: '{ccy}/m', tone: 'accent' },
+          { label: 'Cost per yard', value: costPerM * 0.9144, unit: '{ccy}/yd' }
         ]
       };
     }
@@ -669,13 +686,13 @@ export const CALCULATORS: CalculatorDefinition[] = [
       'GarmentCalc’s alternative chain also solves FOB with buying commission and duty drawback in the denominator; keep one documented convention per sheet.'
     ],
     fields: [
-      { key: 'fabricCost', label: 'Fabric', unit: 'currency/pc', defaultValue: 4, min: 0, step: 0.01 },
-      { key: 'trimsCost', label: 'Trims & accessories', unit: 'currency/pc', defaultValue: 0.8, min: 0, step: 0.01 },
-      { key: 'processingCost', label: 'Processing / wash', unit: 'currency/pc', defaultValue: 0.5, min: 0, step: 0.01 },
-      { key: 'manufacturingCost', label: 'Manufacturing (CM)', unit: 'currency/pc', defaultValue: 1.2, min: 0, step: 0.01 },
-      { key: 'packagingCost', label: 'Packaging', unit: 'currency/pc', defaultValue: 0.25, min: 0, step: 0.01 },
-      { key: 'testingCost', label: 'Testing & inspection', unit: 'currency/pc', defaultValue: 0.15, min: 0, step: 0.01 },
-      { key: 'transportCost', label: 'Inland transport & docs', unit: 'currency/pc', defaultValue: 0.1, min: 0, step: 0.01 },
+      { key: 'fabricCost', label: 'Fabric', unit: '{ccy}/pc', defaultValue: 4, min: 0, step: 0.01 },
+      { key: 'trimsCost', label: 'Trims & accessories', unit: '{ccy}/pc', defaultValue: 0.8, min: 0, step: 0.01 },
+      { key: 'processingCost', label: 'Processing / wash', unit: '{ccy}/pc', defaultValue: 0.5, min: 0, step: 0.01 },
+      { key: 'manufacturingCost', label: 'Manufacturing (CM)', unit: '{ccy}/pc', defaultValue: 1.2, min: 0, step: 0.01 },
+      { key: 'packagingCost', label: 'Packaging', unit: '{ccy}/pc', defaultValue: 0.25, min: 0, step: 0.01 },
+      { key: 'testingCost', label: 'Testing & inspection', unit: '{ccy}/pc', defaultValue: 0.15, min: 0, step: 0.01 },
+      { key: 'transportCost', label: 'Inland transport & docs', unit: '{ccy}/pc', defaultValue: 0.1, min: 0, step: 0.01 },
       { key: 'overheadPct', label: 'Overhead', unit: '% of direct cost', defaultValue: 8, min: 0, step: 0.1 },
       { key: 'profitPct', label: 'Profit', unit: '% of total cost', defaultValue: 12, min: 0, step: 0.1 },
       { key: 'commissionPct', label: 'Commission', unit: '% of FOB', defaultValue: 5, min: 0, max: 95, step: 0.1 },
@@ -698,13 +715,13 @@ export const CALCULATORS: CalculatorDefinition[] = [
       const qty = nonNegative(num(values, 'orderQty'));
       return {
         metrics: [
-          { label: 'Direct cost', value: direct, unit: 'currency/pc' },
-          { label: 'Overhead', value: overhead, unit: 'currency/pc' },
-          { label: 'Total cost', value: total, unit: 'currency/pc' },
-          { label: 'Profit', value: profit, unit: 'currency/pc' },
-          { label: 'FOB price', value: fob, unit: 'currency/pc', tone: 'accent' },
-          { label: 'Commission', value: fob * (commissionPct / 100), unit: 'currency/pc' },
-          { label: 'Order FOB value', value: fob * qty, unit: 'currency' }
+          { label: 'Direct cost', value: direct, unit: '{ccy}/pc' },
+          { label: 'Overhead', value: overhead, unit: '{ccy}/pc' },
+          { label: 'Total cost', value: total, unit: '{ccy}/pc' },
+          { label: 'Profit', value: profit, unit: '{ccy}/pc' },
+          { label: 'FOB price', value: fob, unit: '{ccy}/pc', tone: 'accent' },
+          { label: 'Commission', value: fob * (commissionPct / 100), unit: '{ccy}/pc' },
+          { label: 'Order FOB value', value: fob * qty, unit: '{ccy}' }
         ]
       };
     }
@@ -725,7 +742,7 @@ export const CALCULATORS: CalculatorDefinition[] = [
       'Production per hour excludes alteration and rejects; keep the basis consistent with your IE target.'
     ],
     fields: [
-      { key: 'monthlyExpense', label: 'Monthly factory expense', unit: 'currency', defaultValue: 3000000, min: 0, step: 1000 },
+      { key: 'monthlyExpense', label: 'Monthly factory expense', unit: '{ccy}', defaultValue: 3000000, min: 0, step: 1000 },
       { key: 'totalMachines', label: 'Total machines in factory', unit: 'machines', defaultValue: 100, min: 1, step: 1 },
       { key: 'machinesPerItem', label: 'Machines required per item', unit: 'machines', defaultValue: 25, min: 0, step: 1 },
       { key: 'productionPerHour', label: 'Production per hour', unit: 'pcs/hr', defaultValue: 180, min: 0.01, step: 1 },
@@ -741,9 +758,9 @@ export const CALCULATORS: CalculatorDefinition[] = [
       const rate = Math.max(0.01, num(values, 'exchangeRate', 1));
       return {
         metrics: [
-          { label: 'Machine-hour cost', value: perMachineHour, unit: 'currency/hr' },
-          { label: 'CM per piece', value: cmPerPiece, unit: 'currency/pc', tone: 'accent' },
-          { label: 'CM per dozen', value: cmPerDozen, unit: 'currency/dozen', tone: 'accent' },
+          { label: 'Machine-hour cost', value: perMachineHour, unit: '{ccy}/hr' },
+          { label: 'CM per piece', value: cmPerPiece, unit: '{ccy}/pc', tone: 'accent' },
+          { label: 'CM per dozen', value: cmPerDozen, unit: '{ccy}/dozen', tone: 'accent' },
           { label: 'CM per dozen (USD)', value: cmPerDozen / rate, unit: 'USD/dozen' }
         ]
       };
@@ -764,7 +781,7 @@ export const CALCULATORS: CalculatorDefinition[] = [
     verifiedWith: '12,480,000 monthly cost, 500 operators, 26 days, 8 h shifts, 80% efficiency → available 6.24M min, earned 4.992M min; CPM 2.00 at 100% / 2.50 at target; SMV 12 → CM 30.00/pc = 360/dozen.',
     notes: ['Use one CPM convention: CPM at target efficiency = CPM at 100% ÷ efficiency. Never mix both in the same quote.'],
     fields: [
-      { key: 'monthlyFactoryCost', label: 'Monthly factory cost', unit: 'currency', defaultValue: 12480000, min: 0, step: 1000 },
+      { key: 'monthlyFactoryCost', label: 'Monthly factory cost', unit: '{ccy}', defaultValue: 12480000, min: 0, step: 1000 },
       { key: 'operators', label: 'Operators', unit: 'people', defaultValue: 500, min: 1, step: 1 },
       { key: 'workingDays', label: 'Working days / month', unit: 'days', defaultValue: 26, min: 1, step: 1 },
       { key: 'shiftHours', label: 'Shift hours / day', unit: 'h', defaultValue: 8, min: 0.1, step: 0.1 },
@@ -782,10 +799,10 @@ export const CALCULATORS: CalculatorDefinition[] = [
         metrics: [
           { label: 'Available minutes', value: available, unit: 'min' },
           { label: 'Earned minutes', value: earned, unit: 'min' },
-          { label: 'CPM at 100%', value: cpm100, unit: 'currency/min' },
-          { label: 'CPM at target efficiency', value: cpmTarget, unit: 'currency/min', tone: 'accent' },
-          { label: 'CM per piece', value: cmPerPiece, unit: 'currency/pc', tone: 'accent' },
-          { label: 'CM per dozen', value: cmPerPiece * 12, unit: 'currency/dozen' }
+          { label: 'CPM at 100%', value: cpm100, unit: '{ccy}/min' },
+          { label: 'CPM at target efficiency', value: cpmTarget, unit: '{ccy}/min', tone: 'accent' },
+          { label: 'CM per piece', value: cmPerPiece, unit: '{ccy}/pc', tone: 'accent' },
+          { label: 'CM per dozen', value: cmPerPiece * 12, unit: '{ccy}/dozen' }
         ]
       };
     }
@@ -805,8 +822,8 @@ export const CALCULATORS: CalculatorDefinition[] = [
     verifiedWith: 'Selling price 10, cost 6 → profit 4, margin 40.00%, markup 66.67%; to keep 40% margin at cost 6, selling price = 10.',
     notes: ['Margin is a share of selling price; markup is relative to cost. Dividing cost by (1 − margin%) gives the required selling price.'],
     fields: [
-      { key: 'sellingPrice', label: 'Selling / FOB price', unit: 'currency', defaultValue: 10, min: 0, step: 0.01 },
-      { key: 'totalCost', label: 'Total cost', unit: 'currency', defaultValue: 6, min: 0, step: 0.01 },
+      { key: 'sellingPrice', label: 'Selling / FOB price', unit: '{ccy}', defaultValue: 10, min: 0, step: 0.01 },
+      { key: 'totalCost', label: 'Total cost', unit: '{ccy}', defaultValue: 6, min: 0, step: 0.01 },
       { key: 'targetMarginPct', label: 'Target margin', unit: '%', defaultValue: 40, min: 0, max: 95, step: 0.1 }
     ],
     compute: (values) => {
@@ -816,10 +833,10 @@ export const CALCULATORS: CalculatorDefinition[] = [
       const targetMargin = Math.min(95, Math.max(0, num(values, 'targetMarginPct')));
       return {
         metrics: [
-          { label: 'Profit per piece', value: profit, unit: 'currency', tone: profit >= 0 ? 'good' : 'bad' },
+          { label: 'Profit per piece', value: profit, unit: '{ccy}', tone: profit >= 0 ? 'good' : 'bad' },
           { label: 'Profit margin', value: safeDiv(profit, price) * 100, unit: '%', tone: 'accent' },
           { label: 'Cost markup', value: safeDiv(profit, cost) * 100, unit: '%' },
-          { label: 'Price for target margin', value: safeDiv(cost, 1 - targetMargin / 100), unit: 'currency' }
+          { label: 'Price for target margin', value: safeDiv(cost, 1 - targetMargin / 100), unit: '{ccy}' }
         ]
       };
     }
@@ -837,12 +854,12 @@ export const CALCULATORS: CalculatorDefinition[] = [
     reference: 'TextileSuite packaging cost formula; garment-costing skill.',
     verifiedWith: 'Carton 0.80 + tape 0.10 at 50 pcs/carton = 0.018/pc; with polybag 0.05, hanger 0.03, tissue 0.01, sticker 0.02 → 0.128/pc; 10,000 pcs → 200 cartons, 1,280 total.',
     fields: [
-      { key: 'polybagCost', label: 'Polybag', unit: 'currency/pc', defaultValue: 0.05, min: 0, step: 0.001 },
-      { key: 'hangerCost', label: 'Hanger', unit: 'currency/pc', defaultValue: 0.03, min: 0, step: 0.001 },
-      { key: 'tissueCost', label: 'Tissue / accessories', unit: 'currency/pc', defaultValue: 0.01, min: 0, step: 0.001 },
-      { key: 'stickerCost', label: 'Stickers / labels', unit: 'currency/pc', defaultValue: 0.02, min: 0, step: 0.001 },
-      { key: 'cartonCost', label: 'Master carton', unit: 'currency/carton', defaultValue: 0.8, min: 0, step: 0.01 },
-      { key: 'tapeCost', label: 'Tape', unit: 'currency/carton', defaultValue: 0.1, min: 0, step: 0.01 },
+      { key: 'polybagCost', label: 'Polybag', unit: '{ccy}/pc', defaultValue: 0.05, min: 0, step: 0.001 },
+      { key: 'hangerCost', label: 'Hanger', unit: '{ccy}/pc', defaultValue: 0.03, min: 0, step: 0.001 },
+      { key: 'tissueCost', label: 'Tissue / accessories', unit: '{ccy}/pc', defaultValue: 0.01, min: 0, step: 0.001 },
+      { key: 'stickerCost', label: 'Stickers / labels', unit: '{ccy}/pc', defaultValue: 0.02, min: 0, step: 0.001 },
+      { key: 'cartonCost', label: 'Master carton', unit: '{ccy}/carton', defaultValue: 0.8, min: 0, step: 0.01 },
+      { key: 'tapeCost', label: 'Tape', unit: '{ccy}/carton', defaultValue: 0.1, min: 0, step: 0.01 },
       { key: 'piecesPerCarton', label: 'Pieces per carton', unit: 'pcs', defaultValue: 50, min: 1, step: 1 },
       { key: 'orderQty', label: 'Order quantity', unit: 'pcs', defaultValue: 10000, min: 0, step: 1 }
     ],
@@ -857,10 +874,10 @@ export const CALCULATORS: CalculatorDefinition[] = [
       const qty = nonNegative(num(values, 'orderQty'));
       return {
         metrics: [
-          { label: 'Carton share per piece', value: cartonShare, unit: 'currency/pc' },
-          { label: 'Packaging per piece', value: perPiece, unit: 'currency/pc', tone: 'accent' },
+          { label: 'Carton share per piece', value: cartonShare, unit: '{ccy}/pc' },
+          { label: 'Packaging per piece', value: perPiece, unit: '{ccy}/pc', tone: 'accent' },
           { label: 'Cartons required', value: Math.ceil(qty / Math.max(1, num(values, 'piecesPerCarton', 1))), unit: 'cartons' },
-          { label: 'Total packaging cost', value: perPiece * qty, unit: 'currency' }
+          { label: 'Total packaging cost', value: perPiece * qty, unit: '{ccy}' }
         ]
       };
     }
@@ -879,9 +896,9 @@ export const CALCULATORS: CalculatorDefinition[] = [
     verifiedWith: '2 colours × 0.05 × 1 position = 0.10; screens 2 × 15 ÷ 5000 = 0.006; with 3% rejects → 0.1092/pc.',
     fields: [
       { key: 'colours', label: 'Colours', unit: 'colours', defaultValue: 2, min: 0, step: 1 },
-      { key: 'ratePerColourPosition', label: 'Rate per colour-position', unit: 'currency', defaultValue: 0.05, min: 0, step: 0.001 },
+      { key: 'ratePerColourPosition', label: 'Rate per colour-position', unit: '{ccy}', defaultValue: 0.05, min: 0, step: 0.001 },
       { key: 'positions', label: 'Print positions', unit: 'positions', defaultValue: 1, min: 0, step: 1 },
-      { key: 'screenCharge', label: 'Screen charge', unit: 'currency/screen', defaultValue: 15, min: 0, step: 0.1 },
+      { key: 'screenCharge', label: 'Screen charge', unit: '{ccy}/screen', defaultValue: 15, min: 0, step: 0.1 },
       { key: 'orderQty', label: 'Order quantity', unit: 'pcs', defaultValue: 5000, min: 0.01, step: 1 },
       { key: 'rejectPct', label: 'Reject allowance', unit: '%', defaultValue: 3, min: 0, step: 0.1 }
     ],
@@ -893,10 +910,10 @@ export const CALCULATORS: CalculatorDefinition[] = [
       const perPiece = (printing + screens) * (1 + num(values, 'rejectPct') / 100);
       return {
         metrics: [
-          { label: 'Printing per piece', value: printing, unit: 'currency/pc' },
-          { label: 'Screens per piece', value: screens, unit: 'currency/pc' },
-          { label: 'Print cost per piece', value: perPiece, unit: 'currency/pc', tone: 'accent' },
-          { label: 'Total order print cost', value: perPiece * nonNegative(num(values, 'orderQty')), unit: 'currency' }
+          { label: 'Printing per piece', value: printing, unit: '{ccy}/pc' },
+          { label: 'Screens per piece', value: screens, unit: '{ccy}/pc' },
+          { label: 'Print cost per piece', value: perPiece, unit: '{ccy}/pc', tone: 'accent' },
+          { label: 'Total order print cost', value: perPiece * nonNegative(num(values, 'orderQty')), unit: '{ccy}' }
         ]
       };
     }
@@ -914,10 +931,10 @@ export const CALCULATORS: CalculatorDefinition[] = [
     verifiedWith: '8,000 stitches at 0.30 per 1,000 × 1 position = 2.40; + applique 0.10 + digitising 50/5000 = 0.01 → 2.51; +3% rejects = 2.5853/pc.',
     fields: [
       { key: 'stitches', label: 'Stitches', unit: 'stitches', defaultValue: 8000, min: 0, step: 100 },
-      { key: 'ratePerThousand', label: 'Rate per 1,000 stitches', unit: 'currency', defaultValue: 0.3, min: 0, step: 0.001 },
+      { key: 'ratePerThousand', label: 'Rate per 1,000 stitches', unit: '{ccy}', defaultValue: 0.3, min: 0, step: 0.001 },
       { key: 'positions', label: 'Positions', unit: 'positions', defaultValue: 1, min: 0, step: 1 },
-      { key: 'appliqueCost', label: 'Applique / trims', unit: 'currency/pc', defaultValue: 0.1, min: 0, step: 0.001 },
-      { key: 'digitizingCost', label: 'Digitising / setup', unit: 'currency', defaultValue: 50, min: 0, step: 0.1 },
+      { key: 'appliqueCost', label: 'Applique / trims', unit: '{ccy}/pc', defaultValue: 0.1, min: 0, step: 0.001 },
+      { key: 'digitizingCost', label: 'Digitising / setup', unit: '{ccy}', defaultValue: 50, min: 0, step: 0.1 },
       { key: 'orderQty', label: 'Order quantity', unit: 'pcs', defaultValue: 5000, min: 0.01, step: 1 },
       { key: 'rejectPct', label: 'Reject allowance', unit: '%', defaultValue: 3, min: 0, step: 0.1 }
     ],
@@ -927,10 +944,10 @@ export const CALCULATORS: CalculatorDefinition[] = [
       const perPiece = (stitching + num(values, 'appliqueCost') + setupShare) * (1 + num(values, 'rejectPct') / 100);
       return {
         metrics: [
-          { label: 'Stitching per piece', value: stitching, unit: 'currency/pc' },
-          { label: 'Setup share per piece', value: setupShare, unit: 'currency/pc' },
-          { label: 'Embroidery cost per piece', value: perPiece, unit: 'currency/pc', tone: 'accent' },
-          { label: 'Total order cost', value: perPiece * nonNegative(num(values, 'orderQty')), unit: 'currency' }
+          { label: 'Stitching per piece', value: stitching, unit: '{ccy}/pc' },
+          { label: 'Setup share per piece', value: setupShare, unit: '{ccy}/pc' },
+          { label: 'Embroidery cost per piece', value: perPiece, unit: '{ccy}/pc', tone: 'accent' },
+          { label: 'Total order cost', value: perPiece * nonNegative(num(values, 'orderQty')), unit: '{ccy}' }
         ]
       };
     }
@@ -1115,7 +1132,7 @@ export const CALCULATORS: CalculatorDefinition[] = [
       { key: 'actualEfficiencyPct', label: 'Actual efficiency', unit: '%', defaultValue: 65, min: 0, step: 0.1 },
       { key: 'operators', label: 'Operators', unit: 'people', defaultValue: 20, min: 0, step: 1 },
       { key: 'shiftHours', label: 'Shift hours', unit: 'h', defaultValue: 8, min: 0, step: 0.1 },
-      { key: 'costPerMinute', label: 'Cost per minute', unit: 'currency/min', defaultValue: 2.5, min: 0, step: 0.01 }
+      { key: 'costPerMinute', label: 'Cost per minute', unit: '{ccy}/min', defaultValue: 2.5, min: 0, step: 0.01 }
     ],
     compute: (values) => {
       const loss = Math.max(0, num(values, 'targetEfficiencyPct') - num(values, 'actualEfficiencyPct'));
@@ -1126,7 +1143,7 @@ export const CALCULATORS: CalculatorDefinition[] = [
           { label: 'Efficiency loss', value: loss, unit: '%', tone: loss > 0 ? 'warn' : 'good' },
           { label: 'Available minutes', value: available, unit: 'min' },
           { label: 'Lost standard minutes', value: lostMin, unit: 'min' },
-          { label: 'Lost cost', value: lostMin * num(values, 'costPerMinute'), unit: 'currency', tone: 'bad' }
+          { label: 'Lost cost', value: lostMin * num(values, 'costPerMinute'), unit: '{ccy}', tone: 'bad' }
         ]
       };
     }
@@ -1252,7 +1269,7 @@ export const CALCULATORS: CalculatorDefinition[] = [
       { key: 'scrapPieces', label: 'Scrap (unrepairable)', unit: 'pcs', defaultValue: 50, min: 0, step: 1 },
       { key: 'reworkPieces', label: 'Reworkable pieces', unit: 'pcs', defaultValue: 100, min: 0, step: 1 },
       { key: 'totalDefects', label: 'Total defects found', unit: 'defects', defaultValue: 220, min: 0, step: 1 },
-      { key: 'costPerPiece', label: 'Cost per piece started', unit: 'currency', defaultValue: 20, min: 0, step: 0.01 }
+      { key: 'costPerPiece', label: 'Cost per piece started', unit: '{ccy}', defaultValue: 20, min: 0, step: 0.01 }
     ],
     compute: (values) => {
       const inspected = Math.max(1, num(values, 'totalInspected', 1));
@@ -1269,7 +1286,7 @@ export const CALCULATORS: CalculatorDefinition[] = [
           { label: 'First pass yield', value: 100 - defectPct, unit: '%' },
           { label: 'Final yield', value: ((inspected - scrap) / inspected) * 100, unit: '%' },
           { label: 'DHU', value: (nonNegative(num(values, 'totalDefects')) / inspected) * 100, unit: 'defects/100 pcs' },
-          { label: 'Cost per good piece', value: safeDiv(num(values, 'costPerPiece'), 1 - rejectionPct / 100), unit: 'currency', tone: 'accent' }
+          { label: 'Cost per good piece', value: safeDiv(num(values, 'costPerPiece'), 1 - rejectionPct / 100), unit: '{ccy}', tone: 'accent' }
         ]
       };
     }
@@ -1507,7 +1524,7 @@ export const CALCULATORS: CalculatorDefinition[] = [
       { key: 'qtyPerGarment', label: 'Quantity per garment', unit: 'pcs/gmt', defaultValue: 6, min: 0, step: 0.01 },
       { key: 'orderQty', label: 'Order quantity', unit: 'pcs', defaultValue: 10000, min: 0, step: 1 },
       { key: 'wastagePct', label: 'Wastage', unit: '%', defaultValue: 5, min: 0, step: 0.1 },
-      { key: 'ratePerUnit', label: 'Rate per unit', unit: 'currency', defaultValue: 0.02, min: 0, step: 0.001 }
+      { key: 'ratePerUnit', label: 'Rate per unit', unit: '{ccy}', defaultValue: 0.02, min: 0, step: 0.001 }
     ],
     compute: (values) => {
       const qty = nonNegative(num(values, 'orderQty'));
@@ -1518,8 +1535,8 @@ export const CALCULATORS: CalculatorDefinition[] = [
         metrics: [
           { label: 'Base quantity', value: base, unit: 'units' },
           { label: 'Quantity with wastage', value: withWastage, unit: 'units', tone: 'accent' },
-          { label: 'Total trim cost', value: total, unit: 'currency', tone: 'accent' },
-          { label: 'Cost per garment', value: safeDiv(total, qty), unit: 'currency/pc' }
+          { label: 'Total trim cost', value: total, unit: '{ccy}', tone: 'accent' },
+          { label: 'Cost per garment', value: safeDiv(total, qty), unit: '{ccy}/pc' }
         ]
       };
     }
@@ -1671,12 +1688,12 @@ export const CALCULATORS: CalculatorDefinition[] = [
     notes: ['Chemical recipes must be approved for the fabric, equipment and buyer requirements; enter validated doses and local rates.'],
     fields: [
       { key: 'garmentWeightKg', label: 'Garment weight', unit: 'kg', defaultValue: 0.5, min: 0, step: 0.01 },
-      { key: 'washRatePerKg', label: 'Wash process rate', unit: 'currency/kg', defaultValue: 20, min: 0, step: 0.01 },
+      { key: 'washRatePerKg', label: 'Wash process rate', unit: '{ccy}/kg', defaultValue: 20, min: 0, step: 0.01 },
       { key: 'loadKg', label: 'Machine load', unit: 'kg', defaultValue: 30, min: 0, step: 0.1 },
       { key: 'garmentsPerLoad', label: 'Garments per load', unit: 'pcs', defaultValue: 60, min: 1, step: 1 },
       { key: 'liquorRatio', label: 'Liquor ratio', unit: 'L/kg', defaultValue: 8, min: 0, step: 0.1 },
       { key: 'chemicalDoseGPerL', label: 'Chemical dose', unit: 'g/L', defaultValue: 2, min: 0, step: 0.01 },
-      { key: 'chemicalPricePerKg', label: 'Chemical price', unit: 'currency/kg', defaultValue: 80, min: 0, step: 0.01 },
+      { key: 'chemicalPricePerKg', label: 'Chemical price', unit: '{ccy}/kg', defaultValue: 80, min: 0, step: 0.01 },
       { key: 'rejectPct', label: 'Reject allowance', unit: '%', defaultValue: 3, min: 0, step: 0.1 }
     ],
     compute: (values) => {
@@ -1691,9 +1708,9 @@ export const CALCULATORS: CalculatorDefinition[] = [
         metrics: [
           { label: 'Bath volume', value: bathVolume, unit: 'L' },
           { label: 'Chemical charge', value: chemicalKg, unit: 'kg/load' },
-          { label: 'Chemical cost per garment', value: chemicalPerGarment, unit: 'currency/pc' },
-          { label: 'Process cost per garment', value: processPerGarment, unit: 'currency/pc' },
-          { label: 'Total wash cost per garment', value: totalPerGarment, unit: 'currency/pc', tone: 'accent' }
+          { label: 'Chemical cost per garment', value: chemicalPerGarment, unit: '{ccy}/pc' },
+          { label: 'Process cost per garment', value: processPerGarment, unit: '{ccy}/pc' },
+          { label: 'Total wash cost per garment', value: totalPerGarment, unit: '{ccy}/pc', tone: 'accent' }
         ]
       };
     }
@@ -1811,13 +1828,13 @@ export const CALCULATORS: CalculatorDefinition[] = [
     verifiedWith: 'FOB 5.00, freight 0.50, insurance 0.20% with 10% uplift, duty 12%, tax 5%, local charges 0.10 → CFR 5.50, insurance 0.0121, CIF 5.5121, duty 0.6615, tax 0.3087, landed ≈ 6.5822/pc.',
     notes: ['Rates are user-entered and illustrative; verify HS code, destination duty/tax, insurance rate and local charges with the buyer/forwarder. CIF ends at the destination port; inland delivery and clearance belong in landed cost.'],
     fields: [
-      { key: 'fobUnitPrice', label: 'FOB unit price', unit: 'currency/pc', defaultValue: 5, min: 0, step: 0.01 },
-      { key: 'freightPerPiece', label: 'Freight per piece', unit: 'currency/pc', defaultValue: 0.5, min: 0, step: 0.01 },
+      { key: 'fobUnitPrice', label: 'FOB unit price', unit: '{ccy}/pc', defaultValue: 5, min: 0, step: 0.01 },
+      { key: 'freightPerPiece', label: 'Freight per piece', unit: '{ccy}/pc', defaultValue: 0.5, min: 0, step: 0.01 },
       { key: 'insuranceRatePct', label: 'Insurance rate', unit: '%', defaultValue: 0.2, min: 0, step: 0.01 },
       { key: 'insuranceUpliftPct', label: 'Insured value uplift', unit: '%', defaultValue: 10, min: 0, step: 0.1 },
       { key: 'dutyPct', label: 'Duty rate', unit: '%', defaultValue: 12, min: 0, step: 0.1 },
       { key: 'taxPct', label: 'Import tax / VAT', unit: '%', defaultValue: 5, min: 0, step: 0.1 },
-      { key: 'localChargesPerPiece', label: 'Local charges', unit: 'currency/pc', defaultValue: 0.1, min: 0, step: 0.01 }
+      { key: 'localChargesPerPiece', label: 'Local charges', unit: '{ccy}/pc', defaultValue: 0.1, min: 0, step: 0.01 }
     ],
     compute: (values) => {
       const fob = nonNegative(num(values, 'fobUnitPrice'));
@@ -1829,12 +1846,12 @@ export const CALCULATORS: CalculatorDefinition[] = [
       const landed = cif + duty + tax + nonNegative(num(values, 'localChargesPerPiece'));
       return {
         metrics: [
-          { label: 'CFR', value: cfr, unit: 'currency/pc' },
-          { label: 'Insurance', value: insurance, unit: 'currency/pc' },
-          { label: 'CIF', value: cif, unit: 'currency/pc', tone: 'accent' },
-          { label: 'Duty', value: duty, unit: 'currency/pc' },
-          { label: 'Import tax', value: tax, unit: 'currency/pc' },
-          { label: 'Landed cost per piece', value: landed, unit: 'currency/pc', tone: 'accent' }
+          { label: 'CFR', value: cfr, unit: '{ccy}/pc' },
+          { label: 'Insurance', value: insurance, unit: '{ccy}/pc' },
+          { label: 'CIF', value: cif, unit: '{ccy}/pc', tone: 'accent' },
+          { label: 'Duty', value: duty, unit: '{ccy}/pc' },
+          { label: 'Import tax', value: tax, unit: '{ccy}/pc' },
+          { label: 'Landed cost per piece', value: landed, unit: '{ccy}/pc', tone: 'accent' }
         ]
       };
     }

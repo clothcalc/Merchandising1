@@ -7,6 +7,7 @@ import { NotFoundError, ValidationError } from '../errors';
 import { isValidTimeZone, zodFieldErrors } from '../validation';
 import { requireUuid } from '../team/shared';
 import { optionalCountryCode, optionalText } from '../crm/shared';
+import { SUPPORTED_CURRENCIES } from '../merchandising/currencies';
 
 export type WorkspaceSettingsInput = {
   name: string;
@@ -49,8 +50,11 @@ const settingsSchema = z.object({
   baseCurrency: z
     .string()
     .trim()
-    .regex(/^[A-Za-z]{3}$/, 'Use a three-letter currency code, for example USD.')
-    .transform((value) => value.toUpperCase()),
+    .transform((value) => value.toUpperCase())
+    .refine(
+      (value) => (SUPPORTED_CURRENCIES as readonly string[]).includes(value),
+      { message: 'Choose one of the supported currencies: ' + SUPPORTED_CURRENCIES.join(', ') + '.' }
+    ),
   timezone: z
     .string()
     .trim()

@@ -8,19 +8,21 @@ import {
   CALCULATOR_CATEGORIES,
   calculatorById,
   defaultValues,
+  resolveUnit,
   type CalculatorDefinition,
   type CalculatorMetric,
   type ToolValue
 } from '@/lib/merchandising/formulas';
 import { AqlReferenceChart } from './aql-reference-chart';
 
-function formatMetric(metric: CalculatorMetric): string {
+function formatMetric(metric: CalculatorMetric, currencyCode: string): string {
   if (typeof metric.value === 'string') return metric.value;
   if (!Number.isFinite(metric.value)) return '—';
   const abs = Math.abs(metric.value);
   const digits = abs >= 100 ? 2 : abs >= 1 ? 3 : 5;
   const formatted = metric.value.toLocaleString('en-US', { maximumFractionDigits: digits });
-  return metric.unit ? formatted + ' ' + metric.unit : formatted;
+  const unit = resolveUnit(metric.unit, currencyCode);
+  return unit ? formatted + ' ' + unit : formatted;
 }
 
 function metricTone(tone: CalculatorMetric['tone']): string {
@@ -51,7 +53,7 @@ function valueTone(tone: CalculatorMetric['tone']): string {
   }
 }
 
-export function MerchandisingToolkit({ workspaceId }: { workspaceId: string }) {
+export function MerchandisingToolkit({ workspaceId, currency }: { workspaceId: string; currency: string }) {
   const storageKey = 'gmms-merchandising-toolkit:' + workspaceId;
   const [activeId, setActiveId] = useState(CALCULATORS[0].id);
   const [query, setQuery] = useState('');
@@ -150,10 +152,10 @@ export function MerchandisingToolkit({ workspaceId }: { workspaceId: string }) {
     const lines: string[] = [active.title, active.category, ''];
     lines.push('Inputs:');
     for (const field of active.fields) {
-      lines.push('- ' + field.label + ': ' + String(values[field.key] ?? '') + (field.unit ? ' ' + field.unit : ''));
+      lines.push('- ' + field.label + ': ' + String(values[field.key] ?? '') + (field.unit ? ' ' + (resolveUnit(field.unit, currency) ?? '') : ''));
     }
     lines.push('', 'Results:');
-    for (const metric of outcome.metrics) lines.push('- ' + metric.label + ': ' + formatMetric(metric));
+    for (const metric of outcome.metrics) lines.push('- ' + metric.label + ': ' + formatMetric(metric, currency));
     if (outcome.verdict) lines.push('Verdict: ' + outcome.verdict.label);
     if (outcome.note) lines.push('Note: ' + outcome.note);
     lines.push('', 'Formula:');
@@ -322,7 +324,7 @@ export function MerchandisingToolkit({ workspaceId }: { workspaceId: string }) {
                         {field.label}
                       </span>
                       {field.unit ? (
-                        <span className="shrink-0 font-mono text-[10px] text-faint">{field.unit}</span>
+                        <span className="shrink-0 font-mono text-[10px] text-faint">{resolveUnit(field.unit, currency)}</span>
                       ) : null}
                     </span>
                     {field.options ? (
@@ -397,7 +399,7 @@ export function MerchandisingToolkit({ workspaceId }: { workspaceId: string }) {
                       metric.tone === 'accent' ? 'text-ink' : valueTone(metric.tone)
                     )}
                   >
-                    {formatMetric(metric)}
+                    {formatMetric(metric, currency)}
                   </p>
                 </div>
               ))}

@@ -6,6 +6,6 @@ export const metadata: Metadata = { title: 'Merchandising calculators' };
 
 export default async function CalculatorsPage({ params }: { params: Promise<{ workspaceId: string }> }) {
   const { workspaceId } = await params;
-  await requireWorkspacePageAccess(workspaceId);
-  return <MerchandisingToolkit workspaceId={workspaceId} />;
+  const { access } = await requireWorkspacePageAccess(workspaceId);
+  return <MerchandisingToolkit workspaceId={workspaceId} currency={access.workspace.baseCurrency} />;
 }

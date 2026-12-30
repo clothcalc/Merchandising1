@@ -10,9 +10,15 @@ import {
   calculatorById,
   defaultValues,
   resolveAqlPlan,
+  resolveUnit,
   type CalculatorOutcome,
   type ToolValue
 } from '../src/lib/merchandising/formulas';
+import {
+  CURRENCY_OPTIONS,
+  SUPPORTED_CURRENCIES,
+  isSupportedCurrency
+} from '../src/lib/merchandising/currencies';
 import {
   COSTING_SECTION_KEYS,
   COSTING_TEMPLATES,
@@ -767,4 +773,44 @@ test('AQL reference chart data mirrors Table I code letters and Table II-A Ac/Re
   assert.equal(planCell('E', '2.5').direction, 'down');
   assert.equal(planCell('D', '2.5').direction, 'up');
   assert.equal(planCell('R', '0.65').display, '21/22');
+});
+
+test('calculator money units show the workspace currency code instead of a vague placeholder', () => {
+  assert.deepEqual([...SUPPORTED_CURRENCIES], ['USD', 'EUR', 'BDT', 'GBP', 'JPY', 'CNY']);
+  assert.equal(CURRENCY_OPTIONS.length, SUPPORTED_CURRENCIES.length);
+  assert.equal(CURRENCY_OPTIONS.some((option) => option.value === 'INR'), false);
+  assert.equal(isSupportedCurrency('USD'), true);
+  assert.equal(isSupportedCurrency('eur'), true);
+  assert.equal(isSupportedCurrency('INR'), false);
+
+  // resolveUnit expands the token; it never converts the amount itself.
+  assert.equal(resolveUnit('{ccy}', 'USD'), 'USD');
+  assert.equal(resolveUnit('{ccy}/pc', 'EUR'), 'EUR/pc');
+  assert.equal(resolveUnit('{ccy}/kg', 'BDT'), 'BDT/kg');
+  assert.equal(resolveUnit('{ccy}/min', 'GBP'), 'GBP/min');
+  assert.equal(resolveUnit('{ccy}', ''), 'USD');
+  assert.equal(resolveUnit('pcs', 'EUR'), 'pcs');
+  assert.equal(resolveUnit(undefined, 'EUR'), undefined);
+
+  // Every currency-token unit resolves for each supported code, and no field
+  // or default metric still shows the old literal "currency" placeholder.
+  for (const definition of CALCULATORS) {
+    const units = [
+      ...definition.fields.map((field) => ({ label: field.label, unit: field.unit })),
+      ...definition.compute(defaultValues(definition)).metrics.map((item) => ({ label: item.label, unit: item.unit }))
+    ];
+    for (const entry of units) {
+      if (!entry.unit) continue;
+      assert.equal(
+        /\bcurrency\b/i.test(entry.unit),
+        false,
+        definition.id + ' / ' + entry.label + ' still shows the literal currency placeholder'
+      );
+      if (entry.unit.includes('{ccy}')) {
+        const resolved = resolveUnit(entry.unit, 'BDT');
+        assert.ok(resolved && resolved.includes('BDT'), definition.id + ' / ' + entry.label + ' must resolve to BDT');
+        assert.equal(resolved.includes('{ccy}'), false);
+      }
+    }
+  }
 });
