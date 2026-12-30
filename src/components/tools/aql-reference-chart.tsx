@@ -59,6 +59,28 @@ export function AqlReferenceChart({ values }: { values: Record<string, ToolValue
             The highlighted cells follow the lot quantity, inspection level and AQL values entered above.
             Verify contractual decisions against the buyer manual and the authorised standard.
           </p>
+          <div className="mt-3 grid gap-2 text-xs leading-5 text-muted sm:grid-cols-2">
+            <div className="rounded-md border border-line bg-surface2/70 px-3 py-2">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-accent">
+                General inspection levels
+              </span>
+              <p className="mt-0.5">
+                <span className="font-mono font-semibold text-ink2">I · II · III</span> — used for routine
+                goods inspections. Level <span className="font-mono font-semibold text-ink2">II</span> is the
+                normal default; level I gives a smaller sample, level III a tighter (larger) one.
+              </p>
+            </div>
+            <div className="rounded-md border border-line bg-surface2/70 px-3 py-2">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-accent">
+                Special inspection levels
+              </span>
+              <p className="mt-0.5">
+                <span className="font-mono font-semibold text-ink2">S-1 · S-2 · S-3 · S-4</span> — much smaller
+                samples, used when testing is destructive, costly or time-consuming. S-1 is the smallest
+                sample, S-4 the largest of the special set.
+              </p>
+            </div>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="gmms-chip">Current code {letter}</span>
@@ -76,15 +98,27 @@ export function AqlReferenceChart({ values }: { values: Record<string, ToolValue
           </span>
         </div>
         <div className="mt-2 overflow-x-auto rounded-lg border border-line">
-          <table className="w-full min-w-[600px] border-collapse text-center font-mono text-[11px]">
+          <table className="w-full min-w-[500px] border-collapse text-center font-mono text-[11px]">
             <thead className="bg-surface2 text-[10px] uppercase tracking-[0.08em] text-muted">
               <tr>
-                <th className="px-3 py-2 text-left font-semibold">Lot size (pcs)</th>
-                {AQL_REFERENCE_LEVELS.map((item) => (
+                <th rowSpan={2} className="px-2 py-2 text-left font-semibold">
+                  Lot size (pcs)
+                </th>
+                <th colSpan={4} className="border-l border-line px-2 py-1.5 font-semibold text-accent">
+                  Special
+                </th>
+                <th colSpan={3} className="border-l border-line px-2 py-1.5 font-semibold text-accent">
+                  General
+                </th>
+              </tr>
+              <tr>
+                {AQL_REFERENCE_LEVELS.map((item, index) => (
                   <th
                     key={item}
                     className={clsx(
-                      'px-2 py-2 font-semibold',
+                      'px-2 py-1.5 font-semibold',
+                      index === 0 && 'border-l border-line',
+                      index === 4 && 'border-l border-line',
                       item === level && 'bg-accent/10 text-accent'
                     )}
                   >
@@ -98,7 +132,7 @@ export function AqlReferenceChart({ values }: { values: Record<string, ToolValue
                 const activeRow = rowIndex === activeRangeIndex;
                 return (
                   <tr key={row.rangeLabel} className={clsx(activeRow && 'bg-accent/[0.045]')}>
-                    <td className="px-3 py-1.5 text-left text-ink2">{row.rangeLabel}</td>
+                    <td className="px-2 py-1.5 text-left text-ink2">{row.rangeLabel}</td>
                     {AQL_REFERENCE_LEVELS.map((item) => {
                       const isCurrent = activeRow && item === level;
                       return (

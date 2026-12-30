@@ -1147,6 +1147,7 @@ export const CALCULATORS: CalculatorDefinition[] = [
     verifiedWith: 'Lot 1,200 level II → code J (sample 80); AQL 2.5 major 5/6, AQL 4 minor 7/8; 0 critical, 3 major, 6 minor = PASS. Lot 60 level II AQL 2.5 ↓ resolves to F: sample 20, 1/2. Lot 30 level II AQL 2.5 ↑ resolves to C: sample 5, 0/1.',
     notes: [
       'Buyer manual and authorised edition always control; this calculator does not supply a certified table.',
+      'Inspection levels fall into two families: general (I, II, III) for routine goods checks — II is the default — and special (S-1 to S-4) for smaller samples used when testing is destructive or costly. Special levels are not a severity scale.',
       'If required sample exceeds lot size, inspect every piece. A passing sample is not automatic shipment release.',
       'Mixed classes needing different sample sizes: inspect the larger sample and judge each class against its own accept number.'
     ],
