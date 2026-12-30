@@ -99,7 +99,7 @@ const previousWorkingDay = (date: Date): Date => {
 // ---------------------------------------------------------------------------
 
 const AQL_LEVELS = ['S-1', 'S-2', 'S-3', 'S-4', 'I', 'II', 'III'] as const;
-type AqlLevel = (typeof AQL_LEVELS)[number];
+export type AqlLevel = (typeof AQL_LEVELS)[number];
 
 const AQL_LOT_BOUNDS: Array<[number, number]> = [
   [2, 8],
@@ -196,6 +196,64 @@ export function resolveAqlPlan(letter: string, aql: string): AqlPlan {
   }
   throw new Error('Could not resolve AQL plan for letter ' + letter + ' at AQL ' + aql);
 }
+
+export const AQL_REFERENCE_LEVELS = AQL_LEVELS;
+export const AQL_REFERENCE_AQL_COLUMNS = AQL_COLUMNS;
+
+export type AqlReferenceCodeRow = {
+  min: number;
+  max: number;
+  rangeLabel: string;
+  codes: Record<AqlLevel, string>;
+};
+
+export type AqlReferencePlanCell = {
+  aql: string;
+  display: string;
+  direction: 'plan' | 'down' | 'up';
+  ac: number | null;
+  re: number | null;
+};
+
+export type AqlReferencePlanRow = {
+  letter: string;
+  sampleSize: number;
+  cells: AqlReferencePlanCell[];
+};
+
+function formatLotBound(value: number): string {
+  return Number.isFinite(value) ? value.toLocaleString('en-US') : '∞';
+}
+
+export const AQL_REFERENCE_CODE_TABLE: AqlReferenceCodeRow[] = AQL_LOT_BOUNDS.map(([min, max], rowIndex) => {
+  const codes = {} as Record<AqlLevel, string>;
+  for (const level of AQL_LEVELS) codes[level] = AQL_CODE_TABLE[level][rowIndex];
+  return {
+    min,
+    max,
+    rangeLabel: formatLotBound(min) + '–' + formatLotBound(max),
+    codes
+  };
+});
+
+export const AQL_REFERENCE_PLANS: AqlReferencePlanRow[] = AQL_LETTERS.map((letter) => ({
+  letter,
+  sampleSize: AQL_SAMPLE_SIZES[letter],
+  cells: AQL_COLUMNS.map((aql, columnIndex) => {
+    const raw = AQL_TABLE_II[letter][columnIndex];
+    if (raw === '↓' || raw === '↑') {
+      return {
+        aql,
+        display: raw,
+        direction: raw === '↓' ? 'down' : 'up',
+        ac: null,
+        re: null
+      };
+    }
+    const [ac, re] = raw.split('/').map((value) => Number(value));
+    return { aql, display: raw, direction: 'plan', ac, re };
+  })
+}));
 
 const aqlOptions: CalculatorOption[] = ['0', '0.65', '1.0', '1.5', '2.5', '4.0', '6.5'].map((value) => ({
   value,

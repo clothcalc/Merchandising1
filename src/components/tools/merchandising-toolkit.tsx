@@ -12,6 +12,7 @@ import {
   type CalculatorMetric,
   type ToolValue
 } from '@/lib/merchandising/formulas';
+import { AqlReferenceChart } from './aql-reference-chart';
 
 function formatMetric(metric: CalculatorMetric): string {
   if (typeof metric.value === 'string') return metric.value;
@@ -408,6 +409,8 @@ export function MerchandisingToolkit({ workspaceId }: { workspaceId: string }) {
               </p>
             ) : null}
           </section>
+
+          {active.id === 'aql-sampling' ? <AqlReferenceChart values={values} /> : null}
 
           <section className="gmms-card p-5 sm:p-6">
             <div className="flex items-center gap-2">

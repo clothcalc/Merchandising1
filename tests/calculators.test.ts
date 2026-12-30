@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  AQL_REFERENCE_AQL_COLUMNS,
+  AQL_REFERENCE_CODE_TABLE,
+  AQL_REFERENCE_LEVELS,
+  AQL_REFERENCE_PLANS,
   CALCULATORS,
   CALCULATOR_CATEGORIES,
   calculatorById,
@@ -727,4 +731,40 @@ test('FOB costing sheet exports produce valid styled Excel and PDF layouts', () 
 
   assert.equal(costingExportFilename(sheet, 'xlsx'), 'gmms-fob-costing-gmms-2601-' + new Date().toISOString().slice(0, 10) + '.xlsx');
   assert.equal(costingExportFilename(sheet, 'pdf').endsWith('.pdf'), true);
+});
+
+test('AQL reference chart data mirrors Table I code letters and Table II-A Ac/Re plans', () => {
+  assert.deepEqual([...AQL_REFERENCE_LEVELS], ['S-1', 'S-2', 'S-3', 'S-4', 'I', 'II', 'III']);
+  assert.deepEqual([...AQL_REFERENCE_AQL_COLUMNS], ['0.65', '1.0', '1.5', '2.5', '4.0', '6.5']);
+  assert.equal(AQL_REFERENCE_CODE_TABLE.length, 15);
+  assert.equal(AQL_REFERENCE_PLANS.length, 16);
+
+  const rangeFor = (lot: number) => {
+    const row = AQL_REFERENCE_CODE_TABLE.find((item) => lot >= item.min && lot <= item.max);
+    assert.ok(row, 'Missing AQL chart row for lot ' + lot);
+    return row;
+  };
+  assert.equal(rangeFor(1200).rangeLabel, '501–1,200');
+  assert.equal(rangeFor(1200).codes.II, 'J');
+  assert.equal(rangeFor(60).codes.II, 'E');
+  assert.equal(rangeFor(30).codes.II, 'D');
+  assert.equal(rangeFor(500001).rangeLabel, '500,001–∞');
+
+  const planRow = (letter: string) => {
+    const row = AQL_REFERENCE_PLANS.find((item) => item.letter === letter);
+    assert.ok(row, 'Missing AQL chart plan row ' + letter);
+    return row;
+  };
+  const planCell = (letter: string, aql: string) => {
+    const cell = planRow(letter).cells.find((item) => item.aql === aql);
+    assert.ok(cell, 'Missing AQL chart cell ' + letter + ' / ' + aql);
+    return cell;
+  };
+
+  assert.equal(planRow('J').sampleSize, 80);
+  assert.deepEqual(planCell('J', '2.5'), { aql: '2.5', display: '5/6', direction: 'plan', ac: 5, re: 6 });
+  assert.equal(planRow('J').sampleSize, resolveAqlPlan('J', '2.5').sampleSize);
+  assert.equal(planCell('E', '2.5').direction, 'down');
+  assert.equal(planCell('D', '2.5').direction, 'up');
+  assert.equal(planCell('R', '0.65').display, '21/22');
 });
