@@ -510,6 +510,33 @@ test('FOB costing sheet template catalogue covers knit, woven, bags and blank sh
       [...COSTING_SECTION_KEYS],
       template.id + ' must contain the five standard sections in order'
     );
+    const allLines = template.sections.flatMap((section) => section.lines);
+    const threadLines = allLines.filter((item) => item.name === 'Sewing thread');
+    for (const threadLine of threadLines) {
+      assert.equal(threadLine.unitLabel, 'm', template.id + ' sewing thread must be measured in meters');
+      assert.equal(threadLine.basis, 'piece', template.id + ' sewing thread must use a per-piece meter rate');
+      assert.equal(threadLine.perPieces, 1, template.id + ' sewing thread must not use a cone pack');
+      assert.ok(
+        threadLine.unitPrice > 0 && threadLine.unitPrice < 0.01,
+        template.id + ' sewing thread unit price should be a rate per meter'
+      );
+    }
+    assert.equal(
+      allLines.some((item) => item.unitLabel.toLowerCase() === 'cone' || /cone/i.test(item.name)),
+      false,
+      template.id + ' must not contain cone-based thread lines'
+    );
+    assert.equal(
+      allLines.some((item) => /Labels\s*\(|Neck label|Woven label|^Label$/i.test(item.name)),
+      false,
+      template.id + ' must list main, care and size labels separately'
+    );
+    if (template.id !== 'other-blank') {
+      assert.ok(allLines.some((item) => item.name === 'Main label'), template.id + ' needs a main label line');
+      assert.ok(allLines.some((item) => item.name === 'Care label'), template.id + ' needs a care label line');
+      assert.ok(allLines.some((item) => item.name === 'Size label'), template.id + ' needs a size label line');
+      assert.ok(threadLines.length > 0, template.id + ' should include a meter-based sewing thread line');
+    }
     const sheet = createCostingSheet(template.id);
     const computed = computeCostingSheet(sheet);
     for (const section of computed.sections) {
@@ -538,6 +565,22 @@ test('woven long-sleeve shirt template reproduces the reference $80.11/dzn sampl
   approx(shell.costDozen, 41.58, 1e-9);
   approx(shell.effectiveConsumption, 18.9, 1e-9);
   approx(fabric.subtotalDozen, 44.2395, 1e-9);
+
+  const trims = computed.sections.find((section) => section.key === 'trims');
+  assert.ok(trims);
+  const thread = trims.lines.find((line) => line.name === 'Sewing thread');
+  assert.ok(thread, 'Missing sewing thread line');
+  assert.equal(thread.unitLabel, 'm');
+  assert.equal(thread.basis, 'piece');
+  assert.equal(thread.consumption, 250);
+  assert.equal(thread.unitPrice, 0.0004);
+  assert.equal(thread.consumptionText, '250.00 m/gmt');
+  assert.equal(thread.unitPriceText, '$0.0004 / m');
+  approx(thread.costDozen, 1.2, 1e-9);
+  assert.deepEqual(
+    trims.lines.filter((line) => /label/i.test(line.name)).map((line) => line.name),
+    ['Main label', 'Care label', 'Size label']
+  );
 
   approx(computed.totalsBySection.trims.dozen, 5.1444, 1e-9);
   approx(computed.totalsBySection.process.dozen, 7.2, 1e-9);
@@ -659,6 +702,11 @@ test('FOB costing sheet exports produce valid styled Excel and PDF layouts', () 
     xlsxOptions.rows.some((row) => typeof row.cells[0]?.value === 'string' && row.cells[0].value.startsWith('Order value: USD 8,010.90')),
     'Missing order value footer row'
   );
+  const threadRow = xlsxOptions.rows.find((row) => row.cells[0]?.value === 'Sewing thread');
+  assert.ok(threadRow, 'Missing sewing thread row');
+  assert.equal(threadRow.cells[1]?.value, '250.00 m/gmt');
+  assert.equal(threadRow.cells[3]?.value, '$0.0004 / m');
+  assert.equal(xlsxOptions.rows.some((row) => row.cells[0]?.value === 'Labels (main, care, size)'), false);
   for (const merge of xlsxOptions.merges ?? []) {
     assert.match(merge, /^A\d+:[DF]\d+$/, 'Unexpected merge range ' + merge);
   }

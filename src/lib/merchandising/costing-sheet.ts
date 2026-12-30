@@ -105,6 +105,15 @@ const line = (
 const pct = (name: string, basis: CostingLineBasis, percent: number): TemplateLine =>
   line(name, basis, percent, 0, '%');
 
+const thread = (metersPerPiece: number, pricePerMeter: number): TemplateLine =>
+  line('Sewing thread', 'piece', metersPerPiece, pricePerMeter, 'm');
+
+const labelSet = (main: number, care: number, size: number): TemplateLine[] => [
+  line('Main label', 'piece', 1, main, 'pc', 3),
+  line('Care label', 'piece', 1, care, 'pc', 3),
+  line('Size label', 'piece', 1, size, 'pc', 3)
+];
+
 const sections = (input: {
   fabric: TemplateLine[];
   trims: TemplateLine[];
@@ -127,8 +136,8 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Rib collar & cuffs', 'dozen', 0.2, 7.0, 'kg', 5)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.2, 'cone', 0, 40),
-        line('Neck label & care label', 'piece', 1, 0.08, 'set', 3),
+        thread(110, 0.0005),
+        ...labelSet(0.04, 0.025, 0.015),
         line('Polybag', 'piece', 1, 0.04, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.1, 'ctn', 2, 50)
       ],
@@ -154,9 +163,9 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Collar & cuff rib', 'dozen', 0.32, 7.8, 'kg', 5)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.5, 'cone', 0, 40),
+        thread(125, 0.0005),
         line('Buttons', 'piece', 3, 0.015, 'pcs', 3),
-        line('Labels (main, care, size)', 'piece', 1, 0.08, 'set', 3),
+        ...labelSet(0.035, 0.025, 0.02),
         line('Polybag', 'piece', 1, 0.04, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.1, 'ctn', 2, 50)
       ],
@@ -182,10 +191,10 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Rib cuffs & hem', 'dozen', 0.45, 6.2, 'kg', 5)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.8, 'cone', 0, 30),
+        thread(250, 0.0004),
         line('Drawstring cord', 'piece', 1, 0.08, 'pc', 3),
         line('Metal eyelets', 'piece', 2, 0.01, 'pcs', 3),
-        line('Labels (main, care, size)', 'piece', 1, 0.08, 'set', 3),
+        ...labelSet(0.035, 0.025, 0.02),
         line('Polybag', 'piece', 1, 0.05, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.2, 'ctn', 2, 30)
       ],
@@ -211,8 +220,8 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Neck & armhole binding', 'dozen', 0.12, 6.9, 'kg', 5)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.0, 'cone', 0, 40),
-        line('Labels (main, care, size)', 'piece', 1, 0.06, 'set', 3),
+        thread(100, 0.0005),
+        ...labelSet(0.025, 0.02, 0.015),
         line('Polybag', 'piece', 1, 0.04, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.0, 'ctn', 2, 60)
       ],
@@ -238,9 +247,9 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Waistband elastic', 'piece', 0.6, 0.35, 'yd', 3)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.2, 'cone', 0, 40),
+        thread(150, 0.0004),
         line('Drawcord', 'piece', 0.8, 0.08, 'yd', 3),
-        line('Labels (main, care, size)', 'piece', 1, 0.06, 'set', 3),
+        ...labelSet(0.025, 0.02, 0.015),
         line('Polybag', 'piece', 1, 0.04, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.0, 'ctn', 2, 60)
       ],
@@ -263,8 +272,8 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
     sections: sections({
       fabric: [line('Yarn / fabric', 'dozen', 3.2, 9.5, 'kg', 3)],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.5, 'cone', 0, 25),
-        line('Labels (main, care, size)', 'piece', 1, 0.08, 'set', 3),
+        thread(200, 0.0005),
+        ...labelSet(0.035, 0.025, 0.02),
         line('Polybag', 'piece', 1, 0.05, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.2, 'ctn', 2, 20)
       ],
@@ -291,9 +300,9 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Interlining / fusible', 'dozen', 2, 0.45, 'yd', 3)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 1.8, 'cone', 0, 18),
+        thread(250, 0.0004),
         line('Buttons / zipper / rivets', 'piece', 8, 0.015, 'pcs', 3),
-        line('Labels (main, care, size)', 'piece', 1, 0.06, 'set', 3),
+        ...labelSet(0.025, 0.02, 0.015),
         line('Hangtag, price ticket, barcode', 'piece', 1, 0.05, 'set', 3),
         line('Polybag', 'piece', 1, 0.04, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.2, 'ctn', 2, 24)
@@ -324,10 +333,10 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Interlining / fusible', 'piece', 0.1, 0.45, 'yd', 3)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.8, 'cone', 0, 25),
+        thread(280, 0.0004),
         line('Buttons / rivets', 'piece', 6, 0.025, 'pcs', 3),
         line('Zipper', 'piece', 1, 0.35, 'pc', 2),
-        line('Labels (main, care, size)', 'piece', 1, 0.08, 'set', 3),
+        ...labelSet(0.035, 0.025, 0.02),
         line('Polybag', 'piece', 1, 0.04, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.2, 'ctn', 2, 24)
       ],
@@ -354,10 +363,10 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Interlining / fusible', 'piece', 0.08, 0.45, 'yd', 3)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.6, 'cone', 0, 25),
+        thread(260, 0.0004),
         line('Buttons', 'piece', 4, 0.02, 'pcs', 3),
         line('Zipper', 'piece', 1, 0.3, 'pc', 2),
-        line('Labels (main, care, size)', 'piece', 1, 0.07, 'set', 3),
+        ...labelSet(0.03, 0.02, 0.02),
         line('Polybag', 'piece', 1, 0.04, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.1, 'ctn', 2, 24)
       ],
@@ -383,10 +392,10 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Pocketing', 'piece', 0.16, 1.05, 'yd', 5)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.4, 'cone', 0, 30),
+        thread(200, 0.0004),
         line('Button', 'piece', 1, 0.02, 'pc', 3),
         line('Zipper', 'piece', 1, 0.25, 'pc', 2),
-        line('Labels (main, care, size)', 'piece', 1, 0.07, 'set', 3),
+        ...labelSet(0.03, 0.02, 0.02),
         line('Polybag', 'piece', 1, 0.04, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.0, 'ctn', 2, 36)
       ],
@@ -413,10 +422,10 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Interlining / fusible', 'piece', 0.35, 0.45, 'yd', 3)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 3.2, 'cone', 0, 20),
+        thread(320, 0.0005),
         line('Zipper', 'piece', 1, 0.9, 'pc', 2),
         line('Snap buttons', 'piece', 4, 0.03, 'pcs', 3),
-        line('Labels (main, care, size)', 'piece', 1, 0.09, 'set', 3),
+        ...labelSet(0.04, 0.03, 0.02),
         line('Polybag', 'piece', 1, 0.06, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.4, 'ctn', 2, 12)
       ],
@@ -443,9 +452,9 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Interlining / fusible', 'piece', 0.1, 0.45, 'yd', 3)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.5, 'cone', 0, 30),
+        thread(200, 0.0004),
         line('Zipper', 'piece', 1, 0.25, 'pc', 2),
-        line('Labels (main, care, size)', 'piece', 1, 0.07, 'set', 3),
+        ...labelSet(0.03, 0.02, 0.02),
         line('Polybag', 'piece', 1, 0.04, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.0, 'ctn', 2, 40)
       ],
@@ -471,8 +480,8 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Webbing handles', 'piece', 1.2, 0.45, 'yd', 3)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.2, 'cone', 0, 40),
-        line('Woven label', 'piece', 1, 0.06, 'pc', 3),
+        thread(140, 0.0004),
+        ...labelSet(0.03, 0.02, 0.01),
         line('Polybag', 'piece', 1, 0.04, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.0, 'ctn', 2, 50)
       ],
@@ -499,11 +508,11 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Foam padding', 'piece', 0.3, 2.0, 'yd', 3)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 3.0, 'cone', 0, 20),
+        thread(300, 0.0005),
         line('Zippers', 'piece', 3, 0.25, 'pcs', 3),
         line('Buckles / adjusters', 'piece', 4, 0.04, 'pcs', 3),
         line('Webbing straps', 'piece', 2.5, 0.15, 'yd', 3),
-        line('Labels (main, care)', 'piece', 1, 0.08, 'set', 3),
+        ...labelSet(0.035, 0.025, 0.02),
         line('Polybag', 'piece', 1, 0.06, 'pc', 2),
         line('Export carton', 'pcs', 1, 1.3, 'ctn', 2, 12)
       ],
@@ -526,10 +535,10 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
     sections: sections({
       fabric: [line('Shell fabric', 'piece', 0.25, 1.6, 'yd', 5)],
       trims: [
-        line('Sewing thread', 'pcs', 1, 1.5, 'cone', 0, 100),
+        thread(50, 0.0003),
         line('Drawstring cord', 'piece', 0.9, 0.1, 'yd', 3),
         line('Cord lock', 'piece', 1, 0.03, 'pc', 3),
-        line('Label', 'piece', 1, 0.05, 'pc', 3),
+        ...labelSet(0.025, 0.015, 0.01),
         line('Export carton', 'pcs', 1, 0.8, 'ctn', 2, 100)
       ],
       process: [line('Screen print', 'piece', 1, 0.15, 'pc')],
@@ -554,7 +563,8 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Handle material', 'piece', 0.8, 0.12, 'yd', 3)
       ],
       trims: [
-        line('Label', 'piece', 1, 0.04, 'pc', 3),
+        thread(60, 0.0003),
+        ...labelSet(0.02, 0.012, 0.008),
         line('Export carton', 'pcs', 1, 0.9, 'ctn', 2, 100)
       ],
       process: [line('Print', 'piece', 1, 0.18, 'pc')],
@@ -580,8 +590,8 @@ export const COSTING_TEMPLATES: CostingTemplate[] = [
         line('Elastic', 'piece', 2.0, 0.18, 'yd', 3)
       ],
       trims: [
-        line('Sewing thread', 'pcs', 1, 2.5, 'cone', 0, 50),
-        line('Labels (main, care, size)', 'piece', 1, 0.06, 'set', 3),
+        thread(125, 0.0004),
+        ...labelSet(0.025, 0.02, 0.015),
         line('Polybag', 'piece', 1, 0.04, 'pc', 2),
         line('Export carton', 'pcs', 1, 0.9, 'ctn', 2, 60)
       ],
@@ -730,6 +740,11 @@ export type CostingComputation = {
 
 const PCS_PER_DOZEN = 12;
 
+export function formatUnitPrice(value: number): string {
+  if (!Number.isFinite(value)) return '0.00';
+  return Math.max(0, value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+}
+
 function lineDisplay(line: CostingLine, effective: number, currency: string): {
   consumptionText: string;
   wastageText: string;
@@ -769,7 +784,7 @@ function lineDisplay(line: CostingLine, effective: number, currency: string): {
       : line.basis === 'dozen'
         ? formatCompact(line.wastagePct) + '% (' + formatFixed(effective, 2) + ' ' + unit + ')'
         : formatCompact(line.wastagePct) + '%';
-  const unitPriceText = currencySymbol(currency) + formatFixed(line.unitPrice, 2) + ' / ' + unit;
+  const unitPriceText = currencySymbol(currency) + formatUnitPrice(line.unitPrice) + ' / ' + unit;
   return { consumptionText, wastageText, unitPriceText };
 }
 

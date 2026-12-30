@@ -184,7 +184,7 @@ function normalizeStoredSheet(value: CostingSheetState): CostingSheetState {
 }
 
 export function FobCostingSheet({ workspaceId }: { workspaceId: string }) {
-  const storageKey = 'gmms-fob-costing-sheet:' + workspaceId;
+  const storageKey = 'gmms-fob-costing-sheet:v2:' + workspaceId;
   const [sheet, setSheet] = useState<CostingSheetState>(() => createCostingSheet(DEFAULT_COSTING_TEMPLATE_ID));
   const [group, setGroup] = useState<TemplateGroup>('Woven');
   const [loaded, setLoaded] = useState(false);
@@ -722,7 +722,7 @@ export function FobCostingSheet({ workspaceId }: { workspaceId: string }) {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[920px] border-collapse text-left text-sm">
+              <table className="w-full min-w-[940px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-line bg-surface text-[10px] uppercase tracking-[0.1em] text-muted">
                     <th className="px-3 py-2.5 font-semibold">Cost Component</th>
@@ -889,9 +889,9 @@ export function FobCostingSheet({ workspaceId }: { workspaceId: string }) {
                                     value={line.unitPrice}
                                     onValueChange={(value) => updateLine(section.key, line.id, { unitPrice: value })}
                                     min={0}
-                                    step={0.01}
+                                    step={line.unitPrice > 0 && line.unitPrice < 0.01 ? 0.0001 : 0.01}
                                     aria-label={line.name + ' unit price'}
-                                    className="w-[70px] text-right"
+                                    className="w-[86px] text-right"
                                   />
                                 </div>
                               )}
