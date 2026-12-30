@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { Calculator, CheckCircle2, RotateCcw, Search } from 'lucide-react';
+import { Calculator, CheckCircle2, Copy, Printer, RotateCcw, Search, Star } from 'lucide-react';
 import {
   CALCULATORS,
   CALCULATOR_CATEGORIES,
@@ -50,10 +50,15 @@ function valueTone(tone: CalculatorMetric['tone']): string {
   }
 }
 
-export function MerchandisingToolkit() {
+export function MerchandisingToolkit({ workspaceId }: { workspaceId: string }) {
+  const storageKey = 'gmms-merchandising-toolkit:' + workspaceId;
   const [activeId, setActiveId] = useState(CALCULATORS[0].id);
   const [query, setQuery] = useState('');
   const [overrides, setOverrides] = useState<Record<string, Record<string, ToolValue>>>({});
+  const [favourites, setFavourites] = useState<string[]>([]);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [copyLabel, setCopyLabel] = useState('Copy summary');
 
   const active = calculatorById(activeId);
   const values = useMemo(
@@ -61,6 +66,38 @@ export function MerchandisingToolkit() {
     [active, overrides]
   );
   const outcome = useMemo(() => active.compute(values), [active, values]);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { favourites?: unknown; recent?: unknown };
+        const known = new Set(CALCULATORS.map((calculator) => calculator.id));
+        if (Array.isArray(parsed.favourites)) {
+          setFavourites(parsed.favourites.filter((id): id is string => typeof id === 'string' && known.has(id)));
+        }
+        if (Array.isArray(parsed.recent)) {
+          setRecent(parsed.recent.filter((id): id is string => typeof id === 'string' && known.has(id)).slice(0, 6));
+        }
+      }
+    } catch {
+      // Ignore unreadable local storage and start fresh.
+    }
+    setLoaded(true);
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify({ favourites, recent }));
+    } catch {
+      // Storage can be unavailable (private mode); favourites are optional.
+    }
+  }, [loaded, storageKey, favourites, recent]);
+
+  useEffect(() => {
+    setRecent((previous) => [activeId, ...previous.filter((id) => id !== activeId)].slice(0, 6));
+  }, [activeId]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -78,6 +115,15 @@ export function MerchandisingToolkit() {
     items: filtered.filter((calculator) => calculator.category === category)
   })).filter((group) => group.items.length > 0);
 
+  const favouriteItems = favourites
+    .map((id) => CALCULATORS.find((calculator) => calculator.id === id))
+    .filter((calculator): calculator is CalculatorDefinition => Boolean(calculator))
+    .filter((calculator) => filtered.includes(calculator));
+  const recentItems = recent
+    .map((id) => CALCULATORS.find((calculator) => calculator.id === id))
+    .filter((calculator): calculator is CalculatorDefinition => Boolean(calculator))
+    .filter((calculator) => filtered.includes(calculator));
+
   function updateValue(key: string, value: ToolValue) {
     setOverrides((previous) => ({
       ...previous,
@@ -91,6 +137,56 @@ export function MerchandisingToolkit() {
       delete next[active.id];
       return next;
     });
+  }
+
+  function toggleFavourite() {
+    setFavourites((previous) =>
+      previous.includes(active.id) ? previous.filter((id) => id !== active.id) : [...previous, active.id]
+    );
+  }
+
+  async function copySummary() {
+    const lines: string[] = [active.title, active.category, ''];
+    lines.push('Inputs:');
+    for (const field of active.fields) {
+      lines.push('- ' + field.label + ': ' + String(values[field.key] ?? '') + (field.unit ? ' ' + field.unit : ''));
+    }
+    lines.push('', 'Results:');
+    for (const metric of outcome.metrics) lines.push('- ' + metric.label + ': ' + formatMetric(metric));
+    if (outcome.verdict) lines.push('Verdict: ' + outcome.verdict.label);
+    if (outcome.note) lines.push('Note: ' + outcome.note);
+    lines.push('', 'Formula:');
+    for (const line of active.formula) lines.push('- ' + line);
+    lines.push('', 'Reference: ' + active.reference);
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopyLabel('Copied');
+      window.setTimeout(() => setCopyLabel('Copy summary'), 1800);
+    } catch {
+      setCopyLabel('Copy failed');
+      window.setTimeout(() => setCopyLabel('Copy summary'), 1800);
+    }
+  }
+
+  const isFavourite = favourites.includes(active.id);
+
+  function renderToolButton(item: CalculatorDefinition) {
+    return (
+      <li key={item.id}>
+        <button
+          type="button"
+          onClick={() => setActiveId(item.id)}
+          className={clsx(
+            'w-full rounded-md px-2.5 py-2 text-left text-[13px] font-medium leading-5 transition',
+            item.id === active.id
+              ? 'bg-ink text-surface shadow-[0_8px_20px_-16px_rgba(24,28,25,0.8)]'
+              : 'text-ink2 hover:bg-surface2 hover:text-ink'
+          )}
+        >
+          {item.title}
+        </button>
+      </li>
+    );
   }
 
   return (
@@ -119,7 +215,7 @@ export function MerchandisingToolkit() {
       </header>
 
       <div className="grid items-start gap-6 xl:grid-cols-[310px_minmax(0,1fr)]">
-        <aside className="gmms-card p-4 xl:sticky xl:top-6">
+        <aside className="gmms-card p-4 print:hidden xl:sticky xl:top-6">
           <label className="relative block">
             <span className="sr-only">Search calculators</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" strokeWidth={1.8} />
@@ -133,6 +229,22 @@ export function MerchandisingToolkit() {
           </label>
 
           <div className="gmms-side-nav mt-4 max-h-[calc(100vh-13rem)] space-y-4 overflow-y-auto pr-1">
+            {favouriteItems.length > 0 ? (
+              <section>
+                <p className="px-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-accent">
+                  Favourites
+                </p>
+                <ul className="mt-2 space-y-1">{favouriteItems.map(renderToolButton)}</ul>
+              </section>
+            ) : null}
+            {recentItems.length > 0 ? (
+              <section>
+                <p className="px-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
+                  Recent
+                </p>
+                <ul className="mt-2 space-y-1">{recentItems.map(renderToolButton)}</ul>
+              </section>
+            ) : null}
             {grouped.length === 0 ? (
               <p className="px-1 py-6 text-sm text-muted">No calculators match “{query}”.</p>
             ) : (
@@ -141,24 +253,7 @@ export function MerchandisingToolkit() {
                   <p className="px-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
                     {group.category}
                   </p>
-                  <ul className="mt-2 space-y-1">
-                    {group.items.map((item) => (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          onClick={() => setActiveId(item.id)}
-                          className={clsx(
-                            'w-full rounded-md px-2.5 py-2 text-left text-[13px] font-medium leading-5 transition',
-                            item.id === active.id
-                              ? 'bg-ink text-surface shadow-[0_8px_20px_-16px_rgba(24,28,25,0.8)]'
-                              : 'text-ink2 hover:bg-surface2 hover:text-ink'
-                          )}
-                        >
-                          {item.title}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  <ul className="mt-2 space-y-1">{group.items.map(renderToolButton)}</ul>
                 </section>
               ))
             )}
@@ -175,15 +270,45 @@ export function MerchandisingToolkit() {
                 <h2 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-ink">{active.title}</h2>
                 <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">{active.description}</p>
               </div>
-              <button
-                type="button"
-                onClick={resetActive}
-                className="gmms-button-secondary gmms-button-small shrink-0"
-                title="Restore default inputs"
-              >
-                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} />
-                Reset
-              </button>
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
+                <button
+                  type="button"
+                  onClick={toggleFavourite}
+                  className={clsx(
+                    'gmms-button-secondary gmms-button-small shrink-0',
+                    isFavourite && 'border-accent/40 text-accent'
+                  )}
+                  aria-pressed={isFavourite}
+                >
+                  <Star className="h-3.5 w-3.5" strokeWidth={1.8} fill={isFavourite ? 'currentColor' : 'none'} />
+                  {isFavourite ? 'Favourited' : 'Favourite'}
+                </button>
+                <button
+                  type="button"
+                  onClick={copySummary}
+                  className="gmms-button-secondary gmms-button-small shrink-0"
+                >
+                  <Copy className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  {copyLabel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="gmms-button-secondary gmms-button-small shrink-0"
+                >
+                  <Printer className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  Print
+                </button>
+                <button
+                  type="button"
+                  onClick={resetActive}
+                  className="gmms-button-secondary gmms-button-small shrink-0"
+                  title="Restore default inputs"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  Reset
+                </button>
+              </div>
             </div>
 
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -211,6 +336,13 @@ export function MerchandisingToolkit() {
                           </option>
                         ))}
                       </select>
+                    ) : field.inputType === 'date' ? (
+                      <input
+                        type="date"
+                        value={String(current ?? '')}
+                        onChange={(event) => updateValue(field.key, event.target.value)}
+                        className="gmms-input mt-1.5 font-mono text-[13px]"
+                      />
                     ) : (
                       <input
                         type="number"

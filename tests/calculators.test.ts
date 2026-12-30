@@ -30,7 +30,7 @@ function approx(actual: number | string, expected: number, epsilon = 1e-3): void
 }
 
 test('merchandising calculator catalogue is complete and computes defaults', () => {
-  assert.ok(CALCULATORS.length >= 20, 'Expected a broad calculator catalogue');
+  assert.ok(CALCULATORS.length >= 35, 'Expected a broad calculator catalogue');
   const ids = new Set<string>();
   for (const calculator of CALCULATORS) {
     assert.ok(!ids.has(calculator.id), 'Duplicate calculator id ' + calculator.id);
@@ -371,4 +371,113 @@ test('shipping, planning and ratio formulas match worked examples', () => {
   const cutting = run('order-quantity');
   approx(metric(cutting, 'Cutting quantity'), 10300);
   approx(metric(cutting, 'Extra pieces'), 300);
+});
+
+test('second-batch merchandising calculators match worked examples', () => {
+  const measure = run('measurement-tolerance');
+  approx(metric(measure, 'Deviation'), 0.3, 1e-9);
+  approx(metric(measure, 'Allowed minimum'), 69.5, 1e-9);
+  approx(metric(measure, 'Allowed maximum'), 70.5, 1e-9);
+  assert.equal(measure.verdict?.label, 'PASS');
+  const measureFail = run('measurement-tolerance', { measuredValue: 71.2 });
+  approx(metric(measureFail, 'Deviation'), 1.2, 1e-9);
+  assert.equal(measureFail.verdict?.label, 'FAIL');
+
+  const trim = run('trim-cost');
+  approx(metric(trim, 'Base quantity'), 60000);
+  approx(metric(trim, 'Quantity with wastage'), 63000, 1e-9);
+  approx(metric(trim, 'Total trim cost'), 1260, 1e-9);
+  approx(metric(trim, 'Cost per garment'), 0.126, 1e-9);
+
+  const variance = run('order-variance');
+  approx(metric(variance, 'Variance', 'pcs'), -150, 1e-9);
+  approx(metric(variance, 'Variance', '%'), -1.5, 1e-9);
+  assert.equal(variance.verdict?.label, 'Within tolerance');
+  const short = run('order-variance', { shippedQty: 9700 });
+  approx(metric(short, 'Variance', '%'), -3, 1e-9);
+  assert.equal(short.verdict?.label, 'Short shipment');
+  const excess = run('order-variance', { shippedQty: 10300 });
+  approx(metric(excess, 'Variance', '%'), 3, 1e-9);
+  assert.equal(excess.verdict?.label, 'Excess shipment');
+
+  const distortion = run('fabric-distortion');
+  approx(metric(distortion, 'Bow'), (0.8 / 58) * 100, 1e-9);
+  approx(metric(distortion, 'Skew'), (1.5 / 58) * 100, 1e-9);
+  approx(metric(distortion, 'Skew angle'), (Math.atan(1.5 / 58) * 180) / Math.PI, 1e-9);
+  approx(metric(distortion, 'Width deviation'), 0, 1e-9);
+  approx(metric(distortion, 'Length variance (short +)'), (0.5 / 120) * 100, 1e-9);
+  assert.equal(distortion.verdict?.label, 'PASS');
+  const badBow = run('fabric-distortion', { bowDepthIn: 1.5 });
+  assert.equal(badBow.verdict?.label, 'FAIL');
+  const shortLength = run('fabric-distortion', { actualLengthYd: 117 });
+  assert.equal(shortLength.verdict?.label, 'FAIL');
+
+  const loss = run('cutting-loss');
+  approx(metric(loss, 'Fabric used'), 1050, 1e-9);
+  approx(metric(loss, 'Wastage', 'm'), 70, 1e-9);
+  approx(metric(loss, 'Wastage', '%'), 6.25, 1e-9);
+  approx(metric(loss, 'Actual consumption'), 1.12, 1e-9);
+  assert.equal(loss.verdict?.label, 'Above allowance');
+  const lossOk = run('cutting-loss', { fabricIssuedM: 1100 });
+  approx(metric(lossOk, 'Wastage', 'm'), 50, 1e-9);
+  approx(metric(lossOk, 'Wastage', '%'), (50 / 1100) * 100, 1e-9);
+  assert.equal(lossOk.verdict?.label, 'Within allowance');
+
+  const wash = run('wash-cost');
+  approx(metric(wash, 'Bath volume'), 240, 1e-9);
+  approx(metric(wash, 'Chemical charge'), 0.48, 1e-9);
+  approx(metric(wash, 'Chemical cost per garment'), 0.64, 1e-9);
+  approx(metric(wash, 'Process cost per garment'), 10, 1e-9);
+  approx(metric(wash, 'Total wash cost per garment'), 10.64 * 1.03, 1e-9);
+
+  const tna = run('tna-lead-time');
+  approx(metric(tna, 'Total lead time'), 105, 1e-9);
+  assert.equal(metric(tna, 'Latest order start date'), '2026-11-07');
+  assert.equal(metric(tna, 'Ex-factory date'), '2027-02-20');
+  const sunday = run('tna-lead-time', {
+    exFactoryDate: '2026-12-07',
+    labDipDays: 0,
+    fabricSourceDays: 0,
+    trimSourceDays: 0,
+    sewingDays: 0,
+    finishingDays: 0,
+    bufferDays: 1
+  });
+  // 7 Dec 2026 − 1 day = Sunday 6 Dec → previous working day Saturday 5 Dec.
+  assert.equal(metric(sunday, 'Latest order start date'), '2026-12-05');
+
+  const working = run('working-days');
+  approx(metric(working, 'Calendar days'), 28);
+  approx(metric(working, 'Working days'), 24);
+  approx(metric(working, 'Non-working days'), 4);
+  const working5 = run('working-days', { workweek: '5' });
+  approx(metric(working5, 'Working days'), 20);
+  approx(metric(working5, 'Non-working days'), 8);
+
+  const landed = run('cif-landed-cost');
+  approx(metric(landed, 'CFR'), 5.5, 1e-9);
+  approx(metric(landed, 'Insurance'), 5.5 * 1.1 * 0.002, 1e-9);
+  approx(metric(landed, 'CIF'), 5.5 + 5.5 * 1.1 * 0.002, 1e-9);
+  approx(metric(landed, 'Duty'), (5.5 + 5.5 * 1.1 * 0.002) * 0.12, 1e-9);
+  const cif = 5.5 + 5.5 * 1.1 * 0.002;
+  const duty = cif * 0.12;
+  const tax = (cif + duty) * 0.05;
+  approx(metric(landed, 'Import tax'), tax, 1e-9);
+  approx(metric(landed, 'Landed cost per piece'), cif + duty + tax + 0.1, 1e-9);
+
+  const points = run('fabric-defect-points');
+  approx(metric(points, 'Defect points'), 2, 1e-9);
+  approx(metric(points, 'Max points per linear yard'), 4, 1e-9);
+  const tenWarp = run('fabric-defect-points', { system: 'ten', defectLengthIn: 4 });
+  approx(metric(tenWarp, 'Defect points'), 3, 1e-9);
+  approx(metric(tenWarp, 'Max points per linear yard'), 10, 1e-9);
+  const tenWeft = run('fabric-defect-points', { system: 'ten', defectLengthIn: 20, direction: 'weft', widthIn: 58 });
+  approx(metric(tenWeft, 'Defect points'), 5, 1e-9);
+  const tenWeftWide = run('fabric-defect-points', { system: 'ten', defectLengthIn: 40, direction: 'weft', widthIn: 58 });
+  approx(metric(tenWeftWide, 'Defect points'), 10, 1e-9);
+  const granite = run('fabric-defect-points', { system: 'graniteville', defectLengthIn: 12, widthIn: 58 });
+  approx(metric(granite, 'Defect points'), 2, 1e-9);
+  approx(metric(granite, 'Max points per linear yard'), 7, 1e-9);
+  const fourLong = run('fabric-defect-points', { defectLengthIn: 12 });
+  approx(metric(fourLong, 'Defect points'), 4, 1e-9);
 });

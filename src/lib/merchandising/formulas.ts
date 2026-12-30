@@ -20,6 +20,7 @@ export type CalculatorField = {
   min?: number;
   max?: number;
   step?: number;
+  inputType?: 'number' | 'date';
   options?: CalculatorOption[];
 };
 
@@ -75,6 +76,23 @@ const str = (values: Record<string, ToolValue>, key: string, fallback = ''): str
 
 const safeDiv = (a: number, b: number): number => (Math.abs(b) < 1e-12 ? 0 : a / b);
 const nonNegative = (value: number): number => (Number.isFinite(value) && value > 0 ? value : 0);
+
+const parseDateOnly = (value: ToolValue): Date | null => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(value + 'T00:00:00.000Z');
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+const dateOnly = (date: Date): string => date.toISOString().slice(0, 10);
+const addDaysTo = (date: Date, days: number): Date => {
+  const copy = new Date(date.getTime());
+  copy.setUTCDate(copy.getUTCDate() + days);
+  return copy;
+};
+const previousWorkingDay = (date: Date): Date => {
+  const copy = new Date(date.getTime());
+  while (copy.getUTCDay() === 0) copy.setUTCDate(copy.getUTCDate() - 1);
+  return copy;
+};
 
 // ---------------------------------------------------------------------------
 // AQL tables (ISO 2859-1 / ANSI/ASQ Z1.4 single sampling, normal inspection)
@@ -1374,6 +1392,454 @@ export const CALCULATORS: CalculatorDefinition[] = [
           { label: 'Cutting quantity', value: Math.ceil(cutting), unit: 'pcs', tone: 'accent' },
           { label: 'Extra pieces', value: Math.ceil(cutting) - qty, unit: 'pcs' }
         ]
+      };
+    }
+  },
+  {
+    id: 'measurement-tolerance',
+    category: 'Quality & Inspection',
+    title: 'Measurement tolerance & fit check',
+    description: 'Check a point of measure against its specification and plus/minus tolerance, with an immediate pass/fail fit result.',
+    formula: [
+      'Deviation = measured value − specification',
+      'Allowed range = (specification − minus tolerance) to (specification + plus tolerance)',
+      'PASS when −minus tolerance ≤ deviation ≤ +plus tolerance'
+    ],
+    reference: 'Garment quality measurement tolerance practice; NOSK / AIOC fit & measurement checker.',
+    verifiedWith: 'Spec 70 cm, minus tolerance 0.5, plus tolerance 0.5 → allowed 69.5 to 70.5; measured 71.2 gives +1.2 deviation = FAIL; measured 70.3 = PASS.',
+    notes: ['Use the buyer-approved measuring method, points of measure and tolerances; measure on the agreed garment side and conditions.'],
+    fields: [
+      { key: 'specValue', label: 'Specification', unit: 'cm', defaultValue: 70, step: 0.1 },
+      { key: 'measuredValue', label: 'Measured value', unit: 'cm', defaultValue: 70.3, step: 0.1 },
+      { key: 'tolerancePlus', label: 'Plus tolerance', unit: 'cm', defaultValue: 0.5, min: 0, step: 0.1 },
+      { key: 'toleranceMinus', label: 'Minus tolerance', unit: 'cm', defaultValue: 0.5, min: 0, step: 0.1 }
+    ],
+    compute: (values) => {
+      const spec = num(values, 'specValue');
+      const measured = num(values, 'measuredValue');
+      const plus = nonNegative(num(values, 'tolerancePlus'));
+      const minus = nonNegative(num(values, 'toleranceMinus'));
+      const deviation = measured - spec;
+      const pass = deviation >= -minus - 1e-9 && deviation <= plus + 1e-9;
+      return {
+        metrics: [
+          { label: 'Deviation', value: deviation, unit: 'cm', tone: pass ? 'good' : 'bad' },
+          { label: 'Allowed minimum', value: spec - minus, unit: 'cm' },
+          { label: 'Allowed maximum', value: spec + plus, unit: 'cm' },
+          { label: 'Tolerance range', value: '±' + minus + ' / +' + plus, unit: 'cm' }
+        ],
+        verdict: { label: pass ? 'PASS' : 'FAIL', tone: pass ? 'good' : 'bad' }
+      };
+    }
+  },
+  {
+    id: 'trim-cost',
+    category: 'Costing',
+    title: 'Trim consumption & cost',
+    description: 'Calculate quantity required and cost for a trim item from per-garment usage, order quantity, wastage and unit rate.',
+    formula: [
+      'Base quantity = quantity per garment × order quantity',
+      'Quantity with wastage = base × (1 + wastage%/100)',
+      'Total cost = quantity with wastage × rate per unit; cost per garment = total cost ÷ order quantity'
+    ],
+    reference: 'TextileSuite trims cost formula; NOSK trims consumption; garment-costing skill.',
+    verifiedWith: '6 pcs/garment, 10,000 pcs order, 5% wastage, rate 0.02/unit → 63,000 units, total cost 1,260, cost 0.126/garment.',
+    fields: [
+      { key: 'qtyPerGarment', label: 'Quantity per garment', unit: 'pcs/gmt', defaultValue: 6, min: 0, step: 0.01 },
+      { key: 'orderQty', label: 'Order quantity', unit: 'pcs', defaultValue: 10000, min: 0, step: 1 },
+      { key: 'wastagePct', label: 'Wastage', unit: '%', defaultValue: 5, min: 0, step: 0.1 },
+      { key: 'ratePerUnit', label: 'Rate per unit', unit: 'currency', defaultValue: 0.02, min: 0, step: 0.001 }
+    ],
+    compute: (values) => {
+      const qty = nonNegative(num(values, 'orderQty'));
+      const base = num(values, 'qtyPerGarment') * qty;
+      const withWastage = base * (1 + num(values, 'wastagePct') / 100);
+      const total = withWastage * num(values, 'ratePerUnit');
+      return {
+        metrics: [
+          { label: 'Base quantity', value: base, unit: 'units' },
+          { label: 'Quantity with wastage', value: withWastage, unit: 'units', tone: 'accent' },
+          { label: 'Total trim cost', value: total, unit: 'currency', tone: 'accent' },
+          { label: 'Cost per garment', value: safeDiv(total, qty), unit: 'currency/pc' }
+        ]
+      };
+    }
+  },
+  {
+    id: 'order-variance',
+    category: 'Shipping & Planning',
+    title: 'Order shortage & excess check',
+    description: 'Compare packed or shipped quantity against the buyer PO and check it against the allowed shipment tolerance.',
+    formula: [
+      'Variance (pcs) = actual packed/shipped − PO quantity',
+      'Variance% = variance ÷ PO quantity × 100',
+      'Within tolerance when |variance%| ≤ buyer tolerance%; otherwise short (negative) or excess (positive)'
+    ],
+    reference: 'AIOC order shortage & excess calculator; TextileSuite shipment ratio planning.',
+    verifiedWith: 'PO 10,000, packed 9,850, tolerance ±2% → variance −150 pcs (−1.50%) = within tolerance.',
+    notes: ['Check whether the buyer tolerance is a percentage of PO quantity or a fixed piece allowance; enter the agreed figure.'],
+    fields: [
+      { key: 'poQty', label: 'PO quantity', unit: 'pcs', defaultValue: 10000, min: 1, step: 1 },
+      { key: 'shippedQty', label: 'Actual packed / shipped', unit: 'pcs', defaultValue: 9850, min: 0, step: 1 },
+      { key: 'tolerancePct', label: 'Allowed tolerance', unit: '±%', defaultValue: 2, min: 0, step: 0.1 }
+    ],
+    compute: (values) => {
+      const po = Math.max(1, num(values, 'poQty', 1));
+      const shipped = num(values, 'shippedQty');
+      const tolerance = nonNegative(num(values, 'tolerancePct'));
+      const variance = shipped - po;
+      const variancePct = (variance / po) * 100;
+      const within = Math.abs(variancePct) <= tolerance + 1e-9;
+      return {
+        metrics: [
+          { label: 'Variance', value: variance, unit: 'pcs', tone: within ? 'good' : variance < 0 ? 'bad' : 'warn' },
+          { label: 'Variance', value: variancePct, unit: '%', tone: 'accent' },
+          { label: 'Allowed tolerance', value: tolerance, unit: '±%' }
+        ],
+        verdict: {
+          label: within ? 'Within tolerance' : variance < 0 ? 'Short shipment' : 'Excess shipment',
+          tone: within ? 'good' : variance < 0 ? 'bad' : 'warn'
+        }
+      };
+    }
+  },
+  {
+    id: 'fabric-distortion',
+    category: 'Quality & Inspection',
+    title: 'Bow, skew, width & length check',
+    description: 'Check fabric distortion against buyer limits: bow %, skew %, skew angle, width deviation and length variance vs mill ticket.',
+    formula: [
+      'Bow% = bow depth ÷ fabric width × 100',
+      'Skew% = skew distance ÷ fabric width × 100; skew angle = atan(skew ÷ width) × 180 ÷ π',
+      'Width deviation% = (actual width − nominal width) ÷ nominal width × 100',
+      'Length variance (short)% = (mill ticket length − actual length) ÷ mill ticket length × 100',
+      'PASS when each measure is within its buyer limit/tolerance'
+    ],
+    reference: 'Fabric Inspection Software bow & skew calculator (ASTM D3882 method); fabric-inspection skill.',
+    verifiedWith: '58 in fabric: 0.8 in bow = 1.38%; 1.5 in skew = 2.59%, angle 1.48°; 119.5 yd vs 120 yd ticket = 0.42% short; 58 in actual vs 58 in nominal = 0% → PASS against 2% / 3% / 1% / 1%.',
+    notes: ['Measure on relaxed full-width fabric at start, middle and end; report the worst and average. Bow/skew limits belong to the buyer specification and are never converted into defect points.'],
+    fields: [
+      { key: 'bowDepthIn', label: 'Bow depth', unit: 'in', defaultValue: 0.8, min: 0, step: 0.01 },
+      { key: 'skewDistanceIn', label: 'Skew distance', unit: 'in', defaultValue: 1.5, min: 0, step: 0.01 },
+      { key: 'fabricWidthIn', label: 'Fabric width (measured)', unit: 'in', defaultValue: 58, min: 0.1, step: 0.1 },
+      { key: 'bowLimitPct', label: 'Buyer bow limit', unit: '%', defaultValue: 2, min: 0, step: 0.1 },
+      { key: 'skewLimitPct', label: 'Buyer skew limit', unit: '%', defaultValue: 3, min: 0, step: 0.1 },
+      { key: 'nominalWidthIn', label: 'Nominal width', unit: 'in', defaultValue: 58, min: 0.1, step: 0.1 },
+      { key: 'widthTolerancePct', label: 'Width tolerance', unit: '±%', defaultValue: 1, min: 0, step: 0.1 },
+      { key: 'actualLengthYd', label: 'Actual length', unit: 'yd', defaultValue: 119.5, min: 0, step: 0.1 },
+      { key: 'ticketLengthYd', label: 'Mill ticket length', unit: 'yd', defaultValue: 120, min: 0.1, step: 0.1 },
+      { key: 'lengthTolerancePct', label: 'Length tolerance', unit: '±%', defaultValue: 1, min: 0, step: 0.1 }
+    ],
+    compute: (values) => {
+      const width = Math.max(0.1, num(values, 'fabricWidthIn', 1));
+      const nominal = Math.max(0.1, num(values, 'nominalWidthIn', 1));
+      const ticket = Math.max(0.1, num(values, 'ticketLengthYd', 1));
+      const bowPct = (nonNegative(num(values, 'bowDepthIn')) / width) * 100;
+      const skewPct = (nonNegative(num(values, 'skewDistanceIn')) / width) * 100;
+      const skewAngle = (Math.atan(nonNegative(num(values, 'skewDistanceIn')) / width) * 180) / Math.PI;
+      const widthDev = ((width - nominal) / nominal) * 100;
+      const lengthVariance = ((ticket - nonNegative(num(values, 'actualLengthYd'))) / ticket) * 100;
+      const pass =
+        bowPct <= num(values, 'bowLimitPct') + 1e-9 &&
+        skewPct <= num(values, 'skewLimitPct') + 1e-9 &&
+        Math.abs(widthDev) <= num(values, 'widthTolerancePct') + 1e-9 &&
+        Math.abs(lengthVariance) <= num(values, 'lengthTolerancePct') + 1e-9;
+      return {
+        metrics: [
+          { label: 'Bow', value: bowPct, unit: '%', tone: bowPct <= num(values, 'bowLimitPct') ? 'good' : 'bad' },
+          { label: 'Skew', value: skewPct, unit: '%', tone: skewPct <= num(values, 'skewLimitPct') ? 'good' : 'bad' },
+          { label: 'Skew angle', value: skewAngle, unit: '°' },
+          { label: 'Width deviation', value: widthDev, unit: '%' },
+          { label: 'Length variance (short +)', value: lengthVariance, unit: '%' }
+        ],
+        verdict: { label: pass ? 'PASS' : 'FAIL', tone: pass ? 'good' : 'bad' }
+      };
+    }
+  },
+  {
+    id: 'cutting-loss',
+    category: 'Fabric & Materials',
+    title: 'Cutting room fabric loss reconciliation',
+    description: 'Reconcile fabric issued to cutting against fabric used in garments and compare actual wastage with the allowance.',
+    formula: [
+      'Fabric used (m) = garments cut × standard consumption per piece',
+      'Wastage (m) = fabric issued − fabric used',
+      'Wastage% = wastage ÷ fabric issued × 100',
+      'Actual consumption (m/pc) = fabric issued ÷ garments cut',
+      'PASS when wastage% ≤ allowed wastage%'
+    ],
+    reference: 'TextileSuite / NOSK cutting wastage & fabric loss formulas; AIOC cutting wastage calculator.',
+    verifiedWith: '1,120 m issued, 1,000 garments × 1.05 m = 1,050 m used → 70 m wastage = 6.25%; actual consumption 1.12 m/pc; FAIL against 5% allowance.',
+    notes: ['Cutting wastage includes end loss, splices and remnants outside the marker; actual consumption from issued fabric is the true usage figure.'],
+    fields: [
+      { key: 'fabricIssuedM', label: 'Fabric issued', unit: 'm', defaultValue: 1120, min: 0, step: 0.1 },
+      { key: 'garmentsCut', label: 'Garments cut', unit: 'pcs', defaultValue: 1000, min: 1, step: 1 },
+      { key: 'standardConsumptionM', label: 'Standard consumption', unit: 'm/pc', defaultValue: 1.05, min: 0, step: 0.001 },
+      { key: 'allowedWastagePct', label: 'Allowed wastage', unit: '%', defaultValue: 5, min: 0, step: 0.1 }
+    ],
+    compute: (values) => {
+      const issued = nonNegative(num(values, 'fabricIssuedM'));
+      const garments = Math.max(1, num(values, 'garmentsCut', 1));
+      const used = garments * num(values, 'standardConsumptionM');
+      const wastage = issued - used;
+      const wastagePct = safeDiv(wastage, issued) * 100;
+      const pass = wastagePct <= num(values, 'allowedWastagePct') + 1e-9;
+      return {
+        metrics: [
+          { label: 'Fabric used', value: used, unit: 'm' },
+          { label: 'Wastage', value: wastage, unit: 'm', tone: pass ? 'default' : 'bad' },
+          { label: 'Wastage', value: wastagePct, unit: '%', tone: 'accent' },
+          { label: 'Actual consumption', value: issued / garments, unit: 'm/pc' }
+        ],
+        verdict: { label: pass ? 'Within allowance' : 'Above allowance', tone: pass ? 'good' : 'bad' }
+      };
+    }
+  },
+  {
+    id: 'wash-cost',
+    category: 'Costing',
+    title: 'Wash / denim cost per garment',
+    description: 'Calculate wet-process cost per garment from garment weight, process rate, bath liquor ratio, chemical dose and reject allowance.',
+    formula: [
+      'Bath volume (L) = load weight (kg) × liquor ratio (L/kg)',
+      'Chemical charge (kg) = bath volume × dose (g/L) ÷ 1000',
+      'Chemical cost per garment = chemical charge × chemical price ÷ garments per load',
+      'Process cost per garment = garment weight × wash rate per kg',
+      'Total per garment = (process + chemical cost) × (1 + reject%/100)'
+    ],
+    reference: 'NOSK AI wash dosing formula; TextileSuite washing cost formula; garment-costing skill.',
+    verifiedWith: '0.5 kg garment, 20/kg wash rate, 30 kg load, 60 garments/load, 8 L/kg liquor, 2 g/L chemical at 80/kg, 3% rejects → bath 240 L, 0.48 kg chemical = 0.64/pc; process 10/pc; total 10.96/pc.',
+    notes: ['Chemical recipes must be approved for the fabric, equipment and buyer requirements; enter validated doses and local rates.'],
+    fields: [
+      { key: 'garmentWeightKg', label: 'Garment weight', unit: 'kg', defaultValue: 0.5, min: 0, step: 0.01 },
+      { key: 'washRatePerKg', label: 'Wash process rate', unit: 'currency/kg', defaultValue: 20, min: 0, step: 0.01 },
+      { key: 'loadKg', label: 'Machine load', unit: 'kg', defaultValue: 30, min: 0, step: 0.1 },
+      { key: 'garmentsPerLoad', label: 'Garments per load', unit: 'pcs', defaultValue: 60, min: 1, step: 1 },
+      { key: 'liquorRatio', label: 'Liquor ratio', unit: 'L/kg', defaultValue: 8, min: 0, step: 0.1 },
+      { key: 'chemicalDoseGPerL', label: 'Chemical dose', unit: 'g/L', defaultValue: 2, min: 0, step: 0.01 },
+      { key: 'chemicalPricePerKg', label: 'Chemical price', unit: 'currency/kg', defaultValue: 80, min: 0, step: 0.01 },
+      { key: 'rejectPct', label: 'Reject allowance', unit: '%', defaultValue: 3, min: 0, step: 0.1 }
+    ],
+    compute: (values) => {
+      const load = nonNegative(num(values, 'loadKg'));
+      const garmentsPerLoad = Math.max(1, num(values, 'garmentsPerLoad', 1));
+      const bathVolume = load * num(values, 'liquorRatio');
+      const chemicalKg = (bathVolume * num(values, 'chemicalDoseGPerL')) / 1000;
+      const chemicalPerGarment = safeDiv(chemicalKg * num(values, 'chemicalPricePerKg'), garmentsPerLoad);
+      const processPerGarment = num(values, 'garmentWeightKg') * num(values, 'washRatePerKg');
+      const totalPerGarment = (processPerGarment + chemicalPerGarment) * (1 + num(values, 'rejectPct') / 100);
+      return {
+        metrics: [
+          { label: 'Bath volume', value: bathVolume, unit: 'L' },
+          { label: 'Chemical charge', value: chemicalKg, unit: 'kg/load' },
+          { label: 'Chemical cost per garment', value: chemicalPerGarment, unit: 'currency/pc' },
+          { label: 'Process cost per garment', value: processPerGarment, unit: 'currency/pc' },
+          { label: 'Total wash cost per garment', value: totalPerGarment, unit: 'currency/pc', tone: 'accent' }
+        ]
+      };
+    }
+  },
+  {
+    id: 'tna-lead-time',
+    category: 'Shipping & Planning',
+    title: 'T&A lead-time planner (back-plan from ex-factory)',
+    description: 'Roll up order lead time and back-calculate the latest order start date from a confirmed ex-factory date, moving Sunday landings to Saturday.',
+    formula: [
+      'Total lead time = lab dip days + max(fabric sourcing, trim sourcing) + sewing days + finishing days + buffer days',
+      'Order start date = ex-factory date − total lead time',
+      'If the start date lands on Sunday, move to the previous working day (Saturday)'
+    ],
+    reference: 'AIOC lead time / TNA calculator; GarmentCalc TNA calendar; apparel-merchandising skill.',
+    verifiedWith: 'Ex-factory 20 Feb 2027; lab dip 35, fabric 30, trim 25, sewing 25, finishing 10, buffer 5 → 105 days; start date = 7 Nov 2026 (Saturday).',
+    notes: ['Lead times are starter planning values — replace with actual buyer/mill history. The tool adjusts Sundays only; move other holidays manually.', 'When a milestone slips, revise the date with a reason and keep the original planned date visible.'],
+    fields: [
+      { key: 'exFactoryDate', label: 'Ex-factory / ship date', inputType: 'date', defaultValue: '2027-02-20' },
+      { key: 'labDipDays', label: 'Lab dip approval', unit: 'days', defaultValue: 35, min: 0, step: 1 },
+      { key: 'fabricSourceDays', label: 'Fabric sourcing & inspection', unit: 'days', defaultValue: 30, min: 0, step: 1 },
+      { key: 'trimSourceDays', label: 'Trim sourcing', unit: 'days', defaultValue: 25, min: 0, step: 1 },
+      { key: 'sewingDays', label: 'Sewing production', unit: 'days', defaultValue: 25, min: 0, step: 1 },
+      { key: 'finishingDays', label: 'Finishing & packing', unit: 'days', defaultValue: 10, min: 0, step: 1 },
+      { key: 'bufferDays', label: 'Buffer', unit: 'days', defaultValue: 5, min: 0, step: 1 }
+    ],
+    compute: (values) => {
+      const exFactory = parseDateOnly(values.exFactoryDate);
+      const totalLead =
+        nonNegative(num(values, 'labDipDays')) +
+        Math.max(nonNegative(num(values, 'fabricSourceDays')), nonNegative(num(values, 'trimSourceDays'))) +
+        nonNegative(num(values, 'sewingDays')) +
+        nonNegative(num(values, 'finishingDays')) +
+        nonNegative(num(values, 'bufferDays'));
+      if (!exFactory) {
+        return {
+          metrics: [{ label: 'Total lead time', value: totalLead, unit: 'days' }],
+          note: 'Choose a valid ex-factory date.'
+        };
+      }
+      const start = previousWorkingDay(addDaysTo(exFactory, -totalLead));
+      return {
+        metrics: [
+          { label: 'Total lead time', value: totalLead, unit: 'days', tone: 'accent' },
+          { label: 'Latest order start date', value: dateOnly(start), tone: 'accent' },
+          { label: 'Ex-factory date', value: dateOnly(exFactory) }
+        ],
+        note: 'Back-planned start date uses ' + dateOnly(start) + ' (previous working day if the raw result was a Sunday).'
+      };
+    }
+  },
+  {
+    id: 'working-days',
+    category: 'Shipping & Planning',
+    title: 'Working days between dates',
+    description: 'Count calendar days and working days between two inclusive dates for a 5-day or 6-day factory workweek.',
+    formula: [
+      'Calendar days = count of dates from start to end, both ends included',
+      'Working days = calendar days minus non-working weekend days',
+      '5-day week: Sat + Sun off; 6-day week: Sun off'
+    ],
+    reference: 'AIOC working days & working time calculators; TextileSuite lead-time planning.',
+    verifiedWith: '2 Nov 2026 to 29 Nov 2026 inclusive = 28 calendar days; 6-day week = 24 working days (4 Sundays off); 5-day week = 20 working days (8 weekend days off).',
+    notes: ['Holidays are not auto-detected; subtract declared factory holidays from working days.'],
+    fields: [
+      { key: 'startDate', label: 'Start date', inputType: 'date', defaultValue: '2026-11-02' },
+      { key: 'endDate', label: 'End date', inputType: 'date', defaultValue: '2026-11-29' },
+      {
+        key: 'workweek',
+        label: 'Workweek',
+        defaultValue: '6',
+        options: [
+          { value: '6', label: '6-day week (Mon–Sat)' },
+          { value: '5', label: '5-day week (Mon–Fri)' }
+        ]
+      }
+    ],
+    compute: (values) => {
+      const start = parseDateOnly(values.startDate);
+      const end = parseDateOnly(values.endDate);
+      if (!start || !end || end.getTime() < start.getTime()) {
+        return { metrics: [{ label: 'Calendar days', value: 0, unit: 'days' }, { label: 'Working days', value: 0, unit: 'days', tone: 'accent' }], note: 'Choose a valid start and end date (end on or after start).' };
+      }
+      const calendarDays = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+      const sixDay = str(values, 'workweek', '6') === '6';
+      let workingDays = 0;
+      for (let i = 0; i < calendarDays; i += 1) {
+        const day = addDaysTo(start, i).getUTCDay();
+        if (day === 0) continue;
+        if (!sixDay && day === 6) continue;
+        workingDays += 1;
+      }
+      return {
+        metrics: [
+          { label: 'Calendar days', value: calendarDays, unit: 'days' },
+          { label: 'Working days', value: workingDays, unit: 'days', tone: 'accent' },
+          { label: 'Non-working days', value: calendarDays - workingDays, unit: 'days' }
+        ]
+      };
+    }
+  },
+  {
+    id: 'cif-landed-cost',
+    category: 'Shipping & Planning',
+    title: 'CIF & landed cost ladder',
+    description: 'Build CFR, marine insurance, CIF, duty, import tax and landed cost per piece from an FOB unit price.',
+    formula: [
+      'CFR = FOB + freight per piece',
+      'Insurance = CFR × (1 + uplift%/100) × insurance rate%/100',
+      'CIF = CFR + insurance',
+      'Duty = CIF × duty%/100; Tax = (CIF + duty) × tax%/100',
+      'Landed cost = CIF + duty + tax + local charges per piece'
+    ],
+    reference: 'TextileSuite FOB→CIF / landed cost formulas; AIOC duty & tariff calculator; textile-export-trade skill.',
+    verifiedWith: 'FOB 5.00, freight 0.50, insurance 0.20% with 10% uplift, duty 12%, tax 5%, local charges 0.10 → CFR 5.50, insurance 0.0121, CIF 5.5121, duty 0.6615, tax 0.3087, landed ≈ 6.5822/pc.',
+    notes: ['Rates are user-entered and illustrative; verify HS code, destination duty/tax, insurance rate and local charges with the buyer/forwarder. CIF ends at the destination port; inland delivery and clearance belong in landed cost.'],
+    fields: [
+      { key: 'fobUnitPrice', label: 'FOB unit price', unit: 'currency/pc', defaultValue: 5, min: 0, step: 0.01 },
+      { key: 'freightPerPiece', label: 'Freight per piece', unit: 'currency/pc', defaultValue: 0.5, min: 0, step: 0.01 },
+      { key: 'insuranceRatePct', label: 'Insurance rate', unit: '%', defaultValue: 0.2, min: 0, step: 0.01 },
+      { key: 'insuranceUpliftPct', label: 'Insured value uplift', unit: '%', defaultValue: 10, min: 0, step: 0.1 },
+      { key: 'dutyPct', label: 'Duty rate', unit: '%', defaultValue: 12, min: 0, step: 0.1 },
+      { key: 'taxPct', label: 'Import tax / VAT', unit: '%', defaultValue: 5, min: 0, step: 0.1 },
+      { key: 'localChargesPerPiece', label: 'Local charges', unit: 'currency/pc', defaultValue: 0.1, min: 0, step: 0.01 }
+    ],
+    compute: (values) => {
+      const fob = nonNegative(num(values, 'fobUnitPrice'));
+      const cfr = fob + nonNegative(num(values, 'freightPerPiece'));
+      const insurance = cfr * (1 + num(values, 'insuranceUpliftPct') / 100) * (num(values, 'insuranceRatePct') / 100);
+      const cif = cfr + insurance;
+      const duty = cif * (num(values, 'dutyPct') / 100);
+      const tax = (cif + duty) * (num(values, 'taxPct') / 100);
+      const landed = cif + duty + tax + nonNegative(num(values, 'localChargesPerPiece'));
+      return {
+        metrics: [
+          { label: 'CFR', value: cfr, unit: 'currency/pc' },
+          { label: 'Insurance', value: insurance, unit: 'currency/pc' },
+          { label: 'CIF', value: cif, unit: 'currency/pc', tone: 'accent' },
+          { label: 'Duty', value: duty, unit: 'currency/pc' },
+          { label: 'Import tax', value: tax, unit: 'currency/pc' },
+          { label: 'Landed cost per piece', value: landed, unit: 'currency/pc', tone: 'accent' }
+        ]
+      };
+    }
+  },
+  {
+    id: 'fabric-defect-points',
+    category: 'Quality & Inspection',
+    title: 'Fabric defect points helper (4-point / 10-point / Graniteville)',
+    description: 'Score one fabric defect by length, direction and scoring system, and show the per-yard cap for the roll.',
+    formula: [
+      '4-point: ≤3 in = 1; >3–6 = 2; >6–9 = 3; >9 = 4; max 4 points per defect; per-yard cap 4',
+      '10-point: warp ≤1 = 1, 1–5 = 3, 5–10 = 5, 10–36 = 10; weft ≤1 = 1, 1–5 = 3, 5 to half width = 5, over half width = 10; per-yard cap 10',
+      'Graniteville 78: ≤9 = 1, 9–18 = 2, 18–27 = 3, 27–36 = 4; per-yard cap = ceil(width in ÷ 9)'
+    ],
+    reference: 'Fabric Inspection Software scoring-system bands (ASTM D5430 4-point, 10-point, Graniteville 78); fabric-inspection skill.',
+    verifiedWith: '4 in warp on 58 in fabric: 4-point = 2 pts; 10-point = 3 pts (1–5 in warp); Graniteville 78 = 1 pt; 12 in warp: 4 / 10 / 2 pts; 10-point per-yard cap 10, Graniteville cap ceil(58/9) = 7.',
+    notes: ['Holes/openings follow the buyer rule (common 4-point rule: ≤1 in = 2, >1 in = 4). Running defects earn points for every yard they continue; cap total points per linear yard before scoring the roll.'],
+    fields: [
+      {
+        key: 'system',
+        label: 'Scoring system',
+        defaultValue: 'four',
+        options: [
+          { value: 'four', label: '4-point (ASTM D5430)' },
+          { value: 'ten', label: '10-point' },
+          { value: 'graniteville', label: 'Graniteville 78' }
+        ]
+      },
+      { key: 'defectLengthIn', label: 'Defect length', unit: 'in', defaultValue: 4, min: 0, step: 0.1 },
+      {
+        key: 'direction',
+        label: 'Direction (10-point)',
+        defaultValue: 'warp',
+        options: [
+          { value: 'warp', label: 'Warp / length' },
+          { value: 'weft', label: 'Weft / filling' }
+        ]
+      },
+      { key: 'widthIn', label: 'Fabric width', unit: 'in', defaultValue: 58, min: 0.1, step: 0.1 }
+    ],
+    compute: (values) => {
+      const system = str(values, 'system', 'four');
+      const length = nonNegative(num(values, 'defectLengthIn'));
+      const width = Math.max(0.1, num(values, 'widthIn', 1));
+      const weft = str(values, 'direction', 'warp') === 'weft';
+      let points: number;
+      let cap: number;
+      if (system === 'ten') {
+        cap = 10;
+        points = length <= 1 ? 1 : length <= 5 ? 3 : weft ? (length <= width / 2 ? 5 : 10) : length <= 10 ? 5 : 10;
+      } else if (system === 'graniteville') {
+        cap = Math.ceil(width / 9);
+        points = length <= 9 ? 1 : length <= 18 ? 2 : length <= 27 ? 3 : 4;
+      } else {
+        cap = 4;
+        points = length <= 3 ? 1 : length <= 6 ? 2 : length <= 9 ? 3 : 4;
+      }
+      return {
+        metrics: [
+          { label: 'Defect points', value: points, unit: 'pts', tone: 'accent' },
+          { label: 'Max points per linear yard', value: cap, unit: 'pts/yd' },
+          { label: 'Defect length', value: length, unit: 'in' }
+        ],
+        note: 'Score each defect, then apply the per-yard cap to the sum of points in each yard (running defects count for every yard they continue).'
       };
     }
   }
