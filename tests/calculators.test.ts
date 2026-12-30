@@ -9,6 +9,20 @@ import {
   type CalculatorOutcome,
   type ToolValue
 } from '../src/lib/merchandising/formulas';
+import {
+  COSTING_SECTION_KEYS,
+  COSTING_TEMPLATES,
+  COSTING_TEMPLATE_GROUPS,
+  computeCostingSheet,
+  createCostingSheet,
+  type CostingSheetState
+} from '../src/lib/merchandising/costing-sheet';
+import {
+  buildCostingPdfOptions,
+  buildCostingXlsxOptions,
+  costingExportFilename
+} from '../src/lib/merchandising/costing-sheet-export';
+import { buildStyledXlsx, buildTablePdf } from '../src/lib/workflow/office';
 
 function run(id: string, overrides: Record<string, ToolValue> = {}): CalculatorOutcome {
   const definition = calculatorById(id);
@@ -480,4 +494,189 @@ test('second-batch merchandising calculators match worked examples', () => {
   approx(metric(granite, 'Max points per linear yard'), 7, 1e-9);
   const fourLong = run('fabric-defect-points', { defectLengthIn: 12 });
   approx(metric(fourLong, 'Defect points'), 4, 1e-9);
+});
+
+test('FOB costing sheet template catalogue covers knit, woven, bags and blank sheets', () => {
+  assert.ok(COSTING_TEMPLATES.length >= 15, 'Expected a broad category template catalogue');
+  const ids = new Set<string>();
+  for (const template of COSTING_TEMPLATES) {
+    assert.ok(!ids.has(template.id), 'Duplicate costing template id ' + template.id);
+    ids.add(template.id);
+    assert.ok((COSTING_TEMPLATE_GROUPS as string[]).includes(template.group), template.id + ' has unknown group');
+    assert.ok(template.name.length > 2, template.id + ' needs a name');
+    assert.ok(template.description.length > 15, template.id + ' needs a description');
+    assert.deepEqual(
+      template.sections.map((section) => section.key),
+      [...COSTING_SECTION_KEYS],
+      template.id + ' must contain the five standard sections in order'
+    );
+    const sheet = createCostingSheet(template.id);
+    const computed = computeCostingSheet(sheet);
+    for (const section of computed.sections) {
+      assert.ok(Number.isFinite(section.subtotalDozen), template.id + ' / ' + section.key + ' subtotal is not finite');
+    }
+    assert.ok(Number.isFinite(computed.totalFobDozen), template.id + ' total is not finite');
+    if (template.id === 'other-blank') {
+      assert.equal(computed.materialCmDozen, 0);
+      assert.equal(computed.totalFobDozen, 0);
+    } else {
+      assert.ok(computed.totalFobDozen > 0, template.id + ' should produce a positive FOB');
+      assert.ok(computed.totalFobPc > 0, template.id + ' should produce a positive per-piece FOB');
+    }
+  }
+});
+
+test('woven long-sleeve shirt template reproduces the reference $80.11/dzn sample sheet', () => {
+  const sheet = createCostingSheet('woven-shirt');
+  const computed = computeCostingSheet(sheet);
+
+  const fabric = computed.sections.find((section) => section.key === 'fabric');
+  assert.ok(fabric);
+  const shell = fabric.lines[0];
+  assert.equal(shell.name, 'Shell / Main fabric');
+  // 18.00 yd/dzn + 5% wastage at $2.20/yd = $41.58/dzn.
+  approx(shell.costDozen, 41.58, 1e-9);
+  approx(shell.effectiveConsumption, 18.9, 1e-9);
+  approx(fabric.subtotalDozen, 44.2395, 1e-9);
+
+  approx(computed.totalsBySection.trims.dozen, 5.1444, 1e-9);
+  approx(computed.totalsBySection.process.dozen, 7.2, 1e-9);
+  approx(computed.totalsBySection.cm.dozen, 13.2, 1e-9);
+  approx(computed.materialCmDozen, 69.7839, 1e-9);
+  approx(computed.commercialDozen, 10.32507015, 1e-8);
+  approx(computed.totalFobDozen, 80.10897015, 1e-8);
+  assert.equal(computed.totalFobDozen.toFixed(2), '80.11');
+  approx(computed.totalFobPc, 80.10897015 / 12, 1e-8);
+  approx(computed.totalOrderValue, (80.10897015 / 12) * 1200, 1e-6);
+  assert.equal(computed.orderQty, 1200);
+});
+
+test('costing sheet line bases compute quantity, percentage and commission lines correctly', () => {
+  const sheet = createCostingSheet('other-blank');
+  const fabric = sheet.sections.find((section) => section.key === 'fabric')!;
+  const trims = sheet.sections.find((section) => section.key === 'trims')!;
+  const commercial = sheet.sections.find((section) => section.key === 'commercial')!;
+  fabric.lines.push(
+    {
+      id: 'f-dozen',
+      name: 'Dozen line',
+      basis: 'dozen',
+      consumption: 1,
+      perPieces: 1,
+      wastagePct: 10,
+      unitPrice: 100,
+      unitLabel: 'yd'
+    },
+    {
+      id: 'f-piece',
+      name: 'Piece line',
+      basis: 'piece',
+      consumption: 1.5,
+      perPieces: 1,
+      wastagePct: 5,
+      unitPrice: 2.2,
+      unitLabel: 'yd'
+    }
+  );
+  trims.lines.push({
+    id: 't-pcs',
+    name: 'Thread cone',
+    basis: 'pcs',
+    consumption: 1,
+    perPieces: 24,
+    wastagePct: 0,
+    unitPrice: 2.4,
+    unitLabel: 'cone'
+  });
+  commercial.lines.push(
+    {
+      id: 'c-lab',
+      name: 'Testing',
+      basis: 'dozen',
+      consumption: 1,
+      perPieces: 1,
+      wastagePct: 0,
+      unitPrice: 1,
+      unitLabel: 'lot'
+    },
+    {
+      id: 'c-profit',
+      name: 'Profit',
+      basis: 'percent_cost_so_far',
+      consumption: 10,
+      perPieces: 1,
+      wastagePct: 0,
+      unitPrice: 0,
+      unitLabel: '%'
+    },
+    {
+      id: 'c-commission',
+      name: 'Commission',
+      basis: 'fob_percent',
+      consumption: 5,
+      perPieces: 1,
+      wastagePct: 0,
+      unitPrice: 0,
+      unitLabel: '%'
+    }
+  );
+
+  const computed = computeCostingSheet(sheet);
+  // Dozen line: 1 × 1.10 × 100 = 110/dzn. Piece line: 1.5 × 1.05 × 2.2 = 3.465/pc = 41.58/dzn.
+  approx(computed.totalsBySection.fabric.dozen, 151.58, 1e-9);
+  approx(computed.sections.find((section) => section.key === 'fabric')!.lines[1].costPc, 3.465, 1e-9);
+  approx(computed.totalsBySection.trims.dozen, 1.2, 1e-9);
+  const materialCm = 110 + 41.58 + 1.2;
+  approx(computed.materialCmDozen, materialCm, 1e-9);
+  // Testing 1/dzn, then profit 10% of (material + CM + testing), then commission
+  // grossed up so 5% of the final FOB is recovered.
+  const beforeCommission = materialCm + 1 + (materialCm + 1) * 0.1;
+  const finalFob = beforeCommission / 0.95;
+  approx(computed.commercialDozen, finalFob - materialCm, 1e-9);
+  approx(computed.totalFobDozen, finalFob, 1e-9);
+  approx(computed.totalFobPc, finalFob / 12, 1e-9);
+  assert.equal(computed.totalFobDozen > computed.materialCmDozen, true);
+});
+
+test('FOB costing sheet exports produce valid styled Excel and PDF layouts', () => {
+  const sheet: CostingSheetState = createCostingSheet('woven-shirt');
+  sheet.meta.styleNo = 'GMMS-2601';
+  sheet.meta.buyerName = 'Reference Buyer';
+  const computed = computeCostingSheet(sheet);
+
+  const xlsxOptions = buildCostingXlsxOptions(sheet, computed);
+  assert.equal(xlsxOptions.sheetName, 'FOB Costing');
+  assert.equal(xlsxOptions.columnWidths.length, 6);
+  assert.ok(xlsxOptions.merges && xlsxOptions.merges.length > 5);
+  const headerRow = xlsxOptions.rows.find((row) => row.cells[0]?.value === 'Cost Component');
+  assert.ok(headerRow, 'Missing header row');
+  assert.equal(headerRow.cells.length, 6);
+  assert.ok(
+    xlsxOptions.rows.some((row) => row.cells[0]?.value === 'TOTAL FOB PRICE' && row.cells[4]?.style === 'totalMoney'),
+    'Missing styled total row'
+  );
+  assert.ok(
+    xlsxOptions.rows.some((row) => typeof row.cells[0]?.value === 'string' && row.cells[0].value.startsWith('Order value: USD 8,010.90')),
+    'Missing order value footer row'
+  );
+  for (const merge of xlsxOptions.merges ?? []) {
+    assert.match(merge, /^A\d+:[DF]\d+$/, 'Unexpected merge range ' + merge);
+  }
+
+  const xlsxBytes = buildStyledXlsx(xlsxOptions);
+  assert.ok(xlsxBytes.length > 1000);
+  assert.equal(xlsxBytes[0], 0x50);
+  assert.equal(xlsxBytes[1], 0x4b);
+
+  const pdfOptions = buildCostingPdfOptions(sheet, computed);
+  assert.equal(pdfOptions.columns.length, 6);
+  assert.equal(pdfOptions.orientation, 'landscape');
+  assert.ok(pdfOptions.rows.some((row) => row[0] === 'TOTAL FOB PRICE'));
+  assert.ok((pdfOptions.footer ?? []).some((line) => line.includes('80.11')));
+  const pdfBytes = buildTablePdf(pdfOptions);
+  assert.ok(pdfBytes.length > 1000);
+  assert.equal(String.fromCharCode(pdfBytes[0], pdfBytes[1], pdfBytes[2], pdfBytes[3]), '%PDF');
+
+  assert.equal(costingExportFilename(sheet, 'xlsx'), 'gmms-fob-costing-gmms-2601-' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  assert.equal(costingExportFilename(sheet, 'pdf').endsWith('.pdf'), true);
 });

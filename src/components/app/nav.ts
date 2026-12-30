@@ -4,6 +4,7 @@ export type NavIcon =
   | 'dashboard'
   | 'inquiries'
   | 'calculators'
+  | 'fob_costing'
   | 'costing'
   | 'quotations'
   | 'orders'
@@ -47,7 +48,10 @@ export function buildNavigation(workspaceId: string, access: WorkspaceAccess): N
     groups[0].items.push({ href: base + '/notifications', label: 'Notifications', icon: 'notifications' });
   }
 
-  const merchandising: NavItem[] = [{ href: base + '/calculators', label: 'Merchandising tools', icon: 'calculators' }];
+  const merchandising: NavItem[] = [
+    { href: base + '/calculators', label: 'Merchandising tools', icon: 'calculators' },
+    { href: base + '/fob-costing', label: 'FOB costing sheet', icon: 'fob_costing' }
+  ];
   if (features['module.inquiry']?.enabled && permissions.has('inquiry.read')) {
     merchandising.push({ href: base + '/inquiries', label: 'Inquiries', icon: 'inquiries' });
   }

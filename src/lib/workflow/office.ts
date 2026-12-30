@@ -200,6 +200,209 @@ export function buildXlsx(rows: CsvValue[][], sheetName = 'Sheet1'): Uint8Array 
   return zipStore(files);
 }
 
+export type StyledXlsxCellStyle =
+  | 'default'
+  | 'title'
+  | 'subtitle'
+  | 'header'
+  | 'section'
+  | 'text'
+  | 'money'
+  | 'money3'
+  | 'subtotal'
+  | 'subtotalMoney'
+  | 'subtotalMoney3'
+  | 'total'
+  | 'totalMoney'
+  | 'totalMoney3';
+
+export type StyledXlsxCell = {
+  value: string | number | null;
+  style?: StyledXlsxCellStyle;
+};
+
+export type StyledXlsxRow = {
+  cells: StyledXlsxCell[];
+  height?: number;
+};
+
+export type StyledXlsxOptions = {
+  sheetName: string;
+  columnWidths: number[];
+  rows: StyledXlsxRow[];
+  merges?: string[];
+};
+
+const STYLED_XLSX_STYLE_IDS: Record<StyledXlsxCellStyle, number> = {
+  default: 0,
+  title: 1,
+  subtitle: 2,
+  header: 3,
+  section: 4,
+  text: 5,
+  money: 6,
+  subtotal: 7,
+  subtotalMoney: 8,
+  total: 9,
+  totalMoney: 10,
+  money3: 11,
+  subtotalMoney3: 12,
+  totalMoney3: 13
+};
+
+const STYLED_XLSX_STYLES_XML =
+  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+  '<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="#,##0.000"/></numFmts>' +
+  '<fonts count="6">' +
+  '<font><sz val="10"/><color rgb="FF181C19"/><name val="Calibri"/></font>' +
+  '<font><b/><sz val="16"/><color rgb="FF181C19"/><name val="Calibri"/></font>' +
+  '<font><sz val="9"/><color rgb="FF656B61"/><name val="Calibri"/></font>' +
+  '<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+  '<font><b/><sz val="10"/><color rgb="FF181C19"/><name val="Calibri"/></font>' +
+  '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+  '</fonts>' +
+  '<fills count="5">' +
+  '<fill><patternFill patternType="none"/></fill>' +
+  '<fill><patternFill patternType="gray125"/></fill>' +
+  '<fill><patternFill patternType="solid"><fgColor rgb="FF181C19"/><bgColor indexed="64"/></patternFill></fill>' +
+  '<fill><patternFill patternType="solid"><fgColor rgb="FFF5F1E7"/><bgColor indexed="64"/></patternFill></fill>' +
+  '<fill><patternFill patternType="solid"><fgColor rgb="FFDC4B2B"/><bgColor indexed="64"/></patternFill></fill>' +
+  '</fills>' +
+  '<borders count="2">' +
+  '<border><left/><right/><top/><bottom/><diagonal/></border>' +
+  '<border><left style="thin"><color rgb="FFD8D0C0"/></left><right style="thin"><color rgb="FFD8D0C0"/></right><top style="thin"><color rgb="FFD8D0C0"/></top><bottom style="thin"><color rgb="FFD8D0C0"/></bottom><diagonal/></border>' +
+  '</borders>' +
+  '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+  '<cellXfs count="14">' +
+  '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>' +
+  '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+  '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+  '<xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+  '<xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>' +
+  '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
+  '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+  '<xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>' +
+  '<xf numFmtId="164" fontId="4" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+  '<xf numFmtId="0" fontId="5" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>' +
+  '<xf numFmtId="164" fontId="5" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+  '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+  '<xf numFmtId="165" fontId="4" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+  '<xf numFmtId="165" fontId="5" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+  '</cellXfs>' +
+  '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+  '</styleSheet>';
+
+function styledSheetXml(options: StyledXlsxOptions): string {
+  const maxCols = options.rows.reduce((max, row) => Math.max(max, row.cells.length), 1);
+  const rowXml = options.rows
+    .map((row, rowIndex) => {
+      const cells = row.cells
+        .map((cell, colIndex) => {
+          const reference = colName(colIndex) + (rowIndex + 1);
+          const styleId = STYLED_XLSX_STYLE_IDS[cell.style ?? 'default'];
+          if (cell.value === null || cell.value === undefined || cell.value === '') {
+            return '<c r="' + reference + '" s="' + styleId + '"/>';
+          }
+          if (typeof cell.value === 'number' && Number.isFinite(cell.value)) {
+            return '<c r="' + reference + '" s="' + styleId + '"><v>' + cell.value + '</v></c>';
+          }
+          return (
+            '<c r="' + reference + '" s="' + styleId + '" t="inlineStr"><is><t xml:space="preserve">' +
+            xmlEscape(String(cell.value)) + '</t></is></c>'
+          );
+        })
+        .join('');
+      const height = row.height ? ' ht="' + row.height + '" customHeight="1"' : '';
+      return '<row r="' + (rowIndex + 1) + '"' + height + '>' + cells + '</row>';
+    })
+    .join('');
+  const cols = options.columnWidths.length
+    ? '<cols>' +
+      options.columnWidths
+        .map((width, index) => '<col min="' + (index + 1) + '" max="' + (index + 1) + '" width="' + width + '" customWidth="1"/>')
+        .join('') +
+      '</cols>'
+    : '';
+  const merges = options.merges?.length
+    ? '<mergeCells count="' + options.merges.length + '">' +
+      options.merges.map((ref) => '<mergeCell ref="' + ref + '"/>').join('') +
+      '</mergeCells>'
+    : '';
+  const dimension = 'A1:' + colName(maxCols - 1) + Math.max(options.rows.length, 1);
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<dimension ref="' + dimension + '"/>' +
+    '<sheetViews><sheetView workbookViewId="0"/></sheetViews>' +
+    '<sheetFormatPr defaultRowHeight="16"/>' +
+    cols +
+    '<sheetData>' + rowXml + '</sheetData>' +
+    merges +
+    '<pageSetup orientation="landscape" fitToWidth="1"/>' +
+    '</worksheet>'
+  );
+}
+
+export function buildStyledXlsx(options: StyledXlsxOptions): Uint8Array {
+  const safeSheetName = (options.sheetName.replace(/[\\/*?:[\]]/g, ' ').trim() || 'Sheet1').slice(0, 31);
+  const files = [
+    {
+      name: '[Content_Types].xml',
+      content:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+        '</Types>'
+    },
+    {
+      name: '_rels/.rels',
+      content:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+        '</Relationships>'
+    },
+    {
+      name: 'xl/workbook.xml',
+      content:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<sheets><sheet name="' + xmlEscape(safeSheetName) + '" sheetId="1" r:id="rId1"/></sheets>' +
+        '</workbook>'
+    },
+    {
+      name: 'xl/_rels/workbook.xml.rels',
+      content:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+        '</Relationships>'
+    },
+    { name: 'xl/styles.xml', content: STYLED_XLSX_STYLES_XML },
+    { name: 'xl/worksheets/sheet1.xml', content: styledSheetXml(options) }
+  ];
+  return zipStore(files);
+}
+
+export function styledXlsxResponse(filename: string, options: StyledXlsxOptions): Response {
+  const body = buildStyledXlsx(options);
+  return new Response(body as unknown as BodyInit, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': 'attachment; filename="' + filename.replace(/[^A-Za-z0-9._-]/g, '_') + '"',
+      'Cache-Control': 'no-store'
+    }
+  });
+}
+
 export function xlsxResponse(filename: string, rows: CsvValue[][], sheetName = 'Sheet1'): Response {
   const body = buildXlsx(rows, sheetName);
   return new Response(body as unknown as BodyInit, {
