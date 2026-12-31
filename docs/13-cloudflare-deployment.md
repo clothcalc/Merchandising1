@@ -237,3 +237,23 @@ For Workers Builds (GitHub), use `npm run db:sqlite:generate && npm run cf:build
 - **Workers CPU:** password hashing is deliberately tuned to the Workers CPU budget and the page render CPU is partly spent in Prisma's WASM query engine and React SSR. The account handles the observed CPU times; keep an eye on `cpuTime` from `wrangler tail` if routes grow heavier.
 - **No paid services:** Brevo free tier is used for email; payments remain sandbox-only; no paid plan was added.
 - **Cleanup items:** the probe account `t1798098574565@example.org` and its timing-probe workspace came from earlier benchmarking and are still present in the imported data; remove them if a clean production dataset is wanted.
+
+## 7. Resetting a forgotten password
+
+`scripts/reset-admin-password.mjs` resets any existing account password using the app's PBKDF2-HMAC-SHA256 format (`pbkdf2-sha256$30000$<salt>$<hash>`). It revokes the account's active sessions and clears its failed-login attempts so the new password works immediately.
+
+```powershell
+# Live Cloudflare D1 database "gmms" (generates and prints a temporary password):
+npm run admin:reset-password -- --remote --email admin@gmms.clothcalc.workers.dev
+
+# Supply your own password instead:
+npm run admin:reset-password -- --remote --email admin@gmms.clothcalc.workers.dev --password "YourNewPassword123"
+
+# Local development SQLite database:
+npm run admin:reset-password -- --db .local/tmp/gmms-sqlite.db --email admin@gmms.local
+```
+
+- `--remote` targets the live D1 database through Wrangler; `--db <file>` targets a local SQLite file.
+- `--email` defaults to `admin@gmms.clothcalc.workers.dev`.
+- Without `--password`, a strong 25-character temporary password is generated and printed once; store it safely and change it after signing in under **Account** in the app.
+- Passwords must be 10–200 characters (the same rule the sign-up form validates).

@@ -25,6 +25,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "node node_modules/typescript/bin/tsc -p tsconfig.seed.json && node .seed-dist/prisma/seed.js",
     "db:reset": "prisma migrate reset --force",
+    "admin:reset-password": "node scripts/reset-admin-password.mjs",
     "test:build": "node node_modules/typescript/bin/tsc -p tsconfig.test.json && node scripts/prepare-test-dist.mjs"
   },
   "prisma": {
