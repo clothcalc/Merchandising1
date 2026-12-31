@@ -132,17 +132,6 @@ test('fabric & material formulas match worked examples', () => {
   approx(metric(growth, 'Length shrinkage'), -2, 1e-9);
   approx(metric(growth, 'Cut length for target'), 100 / 1.02, 1e-9);
 
-  const yarn = run('yarn-count');
-  approx(metric(yarn, 'Tex'), 590.5 / 30, 1e-9);
-  approx(metric(yarn, 'Metric count'), 1000 / (590.5 / 30), 1e-6);
-  approx(metric(yarn, 'Denier'), 9 * (590.5 / 30), 1e-9);
-  approx(metric(yarn, 'dtex'), 10 * (590.5 / 30), 1e-9);
-  const yarnTex = run('yarn-count', { knownSystem: 'Tex', knownValue: 20 });
-  approx(metric(yarnTex, 'English cotton count'), 590.5 / 20, 1e-9);
-  approx(metric(yarnTex, 'Denier'), 180, 1e-9);
-  const yarnDenier = run('yarn-count', { knownSystem: 'Denier', knownValue: 150 });
-  approx(metric(yarnDenier, 'Tex'), 150 / 9, 1e-9);
-
   const thread = run('thread-consumption');
   approx(metric(thread, 'Net thread per garment'), 2.5, 1e-9);
   approx(metric(thread, 'Gross thread per garment'), 2.75, 1e-9);
@@ -155,32 +144,6 @@ test('fabric & material formulas match worked examples', () => {
 });
 
 test('costing formulas match worked examples', () => {
-  const fob = run('fob-costing');
-  approx(metric(fob, 'Direct cost'), 7, 1e-9);
-  approx(metric(fob, 'Overhead'), 0.56, 1e-9);
-  approx(metric(fob, 'Total cost'), 7.56, 1e-9);
-  approx(metric(fob, 'Profit'), 0.9072, 1e-9);
-  approx(metric(fob, 'FOB price'), (7.56 * 1.12) / 0.95, 1e-9);
-  approx(metric(fob, 'Commission'), ((7.56 * 1.12) / 0.95) * 0.05, 1e-9);
-  const fob100 = run('fob-costing', {
-    fabricCost: 100,
-    trimsCost: 0,
-    processingCost: 0,
-    manufacturingCost: 0,
-    packagingCost: 0,
-    testingCost: 0,
-    transportCost: 0,
-    overheadPct: 8,
-    profitPct: 12,
-    commissionPct: 5,
-    orderQty: 1000
-  });
-  approx(metric(fob100, 'Direct cost'), 100, 1e-9);
-  approx(metric(fob100, 'Total cost'), 108, 1e-9);
-  approx(metric(fob100, 'Profit'), 12.96, 1e-9);
-  approx(metric(fob100, 'FOB price'), 127.326315789, 1e-6);
-  approx(metric(fob100, 'Order FOB value'), 127326.315789, 1e-3);
-
   const cm = run('cm-from-monthly');
   approx(metric(cm, 'Machine-hour cost'), 144.230769231, 1e-6);
   approx(metric(cm, 'CM per piece'), 20.032051282, 1e-6);
@@ -470,14 +433,6 @@ test('second-batch merchandising calculators match worked examples', () => {
   // 7 Dec 2026 − 1 day = Sunday 6 Dec → previous working day Saturday 5 Dec.
   assert.equal(metric(sunday, 'Latest order start date'), '2026-12-05');
 
-  const working = run('working-days');
-  approx(metric(working, 'Calendar days'), 28);
-  approx(metric(working, 'Working days'), 24);
-  approx(metric(working, 'Non-working days'), 4);
-  const working5 = run('working-days', { workweek: '5' });
-  approx(metric(working5, 'Working days'), 20);
-  approx(metric(working5, 'Non-working days'), 8);
-
   const landed = run('cif-landed-cost');
   approx(metric(landed, 'CFR'), 5.5, 1e-9);
   approx(metric(landed, 'Insurance'), 5.5 * 1.1 * 0.002, 1e-9);
@@ -489,20 +444,20 @@ test('second-batch merchandising calculators match worked examples', () => {
   approx(metric(landed, 'Import tax'), tax, 1e-9);
   approx(metric(landed, 'Landed cost per piece'), cif + duty + tax + 0.1, 1e-9);
 
-  const points = run('fabric-defect-points');
+  const points = run('fabric-inspection-score');
   approx(metric(points, 'Defect points'), 2, 1e-9);
   approx(metric(points, 'Max points per linear yard'), 4, 1e-9);
-  const tenWarp = run('fabric-defect-points', { system: 'ten', defectLengthIn: 4 });
+  const tenWarp = run('fabric-inspection-score', { system: 'ten', defectLengthIn: 4 });
   approx(metric(tenWarp, 'Defect points'), 3, 1e-9);
   approx(metric(tenWarp, 'Max points per linear yard'), 10, 1e-9);
-  const tenWeft = run('fabric-defect-points', { system: 'ten', defectLengthIn: 20, direction: 'weft', widthIn: 58 });
+  const tenWeft = run('fabric-inspection-score', { system: 'ten', defectLengthIn: 20, direction: 'weft', widthIn: 58 });
   approx(metric(tenWeft, 'Defect points'), 5, 1e-9);
-  const tenWeftWide = run('fabric-defect-points', { system: 'ten', defectLengthIn: 40, direction: 'weft', widthIn: 58 });
+  const tenWeftWide = run('fabric-inspection-score', { system: 'ten', defectLengthIn: 40, direction: 'weft', widthIn: 58 });
   approx(metric(tenWeftWide, 'Defect points'), 10, 1e-9);
-  const granite = run('fabric-defect-points', { system: 'graniteville', defectLengthIn: 12, widthIn: 58 });
-  approx(metric(granite, 'Defect points'), 2, 1e-9);
-  approx(metric(granite, 'Max points per linear yard'), 7, 1e-9);
-  const fourLong = run('fabric-defect-points', { defectLengthIn: 12 });
+  const granitePoints = run('fabric-inspection-score', { system: 'graniteville', defectLengthIn: 12, widthIn: 58 });
+  approx(metric(granitePoints, 'Defect points'), 2, 1e-9);
+  approx(metric(granitePoints, 'Max points per linear yard'), 7, 1e-9);
+  const fourLong = run('fabric-inspection-score', { defectLengthIn: 12 });
   approx(metric(fourLong, 'Defect points'), 4, 1e-9);
 });
 

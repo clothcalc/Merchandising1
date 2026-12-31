@@ -587,52 +587,6 @@ export const CALCULATORS: CalculatorDefinition[] = [
     }
   },
   {
-    id: 'yarn-count',
-    category: 'Fabric & Materials',
-    title: 'Yarn count converter',
-    description: 'Convert yarn count across Ne, Nm, Tex, Denier and dtex through the tex pivot.',
-    formula: [
-      'Tex = 590.5 ÷ Ne = 1000 ÷ Nm = Denier ÷ 9 = dtex ÷ 10',
-      'Ne = 590.5 ÷ Tex; Nm = 1000 ÷ Tex; Denier = Tex × 9; dtex = Tex × 10'
-    ],
-    reference: 'TextileSuite / NOSK / Apparel Diary / AIOC yarn count converters; textile-calculators skill.',
-    verifiedWith: '30s Ne cotton = 19.683 Tex = 50.802 Nm = 177.15 denier = 196.83 dtex.',
-    notes: ['Indirect counts (Ne, Nm) rise as yarn gets finer; direct counts (Tex, Denier, dtex) rise as yarn gets thicker.'],
-    fields: [
-      {
-        key: 'knownSystem',
-        label: 'Known count system',
-        defaultValue: 'Ne',
-        options: ['Ne', 'Nm', 'Tex', 'Denier', 'dtex'].map((value) => ({ value, label: value }))
-      },
-      { key: 'knownValue', label: 'Count value', defaultValue: 30, min: 0.001, step: 0.01 }
-    ],
-    compute: (values) => {
-      const system = str(values, 'knownSystem', 'Ne');
-      const value = num(values, 'knownValue', 0);
-      const tex =
-        system === 'Ne'
-          ? 590.5 / value
-          : system === 'Nm'
-            ? 1000 / value
-            : system === 'Tex'
-              ? value
-              : system === 'Denier'
-                ? value / 9
-                : value / 10;
-      const safeTex = Math.max(tex, 1e-9);
-      return {
-        metrics: [
-          { label: 'English cotton count', value: 590.5 / safeTex, unit: 'Ne' },
-          { label: 'Metric count', value: 1000 / safeTex, unit: 'Nm' },
-          { label: 'Tex', value: safeTex, unit: 'g/1000 m', tone: 'accent' },
-          { label: 'Denier', value: safeTex * 9, unit: 'g/9000 m' },
-          { label: 'dtex', value: safeTex * 10, unit: 'g/10000 m' }
-        ]
-      };
-    }
-  },
-  {
     id: 'thread-consumption',
     category: 'Fabric & Materials',
     title: 'Thread consumption & cones',
@@ -663,65 +617,6 @@ export const CALCULATORS: CalculatorDefinition[] = [
           { label: 'Gross thread per garment', value: gross, unit: 'm', tone: 'accent' },
           { label: 'Thread for order', value: total, unit: 'm' },
           { label: 'Cones required', value: cones, unit: 'cones', tone: 'accent' }
-        ]
-      };
-    }
-  },
-  {
-    id: 'fob-costing',
-    category: 'Costing',
-    title: 'FOB costing (cost sheet)',
-    description: 'Build a per-piece FOB price from fabric, trims, processing, manufacturing, packaging, testing and transport with overhead, profit and commission gross-up.',
-    formula: [
-      'Direct cost = fabric + trims + processing + manufacturing + packaging + testing/inspection + transport',
-      'Total manufacturing cost = direct cost × (1 + overhead%/100)',
-      'Profit = total manufacturing cost × profit%/100',
-      'FOB price = (total manufacturing cost + profit) ÷ (1 − commission%/100)',
-      'Commission = FOB × commission%; order value = FOB × order quantity'
-    ],
-    reference: 'TextileSuite garment costing formula; NOSK / AIOC FOB cost sheet; garment-costing skill.',
-    verifiedWith: 'Direct cost 100, overhead 8%, profit 12%, commission 5% → total 108, profit 12.96, FOB 127.33 (commission 6.37).',
-    notes: [
-      'Commission is a percentage of the final FOB price, so divide by (1 − commission%) — never multiply cost by (1 + commission%).',
-      'GarmentCalc’s alternative chain also solves FOB with buying commission and duty drawback in the denominator; keep one documented convention per sheet.'
-    ],
-    fields: [
-      { key: 'fabricCost', label: 'Fabric', unit: '{ccy}/pc', defaultValue: 4, min: 0, step: 0.01 },
-      { key: 'trimsCost', label: 'Trims & accessories', unit: '{ccy}/pc', defaultValue: 0.8, min: 0, step: 0.01 },
-      { key: 'processingCost', label: 'Processing / wash', unit: '{ccy}/pc', defaultValue: 0.5, min: 0, step: 0.01 },
-      { key: 'manufacturingCost', label: 'Manufacturing (CM)', unit: '{ccy}/pc', defaultValue: 1.2, min: 0, step: 0.01 },
-      { key: 'packagingCost', label: 'Packaging', unit: '{ccy}/pc', defaultValue: 0.25, min: 0, step: 0.01 },
-      { key: 'testingCost', label: 'Testing & inspection', unit: '{ccy}/pc', defaultValue: 0.15, min: 0, step: 0.01 },
-      { key: 'transportCost', label: 'Inland transport & docs', unit: '{ccy}/pc', defaultValue: 0.1, min: 0, step: 0.01 },
-      { key: 'overheadPct', label: 'Overhead', unit: '% of direct cost', defaultValue: 8, min: 0, step: 0.1 },
-      { key: 'profitPct', label: 'Profit', unit: '% of total cost', defaultValue: 12, min: 0, step: 0.1 },
-      { key: 'commissionPct', label: 'Commission', unit: '% of FOB', defaultValue: 5, min: 0, max: 95, step: 0.1 },
-      { key: 'orderQty', label: 'Order quantity', unit: 'pcs', defaultValue: 10000, min: 0, step: 1 }
-    ],
-    compute: (values) => {
-      const direct =
-        num(values, 'fabricCost') +
-        num(values, 'trimsCost') +
-        num(values, 'processingCost') +
-        num(values, 'manufacturingCost') +
-        num(values, 'packagingCost') +
-        num(values, 'testingCost') +
-        num(values, 'transportCost');
-      const overhead = direct * (num(values, 'overheadPct') / 100);
-      const total = direct + overhead;
-      const profit = total * (num(values, 'profitPct') / 100);
-      const commissionPct = Math.min(95, Math.max(0, num(values, 'commissionPct')));
-      const fob = (total + profit) / (1 - commissionPct / 100);
-      const qty = nonNegative(num(values, 'orderQty'));
-      return {
-        metrics: [
-          { label: 'Direct cost', value: direct, unit: '{ccy}/pc' },
-          { label: 'Overhead', value: overhead, unit: '{ccy}/pc' },
-          { label: 'Total cost', value: total, unit: '{ccy}/pc' },
-          { label: 'Profit', value: profit, unit: '{ccy}/pc' },
-          { label: 'FOB price', value: fob, unit: '{ccy}/pc', tone: 'accent' },
-          { label: 'Commission', value: fob * (commissionPct / 100), unit: '{ccy}/pc' },
-          { label: 'Order FOB value', value: fob * qty, unit: '{ccy}' }
         ]
       };
     }
@@ -1294,18 +1189,21 @@ export const CALCULATORS: CalculatorDefinition[] = [
   {
     id: 'fabric-inspection-score',
     category: 'Quality & Inspection',
-    title: 'Fabric roll scoring (4-point / 10-point / Graniteville)',
-    description: 'Convert capped total defect points into the roll score for the buyer’s scoring system and compare with the buyer limit.',
+    title: 'Fabric roll scoring & defect points (4-point / 10-point / Graniteville)',
+    description: 'Score one fabric defect by length and direction, then convert capped total defect points into the roll score for the buyer’s scoring system and compare with the buyer limit.',
     formula: [
+      '4-point defect: ≤3 in=1, >3–6=2, >6–9=3, >9=4; max 4 points per defect; per-yard cap 4',
+      '10-point defect: warp ≤1=1, 1–5=3, 5–10=5, 10–36=10; weft ≤1=1, 1–5=3, 5 to half width=5, over half width=10; per-yard cap 10',
+      'Graniteville 78 defect: ≤9=1, 9–18=2, 18–27=3, 27–36=4; per-yard cap = ceil(width in ÷ 9)',
       '4-point & Graniteville 78 score = total points × 3600 ÷ (length yd × width in) → points per 100 sq yd',
       '10-point score = total points ÷ length yd → points per linear yd',
-      'Verdict = PASS when score ≤ buyer limit (4-point limit often 40; 10-point often 1 pt/yd or 0.5/yd)',
-      'Defect points: 4-point ≤3 in=1, 3–6=2, 6–9=3, >9=4, per-yard cap 4; 10-point warp/weft bands 1/3/5/10, cap 10; Graniteville 9-in steps 1–4, cap ceil(width/9)'
+      'Verdict = PASS when score ≤ buyer limit (4-point limit often 40; 10-point often 1 pt/yd or 0.5/yd)'
     ],
-    reference: 'Fabric Inspection Software scoring-system formulas; fabric-inspection skill; garment-quality-qc.',
-    verifiedWith: '100 yd × 58 in roll: 21 pts → 13.0 pts/100 sq yd PASS at 40 (4-point); 36 pts → 0.36 pts/yd PASS at 1 (10-point); 12 pts → 7.4 pts/100 sq yd PASS at 40 (Graniteville 78).',
+    reference: 'Fabric Inspection Software scoring-system bands and formulas (ASTM D5430 4-point, 10-point, Graniteville 78); fabric-inspection skill; garment-quality-qc.',
+    verifiedWith: '4 in warp on 58 in fabric: 4-point = 2 pts (cap 4), 10-point = 3 pts (cap 10), Graniteville 78 = 1 pt (cap 7); 12 in warp: 4 / 10 / 2 pts. 100 yd × 58 in roll: 21 pts → 13.0 pts/100 sq yd PASS at 40 (4-point); 36 pts → 0.36 pts/yd PASS at 1 (10-point); 12 pts → 7.4 pts/100 sq yd PASS at 40 (Graniteville 78).',
     notes: [
-      'Enter total points after applying per-yard caps and running-defect rules. Buyer manual defines the scoring system, limit, hole rule and tolerances.',
+      'Score each defect, then apply the per-yard cap to the sum of points in each yard (running defects count for every yard they continue). Enter that capped total as total defect points above.',
+      'Holes/openings follow the buyer rule (common 4-point rule: ≤1 in = 2, >1 in = 4). Buyer manual defines the scoring system, limit, hole rule and tolerances.',
       'Bow, skew, width, length and GSM are separate checks and are never converted into points.'
     ],
     fields: [
@@ -1319,36 +1217,71 @@ export const CALCULATORS: CalculatorDefinition[] = [
           { value: 'graniteville', label: 'Graniteville 78' }
         ]
       },
+      { key: 'defectLengthIn', label: 'Defect length', unit: 'in', defaultValue: 4, min: 0, step: 0.1 },
+      {
+        key: 'direction',
+        label: 'Defect direction (10-point)',
+        defaultValue: 'warp',
+        options: [
+          { value: 'warp', label: 'Warp / length' },
+          { value: 'weft', label: 'Weft / filling' }
+        ]
+      },
       { key: 'lengthYd', label: 'Roll length', unit: 'yd', defaultValue: 100, min: 0.01, step: 0.1 },
-      { key: 'widthIn', label: 'Roll width', unit: 'in', defaultValue: 58, min: 0.01, step: 0.1 },
+      { key: 'widthIn', label: 'Fabric / roll width', unit: 'in', defaultValue: 58, min: 0.01, step: 0.1 },
       { key: 'totalPoints', label: 'Total defect points', unit: 'points', defaultValue: 21, min: 0, step: 1 },
       { key: 'buyerLimit', label: 'Buyer limit', unit: 'see hint', defaultValue: 40, min: 0, step: 0.1, hint: '4-point/Graniteville: pts per 100 sq yd; 10-point: points per yard (often 1)' }
     ],
     compute: (values) => {
       const system = str(values, 'system', 'four');
-      const length = Math.max(0.01, num(values, 'lengthYd', 1));
-      const width = Math.max(0.01, num(values, 'widthIn', 1));
+      const rollLength = Math.max(0.01, num(values, 'lengthYd', 1));
+      const width = Math.max(0.1, num(values, 'widthIn', 1));
       const points = nonNegative(num(values, 'totalPoints'));
       const limit = nonNegative(num(values, 'buyerLimit'));
+      const defectLength = nonNegative(num(values, 'defectLengthIn'));
+      const weft = str(values, 'direction', 'warp') === 'weft';
+      let defectPoints: number;
+      let defectCap: number;
       if (system === 'ten') {
-        const perYard = points / length;
+        defectCap = 10;
+        defectPoints = defectLength <= 1 ? 1 : defectLength <= 5 ? 3 : weft ? (defectLength <= width / 2 ? 5 : 10) : defectLength <= 10 ? 5 : 10;
+      } else if (system === 'graniteville') {
+        defectCap = Math.ceil(width / 9);
+        defectPoints = defectLength <= 9 ? 1 : defectLength <= 18 ? 2 : defectLength <= 27 ? 3 : 4;
+      } else {
+        defectCap = 4;
+        defectPoints = defectLength <= 3 ? 1 : defectLength <= 6 ? 2 : defectLength <= 9 ? 3 : 4;
+      }
+      const defectMetrics = [
+        { label: 'Defect points', value: defectPoints, unit: 'pts' },
+        { label: 'Max points per linear yard', value: defectCap, unit: 'pts/yd' },
+        { label: 'Defect length', value: defectLength, unit: 'in' }
+      ];
+      const note =
+        'Defect points use the selected scoring system; apply the per-yard cap to the points in each yard before entering the total above. Running defects count for every yard they continue.';
+      if (system === 'ten') {
+        const perYard = points / rollLength;
         return {
           metrics: [
             { label: 'Points per linear yd', value: perYard, unit: 'pts/yd', tone: 'accent' },
             { label: 'Total points', value: points, unit: 'pts' },
-            { label: 'Buyer limit', value: limit, unit: 'pts/yd' }
+            { label: 'Buyer limit', value: limit, unit: 'pts/yd' },
+            ...defectMetrics
           ],
-          verdict: { label: perYard <= limit ? 'PASS' : 'FAIL', tone: perYard <= limit ? 'good' : 'bad' }
+          verdict: { label: perYard <= limit ? 'PASS' : 'FAIL', tone: perYard <= limit ? 'good' : 'bad' },
+          note
         };
       }
-      const per100 = (points * 3600) / (length * width);
+      const per100 = (points * 3600) / (rollLength * width);
       return {
         metrics: [
           { label: 'Points per 100 sq yd', value: per100, unit: 'pts/100 sq yd', tone: 'accent' },
-          { label: 'Points per linear yd', value: points / length, unit: 'pts/yd' },
-          { label: 'Buyer limit', value: limit, unit: 'pts/100 sq yd' }
+          { label: 'Points per linear yd', value: points / rollLength, unit: 'pts/yd' },
+          { label: 'Buyer limit', value: limit, unit: 'pts/100 sq yd' },
+          ...defectMetrics
         ],
-        verdict: { label: per100 <= limit ? 'PASS' : 'FAIL', tone: per100 <= limit ? 'good' : 'bad' }
+        verdict: { label: per100 <= limit ? 'PASS' : 'FAIL', tone: per100 <= limit ? 'good' : 'bad' },
+        note
       };
     }
   },
@@ -1763,56 +1696,6 @@ export const CALCULATORS: CalculatorDefinition[] = [
     }
   },
   {
-    id: 'working-days',
-    category: 'Shipping & Planning',
-    title: 'Working days between dates',
-    description: 'Count calendar days and working days between two inclusive dates for a 5-day or 6-day factory workweek.',
-    formula: [
-      'Calendar days = count of dates from start to end, both ends included',
-      'Working days = calendar days minus non-working weekend days',
-      '5-day week: Sat + Sun off; 6-day week: Sun off'
-    ],
-    reference: 'AIOC working days & working time calculators; TextileSuite lead-time planning.',
-    verifiedWith: '2 Nov 2026 to 29 Nov 2026 inclusive = 28 calendar days; 6-day week = 24 working days (4 Sundays off); 5-day week = 20 working days (8 weekend days off).',
-    notes: ['Holidays are not auto-detected; subtract declared factory holidays from working days.'],
-    fields: [
-      { key: 'startDate', label: 'Start date', inputType: 'date', defaultValue: '2026-11-02' },
-      { key: 'endDate', label: 'End date', inputType: 'date', defaultValue: '2026-11-29' },
-      {
-        key: 'workweek',
-        label: 'Workweek',
-        defaultValue: '6',
-        options: [
-          { value: '6', label: '6-day week (Mon–Sat)' },
-          { value: '5', label: '5-day week (Mon–Fri)' }
-        ]
-      }
-    ],
-    compute: (values) => {
-      const start = parseDateOnly(values.startDate);
-      const end = parseDateOnly(values.endDate);
-      if (!start || !end || end.getTime() < start.getTime()) {
-        return { metrics: [{ label: 'Calendar days', value: 0, unit: 'days' }, { label: 'Working days', value: 0, unit: 'days', tone: 'accent' }], note: 'Choose a valid start and end date (end on or after start).' };
-      }
-      const calendarDays = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
-      const sixDay = str(values, 'workweek', '6') === '6';
-      let workingDays = 0;
-      for (let i = 0; i < calendarDays; i += 1) {
-        const day = addDaysTo(start, i).getUTCDay();
-        if (day === 0) continue;
-        if (!sixDay && day === 6) continue;
-        workingDays += 1;
-      }
-      return {
-        metrics: [
-          { label: 'Calendar days', value: calendarDays, unit: 'days' },
-          { label: 'Working days', value: workingDays, unit: 'days', tone: 'accent' },
-          { label: 'Non-working days', value: calendarDays - workingDays, unit: 'days' }
-        ]
-      };
-    }
-  },
-  {
     id: 'cif-landed-cost',
     category: 'Shipping & Planning',
     title: 'CIF & landed cost ladder',
@@ -1856,69 +1739,6 @@ export const CALCULATORS: CalculatorDefinition[] = [
       };
     }
   },
-  {
-    id: 'fabric-defect-points',
-    category: 'Quality & Inspection',
-    title: 'Fabric defect points helper (4-point / 10-point / Graniteville)',
-    description: 'Score one fabric defect by length, direction and scoring system, and show the per-yard cap for the roll.',
-    formula: [
-      '4-point: ≤3 in = 1; >3–6 = 2; >6–9 = 3; >9 = 4; max 4 points per defect; per-yard cap 4',
-      '10-point: warp ≤1 = 1, 1–5 = 3, 5–10 = 5, 10–36 = 10; weft ≤1 = 1, 1–5 = 3, 5 to half width = 5, over half width = 10; per-yard cap 10',
-      'Graniteville 78: ≤9 = 1, 9–18 = 2, 18–27 = 3, 27–36 = 4; per-yard cap = ceil(width in ÷ 9)'
-    ],
-    reference: 'Fabric Inspection Software scoring-system bands (ASTM D5430 4-point, 10-point, Graniteville 78); fabric-inspection skill.',
-    verifiedWith: '4 in warp on 58 in fabric: 4-point = 2 pts; 10-point = 3 pts (1–5 in warp); Graniteville 78 = 1 pt; 12 in warp: 4 / 10 / 2 pts; 10-point per-yard cap 10, Graniteville cap ceil(58/9) = 7.',
-    notes: ['Holes/openings follow the buyer rule (common 4-point rule: ≤1 in = 2, >1 in = 4). Running defects earn points for every yard they continue; cap total points per linear yard before scoring the roll.'],
-    fields: [
-      {
-        key: 'system',
-        label: 'Scoring system',
-        defaultValue: 'four',
-        options: [
-          { value: 'four', label: '4-point (ASTM D5430)' },
-          { value: 'ten', label: '10-point' },
-          { value: 'graniteville', label: 'Graniteville 78' }
-        ]
-      },
-      { key: 'defectLengthIn', label: 'Defect length', unit: 'in', defaultValue: 4, min: 0, step: 0.1 },
-      {
-        key: 'direction',
-        label: 'Direction (10-point)',
-        defaultValue: 'warp',
-        options: [
-          { value: 'warp', label: 'Warp / length' },
-          { value: 'weft', label: 'Weft / filling' }
-        ]
-      },
-      { key: 'widthIn', label: 'Fabric width', unit: 'in', defaultValue: 58, min: 0.1, step: 0.1 }
-    ],
-    compute: (values) => {
-      const system = str(values, 'system', 'four');
-      const length = nonNegative(num(values, 'defectLengthIn'));
-      const width = Math.max(0.1, num(values, 'widthIn', 1));
-      const weft = str(values, 'direction', 'warp') === 'weft';
-      let points: number;
-      let cap: number;
-      if (system === 'ten') {
-        cap = 10;
-        points = length <= 1 ? 1 : length <= 5 ? 3 : weft ? (length <= width / 2 ? 5 : 10) : length <= 10 ? 5 : 10;
-      } else if (system === 'graniteville') {
-        cap = Math.ceil(width / 9);
-        points = length <= 9 ? 1 : length <= 18 ? 2 : length <= 27 ? 3 : 4;
-      } else {
-        cap = 4;
-        points = length <= 3 ? 1 : length <= 6 ? 2 : length <= 9 ? 3 : 4;
-      }
-      return {
-        metrics: [
-          { label: 'Defect points', value: points, unit: 'pts', tone: 'accent' },
-          { label: 'Max points per linear yard', value: cap, unit: 'pts/yd' },
-          { label: 'Defect length', value: length, unit: 'in' }
-        ],
-        note: 'Score each defect, then apply the per-yard cap to the sum of points in each yard (running defects count for every yard they continue).'
-      };
-    }
-  }
 ];
 
 export function calculatorById(id: string): CalculatorDefinition {
