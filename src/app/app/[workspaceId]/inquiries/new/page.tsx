@@ -7,9 +7,7 @@ import { listProductCategories } from '@/lib/workflow/catalog';
 import { listWorkspaceMemberOptions } from '@/lib/workflow/shared';
 import { AccessDenied } from '@/components/app/access-denied';
 import { PageHeader } from '@/components/app/page-header';
-import { ActionForm } from '@/components/forms/action-form';
-import { SelectField, TextAreaField, TextField } from '@/components/forms/fields';
-import { SubmitButton } from '@/components/forms/submit-button';
+import { InquiryForm } from '@/components/workflow/inquiry-form';
 import { createInquiryAction } from '@/app/actions/workflow';
 
 export const metadata: Metadata = { title: 'New inquiry' };
@@ -59,34 +57,21 @@ export default async function NewInquiryPage({ params }: { params: Promise<{ wor
         </div>
       </div>
       <div className="gmms-card p-6 sm:p-8">
-        <ActionForm action={createInquiryAction.bind(null, workspaceId)} className="space-y-6">
-          <div className="grid gap-5 sm:grid-cols-2">
-            <SelectField name="buyerId" label="Buyer" required placeholder="Select buyer" options={buyers.map((buyer) => ({ value: buyer.id, label: buyer.name + ' (' + buyer.code + ')' }))} />
-            <TextField name="reference" label="Inquiry reference" hint="Leave blank to generate the next workspace reference." placeholder="Buyer's inquiry reference" />
-            <TextField name="styleNo" label="Style number" required placeholder="ST-1001" />
-            <SelectField name="categoryId" label="Product category" required placeholder="Select category" options={categories.map((category) => ({ value: category.id, label: category.name }))} />
-            <TextField name="quantity" label="Quantity (pcs)" type="number" step="1" min="1" required />
-            <TextField name="targetFob" label="Target FOB (unit price)" type="number" step="0.0001" min="0" required />
-            <TextField name="currency" label="Currency" required defaultValue={access.workspace.baseCurrency} maxLength={3} />
-            <TextField name="targetDeliveryDate" label="Target delivery date" type="date" required />
-            <SelectField name="assignedMerchandiserId" label="Assigned merchandiser" required defaultValue={members.some((member) => member.id === session.userId) ? session.userId : members[0]?.id} options={members.map((member) => ({ value: member.id, label: member.name + ' (' + member.email + ')' }))} />
-            <SelectField name="priority" label="Priority" defaultValue="MEDIUM" options={['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map((item) => ({ value: item, label: item }))} />
-            <TextField name="quotationDeadline" label="Quotation deadline" type="date" />
-            <TextField name="receivedAt" label="Inquiry received date" type="date" />
-            <TextField name="sizeRange" label="Size range" placeholder="S–XL" />
-            <TextField name="colors" label="Colors / colorways" placeholder="Black, Navy, White" hint="Separate with commas." />
-            <TextField name="fabricComposition" label="Fabric composition" placeholder="100% cotton" />
-            <TextField name="fabricConstruction" label="Fabric construction" placeholder="Single jersey" />
-            <TextField name="gsm" label="GSM" type="number" step="0.01" min="0" />
-          </div>
-          <TextAreaField name="description" label="Product description" rows={3} />
-          <TextAreaField name="sampleRequirements" label="Sample requirements" rows={2} />
-          <TextAreaField name="buyerInstructions" label="Buyer instructions" rows={2} />
-          <div className="flex flex-wrap gap-2">
-            <SubmitButton>Create inquiry</SubmitButton>
-            <Link href={'/app/' + workspaceId + '/inquiries'} className="gmms-button-secondary">Cancel</Link>
-          </div>
-        </ActionForm>
+        <InquiryForm
+          action={createInquiryAction.bind(null, workspaceId)}
+          formName="inquiryCreate"
+          workspaceId={workspaceId}
+          buyers={buyers}
+          categories={categories}
+          members={members}
+          initial={{
+            currency: access.workspace.baseCurrency,
+            assignedMerchandiserId: members.some((member) => member.id === session.userId) ? session.userId : members[0]?.id,
+            priority: 'MEDIUM'
+          }}
+          submitLabel="Create inquiry"
+          cancelHref={'/app/' + workspaceId + '/inquiries'}
+        />
       </div>
     </div>
   );

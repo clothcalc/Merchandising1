@@ -38,6 +38,8 @@ const MANUAL_NEXT: Record<string, string[]> = {
   ON_HOLD: ['UNDER_REVIEW', 'COSTING_IN_PROGRESS', 'REJECTED']
 };
 
+const EDITABLE_STATUSES = ['NEW', 'UNDER_REVIEW', 'COSTING_IN_PROGRESS', 'ON_HOLD'];
+
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
@@ -65,6 +67,7 @@ export default async function InquiryDetailPage({ params }: { params: Promise<{ 
   const memberNames = await getWorkspaceMemberNameMap(workspaceId);
   const canExport = canWorkflowPage(access, 'inquiry.export', 'module.inquiry', 'read');
   const canTransition = canWorkflowPage(access, 'inquiry.update', 'module.inquiry', 'write');
+  const canEdit = canTransition && EDITABLE_STATUSES.includes(inquiry.status);
   const canReject = access.permissions.has('inquiry.reject');
   const nextStatuses = (MANUAL_NEXT[inquiry.status] ?? []).filter((item) => item !== 'REJECTED' || canReject);
 
@@ -116,6 +119,9 @@ export default async function InquiryDetailPage({ params }: { params: Promise<{ 
             description={inquiry.description}
             actions={
               <>
+                {canEdit ? (
+                  <Link href={base + '/inquiries/' + inquiry.id + '/edit'} className="gmms-button-secondary">Edit inquiry</Link>
+                ) : null}
                 {canQuotationCreate && !existingQuotation && !inquiryClosed ? (
                   <a href="#create-quotation" className="gmms-button">Create quotation</a>
                 ) : null}
@@ -448,7 +454,9 @@ export default async function InquiryDetailPage({ params }: { params: Promise<{ 
             <section className="gmms-card p-5 sm:p-6">
               <h2 className="font-display text-xl tracking-tight text-ink">Inquiry status</h2>
               <p className="mt-1 text-xs text-faint">Current: {statusLabel(inquiry.status)}. Quotation and confirmation statuses are driven by the quotation workflow.</p>
-              <ActionForm action={transitionInquiryAction.bind(null, workspaceId, inquiry.id)} className="mt-4 space-y-3">
+              <ActionForm action={transitionInquiryAction.bind(null, workspaceId, inquiry.id)} name="inquiryTransition" className="mt-4 space-y-3">
+                <input type="hidden" name="workspaceId" value={workspaceId} />
+                <input type="hidden" name="inquiryId" value={inquiry.id} />
                 <SelectField name="status" label="Move to" required options={nextStatuses.map((item) => ({ value: item, label: statusLabel(item) }))} />
                 <TextAreaField name="note" label="Note" rows={2} />
                 <SubmitButton className="gmms-button-secondary">Update status</SubmitButton>

@@ -15,6 +15,7 @@ import {
   createInquiry,
   getInquiry,
   transitionInquiry,
+  updateInquiry,
   createRfq,
   cancelRfq
 } from '../src/lib/workflow/inquiries';
@@ -829,6 +830,62 @@ test('Phase 2 guards: permissions, feature flags, active-order quota, mode restr
   assert.equal(ownerCounts, 2);
   const otherCounts = await withTenant(otherWs, other.userId, (tx) => countTableRows(tx, 'inquiries'));
   assert.equal(otherCounts, 0);
+});
+
+test('inquiry edit updates details with an audit event and respects lock rules', async () => {
+  const ctx = await setupWorkspace('FACTORY', 'inquiry-edit');
+  const ws = ctx.workspaceId;
+  const inquiry = await createTestInquiry(ctx, 'ED-100');
+  const before = await getInquiry(ctx.userId, ws, inquiry.id);
+  assert.equal(before.status, 'NEW');
+  assert.equal(before.quantity.toString(), '1000');
+
+  const newDelivery = futureDate(75);
+  await updateInquiry(ctx.userId, ws, inquiry.id, {
+    reference: null,
+    buyerId: ctx.buyerId,
+    styleNo: 'ED-100',
+    description: 'Edited cotton knit T-shirt',
+    categoryId: ctx.categoryId,
+    quantity: 2500,
+    targetFob: 9.75,
+    currency: 'EUR',
+    targetDeliveryDate: newDelivery,
+    assignedMerchandiserId: ctx.userId,
+    priority: 'HIGH',
+    colors: 'Black, White',
+    sizeRange: 'S–XXL'
+  });
+  const after = await getInquiry(ctx.userId, ws, inquiry.id);
+  assert.equal(after.quantity.toString(), '2500');
+  assert.equal(after.targetFob?.toString(), '9.75');
+  assert.equal(after.currency, 'EUR');
+  assert.equal(after.priority, 'HIGH');
+  assert.equal(after.styleNo, 'ED-100');
+  assert.equal(after.reference, before.reference);
+  assert.equal(after.description, 'Edited cotton knit T-shirt');
+  assert.deepEqual(after.colorsJson, ['Black', 'White']);
+  assert.equal(after.targetDeliveryDate?.toISOString().slice(0, 10), newDelivery);
+  assert.ok(after.timeline.some((event) => event.eventType === 'INQUIRY_UPDATED'));
+
+  // Closed inquiries keep their commercial record fixed.
+  await getSystemPrisma().inquiry.update({ where: { id: inquiry.id }, data: { status: 'CONFIRMED' } });
+  await rejectsWithCode(
+    updateInquiry(ctx.userId, ws, inquiry.id, {
+      reference: null,
+      buyerId: ctx.buyerId,
+      styleNo: 'ED-100',
+      description: 'Should fail once confirmed',
+      categoryId: ctx.categoryId,
+      quantity: 2600,
+      targetFob: 9.75,
+      currency: 'EUR',
+      targetDeliveryDate: newDelivery,
+      assignedMerchandiserId: ctx.userId,
+      priority: 'HIGH'
+    }),
+    'INQUIRY_LOCKED'
+  );
 });
 
 test('exports: XLSX and PDF builders produce valid downloadable files', async () => {

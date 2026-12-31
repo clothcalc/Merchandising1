@@ -20,7 +20,9 @@ import {
   cancelRfq,
   createInquiry,
   createRfq,
-  transitionInquiry
+  transitionInquiry,
+  updateInquiry,
+  type InquiryInput
 } from '@/lib/workflow/inquiries';
 import {
   createFactoryQuotation,
@@ -155,6 +157,33 @@ export async function cloneCostingTemplateAction(
 // Inquiries and RFQs
 // ---------------------------------------------------------------------------
 
+function inquiryInputFromForm(formData: FormData): InquiryInput {
+  return {
+    reference: text(formData, 'reference') || null,
+    buyerId: text(formData, 'buyerId'),
+    buyerContactId: text(formData, 'buyerContactId') || null,
+    styleId: text(formData, 'styleId') || null,
+    styleNo: text(formData, 'styleNo') || null,
+    description: text(formData, 'description'),
+    categoryId: text(formData, 'categoryId'),
+    fabricComposition: text(formData, 'fabricComposition') || null,
+    fabricConstruction: text(formData, 'fabricConstruction') || null,
+    gsm: text(formData, 'gsm'),
+    colors: text(formData, 'colors') || null,
+    sizeRange: text(formData, 'sizeRange') || null,
+    quantity: text(formData, 'quantity'),
+    targetFob: text(formData, 'targetFob'),
+    currency: text(formData, 'currency'),
+    targetDeliveryDate: text(formData, 'targetDeliveryDate'),
+    sampleRequirements: text(formData, 'sampleRequirements') || null,
+    receivedAt: text(formData, 'receivedAt') || null,
+    quotationDeadline: text(formData, 'quotationDeadline') || null,
+    assignedMerchandiserId: text(formData, 'assignedMerchandiserId'),
+    priority: text(formData, 'priority') as 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT',
+    buyerInstructions: text(formData, 'buyerInstructions') || null
+  };
+}
+
 export async function createInquiryAction(
   workspaceId: string,
   _previous: ActionState,
@@ -164,31 +193,25 @@ export async function createInquiryAction(
   if (!session) return authState();
   let inquiryId: string;
   try {
-    const result = await createInquiry(session.userId, workspaceId, {
-      reference: text(formData, 'reference') || null,
-      buyerId: text(formData, 'buyerId'),
-      buyerContactId: text(formData, 'buyerContactId') || null,
-      styleId: text(formData, 'styleId') || null,
-      styleNo: text(formData, 'styleNo') || null,
-      description: text(formData, 'description'),
-      categoryId: text(formData, 'categoryId'),
-      fabricComposition: text(formData, 'fabricComposition') || null,
-      fabricConstruction: text(formData, 'fabricConstruction') || null,
-      gsm: text(formData, 'gsm'),
-      colors: text(formData, 'colors') || null,
-      sizeRange: text(formData, 'sizeRange') || null,
-      quantity: text(formData, 'quantity'),
-      targetFob: text(formData, 'targetFob'),
-      currency: text(formData, 'currency'),
-      targetDeliveryDate: text(formData, 'targetDeliveryDate'),
-      sampleRequirements: text(formData, 'sampleRequirements') || null,
-      receivedAt: text(formData, 'receivedAt') || null,
-      quotationDeadline: text(formData, 'quotationDeadline') || null,
-      assignedMerchandiserId: text(formData, 'assignedMerchandiserId'),
-      priority: text(formData, 'priority') as 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT',
-      buyerInstructions: text(formData, 'buyerInstructions') || null
-    });
+    const result = await createInquiry(session.userId, workspaceId, inquiryInputFromForm(formData));
     inquiryId = result.id;
+  } catch (error) {
+    return toActionState(error);
+  }
+  revalidateWorkspace(workspaceId);
+  redirect('/app/' + workspaceId + '/inquiries/' + inquiryId);
+}
+
+export async function updateInquiryAction(
+  workspaceId: string,
+  inquiryId: string,
+  _previous: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const session = await getCurrentSession();
+  if (!session) return authState();
+  try {
+    await updateInquiry(session.userId, workspaceId, inquiryId, inquiryInputFromForm(formData));
   } catch (error) {
     return toActionState(error);
   }

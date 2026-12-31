@@ -98,10 +98,15 @@ function JsonActionForm({
       });
       const payload = (await response.json()) as JsonOutcome;
       if (payload && typeof payload.redirect === 'string') {
-        // The push fetches the destination route with fresh server data, so a
-        // refresh afterwards would render the page a second time for nothing.
-        router.push(payload.redirect);
+        // A full navigation avoids serving a stale prefetched route from the
+        // client router cache after the record has been created or updated.
+        window.location.assign(payload.redirect);
         return;
+      }
+      if (payload?.status === 'success') {
+        // Revalidate the current server components so records and timelines
+        // reflect the change while the success message stays visible.
+        router.refresh();
       }
       setState(payload ?? { status: 'error', message: 'Something went wrong. Please try again.' });
     } catch {
