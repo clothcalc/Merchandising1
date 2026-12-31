@@ -51,7 +51,7 @@ export default async function PlatformAnalyticsPage() {
         overline="Platform · Super Admin"
         title="Subscription analytics"
         description="Recurring revenue, plan mix, collections and churn across every workspace. Figures are grouped by currency and never converted."
-        actions={<Link href="/workspaces" className="gmms-button-secondary">Workspaces</Link>}
+        actions={<Link href="/platform/workspaces" className="gmms-button-secondary">Workspaces &amp; access</Link>}
       />
 
       <section aria-label="Platform totals" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

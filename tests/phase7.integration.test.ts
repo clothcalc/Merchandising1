@@ -41,6 +41,13 @@ import { createFabricBooking, recordFabricDelivery, createTrimBooking } from '..
 import { computeActivityView } from '../src/lib/workflow/tna-calc';
 import { getDeliverySignals, getDeliverySignalsIfAllowed } from '../src/lib/dashboard/delivery-signals';
 import { getPlatformAnalytics, isPlatformAdmin } from '../src/lib/platform/analytics';
+import {
+  extendWorkspaceTrial,
+  getPlatformWorkspaceOverview,
+  grantWorkspaceFreeAccess,
+  setWorkspaceTrialEnd
+} from '../src/lib/platform/workspaces';
+import { runBillingJob } from '../src/lib/billing/service';
 import { REPORT_CATALOG, isReportKey, getReportDefinition } from '../src/lib/reports/catalog';
 import {
   parseReportFilters,
@@ -1525,4 +1532,280 @@ test('Platform analytics stays behind the SUPER_ADMIN gate and defines MRR/ARR c
   assert.ok(yearlyUsd);
   assert.equal(yearlyUsd.mrr, 400);
   assert.equal(yearlyUsd.arr, 4800);
+});
+
+// ---------------------------------------------------------------------------
+// Platform workspace administration (Super Admin)
+// ---------------------------------------------------------------------------
+
+async function seededPlatformAdmin() {
+  const admin = await getSystemPrisma().user.findUnique({ where: { email: 'admin@gmms.local' } });
+  assert.ok(admin, 'Expected the seeded platform administrator');
+  return admin;
+}
+
+test('Platform workspace overview reports registered users, signups and workspace types', async () => {
+  const owner = await registerVerified({
+    email: 'owner-overview@phase7.test',
+    name: 'Overview Owner',
+    accountType: 'COMPANY',
+    mode: 'FACTORY',
+    companyName: 'Overview Knit Ltd'
+  });
+  // Unverified self-signup should count in totals and unverified, but not verified.
+  await registerAccount({
+    name: 'Pending Signup',
+    email: 'pending-overview@phase7.test',
+    password: PASSWORD,
+    accountType: 'INDIVIDUAL',
+    mode: 'FACTORY',
+    countryCode: 'BD',
+    baseCurrency: 'USD',
+    timezone: TIME_ZONE
+  });
+
+  const now = new Date();
+  const overview = await getPlatformWorkspaceOverview(now);
+  assert.equal(overview.signupWindowDays, 30);
+  assert.equal(overview.users.total, 3, 'seeded admin + verified owner + unverified signup');
+  assert.equal(overview.users.verified, 2);
+  assert.equal(overview.users.unverified, 1);
+  assert.equal(overview.users.newLast30Days, 3);
+  assert.equal(overview.users.newVerifiedLast30Days, 2);
+  assert.equal(overview.workspaces.company, 1);
+  assert.equal(overview.workspaces.personal, 2, 'one personal workspace per registered account');
+  assert.equal(overview.workspaces.trialing, 3);
+
+  const companyRow = overview.rows.find((row) => row.workspaceId === owner.workspaceId);
+  assert.ok(companyRow, 'Expected the company workspace in the overview');
+  assert.equal(companyRow.type, 'COMPANY');
+  assert.equal(companyRow.mode, 'FACTORY');
+  assert.equal(companyRow.name, 'Overview Knit Ltd');
+  assert.equal(companyRow.ownerEmail, 'owner-overview@phase7.test');
+  assert.equal(companyRow.memberCount, 1);
+  assert.ok(companyRow.subscription);
+  assert.equal(companyRow.subscription.effectiveStatus, 'TRIALING');
+  assert.ok(companyRow.subscription.trialEnd, 'Expected a trial end date on the workspace list');
+  assert.equal(companyRow.subscription.assignedSeats, 1);
+  assert.equal(companyRow.subscription.seatQuantity, 5);
+
+  const unverifiedUser = await getSystemPrisma().user.findUnique({
+    where: { email: 'pending-overview@phase7.test' }
+  });
+  assert.ok(unverifiedUser);
+  const personalRow = overview.rows.find(
+    (row) => row.type === 'PERSONAL' && row.ownerEmail === 'pending-overview@phase7.test'
+  );
+  assert.ok(personalRow, 'Expected the unverified signup personal workspace');
+  assert.equal(personalRow.subscription?.effectiveStatus, 'TRIALING');
+
+  // Signup window counts only accounts created within the window.
+  const future = new Date(now.getTime() + 40 * 24 * 60 * 60 * 1000);
+  const laterOverview = await getPlatformWorkspaceOverview(future);
+  assert.equal(laterOverview.users.newLast30Days, 0);
+  assert.equal(laterOverview.users.total, 3);
+});
+
+test('Trial extension actions enforce SUPER_ADMIN, name the rule and log subscription events and audit entries', async () => {
+  const owner = await registerVerified({
+    email: 'owner-trial@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'Trial Apparel'
+  });
+  const ws = owner.workspaceId;
+  const admin = await seededPlatformAdmin();
+  const before = await getSystemPrisma().subscription.findFirst({ where: { workspaceId: ws } });
+  assert.ok(before);
+  assert.ok(before.trialEnd);
+
+  // Non-admins and inactive assignments are refused.
+  await rejectsWithCode(extendWorkspaceTrial(owner.userId, ws, { days: 7 }), 'FORBIDDEN');
+  await rejectsWithCode(setWorkspaceTrialEnd(owner.userId, ws, { trialEndDate: '2027-12-31' }), 'FORBIDDEN');
+  await rejectsWithCode(grantWorkspaceFreeAccess(owner.userId, ws), 'FORBIDDEN');
+
+  // Only the listed presets are accepted.
+  await assert.rejects(
+    extendWorkspaceTrial(admin.id, ws, { days: 10 }),
+    (error: unknown) => {
+      assert.equal((error as { code?: string }).code, 'VALIDATION_ERROR');
+      assert.match((error as Error).message, /Choose 7, 14 or 30 days/);
+      assert.match((error as { fieldErrors?: Record<string, string> }).fieldErrors?.days ?? '', /Choose 7, 14 or 30 days/);
+      return true;
+    }
+  );
+
+  // Extending a live trial adds days on top of the current trial end.
+  const extended = await extendWorkspaceTrial(admin.id, ws, { days: 7 }, new Date());
+  assert.equal(extended.changed, true);
+  assert.equal(extended.status, 'TRIALING');
+  assert.ok(extended.trialEnd);
+  const addedDays = Math.round((extended.trialEnd.getTime() - before.trialEnd.getTime()) / (24 * 60 * 60 * 1000));
+  assert.equal(addedDays, 7);
+
+  const afterExtend = await getSystemPrisma().subscription.findFirst({ where: { workspaceId: ws } });
+  assert.ok(afterExtend);
+  assert.equal(afterExtend.status, 'TRIALING');
+  assert.equal(afterExtend.trialEnd?.toISOString(), extended.trialEnd.toISOString());
+  const extendEvent = await getSystemPrisma().subscriptionEvent.findFirst({
+    where: { workspaceId: ws, eventType: 'TRIAL_EXTENDED' },
+    orderBy: { createdAt: 'desc' }
+  });
+  assert.ok(extendEvent);
+  assert.equal(extendEvent.actorUserId, admin.id);
+  assert.equal(extendEvent.fromStatus, 'TRIALING');
+  assert.equal(extendEvent.toStatus, 'TRIALING');
+  assert.equal((extendEvent.metadata as Record<string, unknown>).mode, 'PRESET');
+  assert.equal((extendEvent.metadata as Record<string, unknown>).days, 7);
+  const extendAudit = await getSystemPrisma().auditLog.findFirst({
+    where: { workspaceId: ws, action: 'platform.trial_extended' },
+    orderBy: { createdAt: 'desc' }
+  });
+  assert.ok(extendAudit);
+  assert.equal(extendAudit.actorType, 'PLATFORM_ADMIN');
+  assert.equal(extendAudit.actorUserId, admin.id);
+  assert.equal(extendAudit.entityType, 'SUBSCRIPTION');
+  assert.equal(extendAudit.entityId, before.id);
+  assert.equal((extendAudit.afterData as Record<string, unknown>).extensionDays, 7);
+
+  // An expired trial restarts from the current time rather than the past end date.
+  await getSystemPrisma().subscription.update({
+    where: { id: before.id },
+    data: { status: 'EXPIRED', trialEnd: new Date('2026-11-01T00:00:00.000Z') }
+  });
+  const fixedNow = new Date('2027-03-01T10:00:00.000Z');
+  const restarted = await extendWorkspaceTrial(admin.id, ws, { days: 14 }, fixedNow);
+  assert.equal(restarted.status, 'TRIALING');
+  assert.equal(restarted.trialEnd?.toISOString(), '2027-03-15T10:00:00.000Z');
+  const restartEvent = await getSystemPrisma().subscriptionEvent.findFirst({
+    where: { workspaceId: ws, eventType: 'TRIAL_EXTENDED' },
+    orderBy: { createdAt: 'desc' }
+  });
+  assert.ok(restartEvent);
+  assert.equal(restartEvent.fromStatus, 'EXPIRED');
+  assert.equal((restartEvent.metadata as Record<string, unknown>).days, 14);
+});
+
+test('Custom trial end dates are validated, set to end of day UTC and logged', async () => {
+  const owner = await registerVerified({
+    email: 'owner-date@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'Date Apparel'
+  });
+  const ws = owner.workspaceId;
+  const admin = await seededPlatformAdmin();
+  const now = new Date('2027-03-01T10:00:00.000Z');
+
+  await assert.rejects(setWorkspaceTrialEnd(admin.id, ws, { trialEndDate: '31/03/2027' }, now), /YYYY-MM-DD/);
+  await rejectsWithCode(setWorkspaceTrialEnd(admin.id, ws, { trialEndDate: '2027-02-28' }, now), 'VALIDATION_ERROR');
+  await assert.rejects(setWorkspaceTrialEnd(admin.id, ws, { trialEndDate: '2027-02-28' }, now), /today or later/);
+  await assert.rejects(setWorkspaceTrialEnd(admin.id, ws, { trialEndDate: '2027-02-31' }, now), /real calendar date/);
+  await assert.rejects(setWorkspaceTrialEnd(admin.id, ws, { trialEndDate: '2040-01-01' }, now), /within the next 10 years/);
+  await rejectsWithCode(
+    setWorkspaceTrialEnd(admin.id, '00000000-0000-0000-0000-000000000000', { trialEndDate: '2027-03-31' }, now),
+    'NOT_FOUND'
+  );
+
+  const subscription = await getSystemPrisma().subscription.findFirstOrThrow({ where: { workspaceId: ws } });
+  const result = await setWorkspaceTrialEnd(admin.id, ws, { trialEndDate: '2027-03-31' }, now);
+  assert.equal(result.changed, true);
+  assert.equal(result.status, 'TRIALING');
+  assert.equal(result.trialEnd?.toISOString(), '2027-03-31T23:59:59.999Z');
+
+  const updated = await getSystemPrisma().subscription.findUniqueOrThrow({ where: { id: subscription.id } });
+  assert.equal(updated.status, 'TRIALING');
+  assert.equal(updated.trialEnd?.toISOString(), '2027-03-31T23:59:59.999Z');
+  const event = await getSystemPrisma().subscriptionEvent.findFirst({
+    where: { workspaceId: ws, eventType: 'TRIAL_END_DATE_SET' },
+    orderBy: { createdAt: 'desc' }
+  });
+  assert.ok(event);
+  assert.equal(event.actorUserId, admin.id);
+  assert.equal((event.metadata as Record<string, unknown>).trialEndDate, '2027-03-31');
+  const audit = await getSystemPrisma().auditLog.findFirst({
+    where: { workspaceId: ws, action: 'platform.trial_end_set' }
+  });
+  assert.ok(audit);
+  assert.equal(audit.actorType, 'PLATFORM_ADMIN');
+  assert.equal((audit.afterData as Record<string, unknown>).trialEndDate, '2027-03-31');
+});
+
+test('Free access grant re-enables an expired workspace, stays active through the billing job and logs once', async () => {
+  const owner = await registerVerified({
+    email: 'owner-free@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'Free Access Apparel'
+  });
+  const ws = owner.workspaceId;
+  const admin = await seededPlatformAdmin();
+  const subscription = await getSystemPrisma().subscription.findFirstOrThrow({ where: { workspaceId: ws } });
+
+  // Expire the trial: the workspace becomes read-only for its owner.
+  await getSystemPrisma().subscription.update({
+    where: { id: subscription.id },
+    data: { status: 'TRIALING', trialEnd: new Date('2026-11-01T00:00:00.000Z') }
+  });
+  const expiredAccess = await getWorkspaceAccess(owner.userId, ws);
+  assert.ok(expiredAccess);
+  assert.equal(expiredAccess.entitlement.access.subscriptionStatus, 'EXPIRED');
+  assert.equal(expiredAccess.entitlement.access.writes, false);
+
+  const granted = await grantWorkspaceFreeAccess(admin.id, ws, new Date('2027-03-01T10:00:00.000Z'));
+  assert.equal(granted.changed, true);
+  assert.equal(granted.status, 'ACTIVE');
+  assert.equal(granted.freeAccess, true);
+  assert.equal(granted.trialEnd, null);
+  assert.equal(granted.currentPeriodEnd, null);
+
+  const updated = await getSystemPrisma().subscription.findUniqueOrThrow({ where: { id: subscription.id } });
+  assert.equal(updated.status, 'ACTIVE');
+  assert.equal(updated.trialEnd, null);
+  assert.equal(updated.currentPeriodEnd, null);
+  assert.equal(updated.autoRenew, false);
+  assert.equal(updated.cancelAtPeriodEnd, false);
+
+  const activeAccess = await getWorkspaceAccess(owner.userId, ws);
+  assert.ok(activeAccess);
+  assert.equal(activeAccess.entitlement.access.subscriptionStatus, 'ACTIVE');
+  assert.equal(activeAccess.entitlement.access.writes, true);
+
+  const event = await getSystemPrisma().subscriptionEvent.findFirst({
+    where: { workspaceId: ws, eventType: 'FREE_ACCESS_GRANTED' }
+  });
+  assert.ok(event);
+  assert.equal(event.actorUserId, admin.id);
+  assert.equal(event.fromStatus, 'TRIALING');
+  assert.equal(event.toStatus, 'ACTIVE');
+  const audit = await getSystemPrisma().auditLog.findFirst({
+    where: { workspaceId: ws, action: 'platform.free_access_granted' }
+  });
+  assert.ok(audit);
+  assert.equal(audit.actorType, 'PLATFORM_ADMIN');
+  assert.equal((audit.afterData as Record<string, unknown>).freeAccess, true);
+
+  // Repeating the action is idempotent and writes no duplicate history.
+  const again = await grantWorkspaceFreeAccess(admin.id, ws);
+  assert.equal(again.changed, false);
+  assert.equal(again.freeAccess, true);
+  assert.equal(
+    await getSystemPrisma().subscriptionEvent.count({ where: { workspaceId: ws, eventType: 'FREE_ACCESS_GRANTED' } }),
+    1
+  );
+  assert.equal(
+    await getSystemPrisma().auditLog.count({ where: { workspaceId: ws, action: 'platform.free_access_granted' } }),
+    1
+  );
+
+  // The billing job must not expire a free-access subscription with no period end.
+  const job = await runBillingJob({ workspaceId: ws, now: new Date('2027-06-01T00:00:00.000Z') });
+  assert.equal(job.trialsExpired, 0);
+  const afterJob = await getSystemPrisma().subscription.findUniqueOrThrow({ where: { id: subscription.id } });
+  assert.equal(afterJob.status, 'ACTIVE');
+  assert.equal(afterJob.trialEnd, null);
+  assert.equal(afterJob.currentPeriodEnd, null);
+
+  const overview = await getPlatformWorkspaceOverview(new Date('2027-06-01T00:00:00.000Z'));
+  const row = overview.rows.find((item) => item.workspaceId === ws);
+  assert.ok(row);
+  assert.equal(row.subscription?.freeAccess, true);
+  assert.equal(overview.workspaces.freeAccess >= 1, true);
 });

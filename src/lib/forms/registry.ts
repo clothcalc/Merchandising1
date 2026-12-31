@@ -13,6 +13,11 @@ import {
   transitionInquiryAction,
   updateInquiryAction
 } from '@/app/actions/workflow';
+import {
+  extendWorkspaceTrialAction,
+  grantWorkspaceFreeAccessAction,
+  setWorkspaceTrialEndAction
+} from '@/app/actions/platform';
 
 // Whitelisted form entry points. The browser posts to /api/forms/<name> with the
 // same fields the form would have sent to the React action channel, so the
@@ -55,7 +60,10 @@ export const formHandlers: Record<string, FormHandler> = {
   acceptInvitation: acceptInvitationAction,
   inquiryCreate,
   inquiryUpdate,
-  inquiryTransition
+  inquiryTransition,
+  platformTrialExtend: extendWorkspaceTrialAction,
+  platformTrialEndDate: setWorkspaceTrialEndAction,
+  platformGrantFreeAccess: grantWorkspaceFreeAccessAction
 };
 
 export function formHandlerFor(name: string): FormHandler | undefined {

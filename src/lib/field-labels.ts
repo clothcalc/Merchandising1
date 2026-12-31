@@ -16,7 +16,9 @@ const FIELD_LABELS: Record<string, string> = {
   countryCode: 'Country code',
   timezone: 'Time zone',
   token: 'Link',
-  form: 'Form'
+  form: 'Form',
+  days: 'Trial extension',
+  trialEndDate: 'Trial end date'
 };
 
 export function fieldLabel(field: string): string {

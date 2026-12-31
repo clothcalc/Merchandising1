@@ -1,0 +1,285 @@
+import Link from 'next/link';
+import type { Metadata } from 'next';
+import { requireCurrentSession } from '@/lib/auth/next';
+import { getPlatformActor } from '@/lib/platform/analytics';
+import {
+  getPlatformWorkspaceOverview,
+  type PlatformWorkspaceRow
+} from '@/lib/platform/workspaces';
+import { formatDate } from '@/lib/dates';
+import { PageHeader } from '@/components/app/page-header';
+import { WorkspaceAccessControls } from '@/components/platform/workspace-access-controls';
+
+export const metadata: Metadata = { title: 'Platform workspaces' };
+export const dynamic = 'force-dynamic';
+
+function accessLabel(row: PlatformWorkspaceRow): string {
+  const subscription = row.subscription;
+  if (!subscription) return 'No subscription';
+  if (subscription.freeAccess) return 'Free access';
+  switch (subscription.effectiveStatus) {
+    case 'TRIALING':
+      return 'Trial';
+    case 'ACTIVE':
+      return 'Active';
+    case 'PAST_DUE':
+      return 'Past due';
+    case 'GRACE':
+      return 'Grace period';
+    case 'EXPIRED':
+      return 'Expired';
+    case 'SUSPENDED':
+      return 'Suspended';
+    case 'CANCELLED':
+      return 'Cancelled';
+    default:
+      return String(subscription.effectiveStatus).replace(/_/g, ' ').toLowerCase();
+  }
+}
+
+function statusTone(row: PlatformWorkspaceRow): string {
+  const subscription = row.subscription;
+  if (!subscription) return 'border-line bg-surface2 text-muted';
+  if (
+    subscription.freeAccess ||
+    subscription.effectiveStatus === 'ACTIVE' ||
+    subscription.effectiveStatus === 'TRIALING'
+  ) {
+    return 'border-green/20 bg-greenSoft text-green';
+  }
+  if (
+    subscription.effectiveStatus === 'PAST_DUE' ||
+    subscription.effectiveStatus === 'GRACE' ||
+    subscription.effectiveStatus === 'SUSPENDED'
+  ) {
+    return 'border-amber/25 bg-amberSoft text-[#6E4E14]';
+  }
+  return 'border-red/20 bg-redSoft text-red';
+}
+
+function accessEnd(row: PlatformWorkspaceRow): { label: string; value: string } {
+  const subscription = row.subscription;
+  if (!subscription) return { label: 'Trial ends', value: '—' };
+  if (subscription.trialEnd) return { label: 'Trial ends', value: formatDate(subscription.trialEnd, 'UTC') };
+  if (subscription.currentPeriodEnd) {
+    return { label: 'Period ends', value: formatDate(subscription.currentPeriodEnd, 'UTC') };
+  }
+  return { label: 'Trial ends', value: subscription.freeAccess ? 'No end date' : '—' };
+}
+
+export default async function PlatformWorkspacesPage() {
+  await requireCurrentSession('/platform/workspaces');
+  // Active SUPER_ADMIN assignments only; no tenant data is rendered for other users.
+  let actor;
+  try {
+    actor = await getPlatformActor(['SUPER_ADMIN']);
+  } catch {
+    return (
+      <div className="mx-auto max-w-xl p-8">
+        <div className="gmms-card p-8">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Platform</p>
+          <h1 className="mt-3 font-display text-[1.9rem] font-semibold leading-tight tracking-[-0.02em] text-ink">
+            Super Admin access required
+          </h1>
+          <p className="mt-3 text-sm leading-6 text-muted">
+            Workspace access controls list every account and workspace on the platform, so they are limited to users
+            holding an active Super Admin assignment.
+          </p>
+          <div className="mt-6">
+            <Link href="/workspaces" className="gmms-button">
+              Back to workspaces
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const overview = await getPlatformWorkspaceOverview();
+  const today = overview.generatedAt.toISOString().slice(0, 10);
+
+  const cards = [
+    { label: 'Registered users', value: overview.users.total },
+    { label: 'Verified emails', value: overview.users.verified },
+    { label: 'Unverified emails', value: overview.users.unverified },
+    {
+      label: 'New signups · ' + overview.signupWindowDays + 'd',
+      value: overview.users.newLast30Days,
+      sub: overview.users.newVerifiedLast30Days + ' verified'
+    },
+    { label: 'Company workspaces', value: overview.workspaces.company },
+    { label: 'Personal workspaces', value: overview.workspaces.personal },
+    { label: 'Workspaces on trial', value: overview.workspaces.trialing },
+    { label: 'Free access workspaces', value: overview.workspaces.freeAccess }
+  ];
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6">
+      <PageHeader
+        overline="Platform · Super Admin"
+        title="Workspaces & access"
+        description="Registered accounts, company and personal workspaces, trial dates and manual access controls. Every change is written to the subscription history and audit log."
+        actions={
+          <Link href="/platform/analytics" className="gmms-button-secondary">
+            Subscription analytics
+          </Link>
+        }
+      />
+
+      <section aria-label="Platform totals" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.map((card) => (
+          <div key={card.label} className="gmms-card p-5">
+            <p className="gmms-label">{card.label}</p>
+            <p className="mt-2 font-display text-[2rem] font-semibold leading-none tracking-[-0.03em] text-ink">
+              {card.value}
+            </p>
+            {card.sub ? <p className="mt-2 text-xs text-faint">{card.sub}</p> : null}
+          </div>
+        ))}
+      </section>
+
+      <section aria-label="Workspaces" className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-display text-xl tracking-tight text-ink">
+              {overview.workspaces.total} workspace{overview.workspaces.total === 1 ? '' : 's'}
+            </h2>
+            <p className="mt-1 text-xs text-faint">
+              Newest first. Dates are shown in UTC; trial end dates are inclusive to 23:59 UTC.
+            </p>
+          </div>
+        </div>
+
+        {overview.rows.length === 0 ? (
+          <div className="gmms-card p-6">
+            <p className="text-sm text-muted">No workspaces have been created yet.</p>
+          </div>
+        ) : (
+          <ul className="space-y-5">
+            {overview.rows.map((row) => {
+              const subscription = row.subscription;
+              const end = accessEnd(row);
+              const ownerText = row.ownerName
+                ? row.ownerEmail
+                  ? row.ownerName + ' · ' + row.ownerEmail
+                  : row.ownerName
+                : row.ownerEmail ?? '—';
+              return (
+                <li key={row.workspaceId}>
+                  <article className="gmms-card p-5 sm:p-6">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-display text-xl tracking-tight text-ink">{row.name}</h3>
+                          <span className="rounded-full border border-line bg-surface2 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                            {row.type === 'COMPANY' ? 'Company' : 'Personal'}
+                          </span>
+                          <span className="rounded-full border border-line bg-white/60 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                            {row.mode === 'FACTORY' ? 'Factory' : 'Buying house'}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-xs text-faint">
+                          Created {formatDate(row.createdAt, 'UTC')}
+                          {row.countryCode ? ' · ' + row.countryCode : ''}
+                          {row.subscription
+                            ? ' · ' + row.subscription.planName + ' v' + row.subscription.planVersionNo
+                            : ' · no plan'}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={
+                            'rounded-full border px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] ' +
+                            statusTone(row)
+                          }
+                        >
+                          {accessLabel(row)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="rounded-md border border-line bg-white/50 px-3 py-2.5">
+                        <dt className="gmms-label">{end.label}</dt>
+                        <dd className="mt-1 text-sm font-semibold text-ink">{end.value}</dd>
+                      </div>
+                      <div className="rounded-md border border-line bg-white/50 px-3 py-2.5">
+                        <dt className="gmms-label">Members</dt>
+                        <dd className="mt-1 text-sm font-semibold text-ink">
+                          {row.memberCount} active
+                        </dd>
+                      </div>
+                      <div className="rounded-md border border-line bg-white/50 px-3 py-2.5">
+                        <dt className="gmms-label">Seats</dt>
+                        <dd className="mt-1 text-sm font-semibold text-ink">
+                          {subscription
+                            ? subscription.assignedSeats + ' assigned of ' + subscription.seatQuantity
+                            : '—'}
+                        </dd>
+                      </div>
+                      <div className="rounded-md border border-line bg-white/50 px-3 py-2.5">
+                        <dt className="gmms-label">Owner</dt>
+                        <dd className="mt-1 break-words text-sm font-semibold text-ink">{ownerText}</dd>
+                      </div>
+                    </dl>
+
+                    {subscription ? (
+                      <div className="mt-5 border-t border-line pt-4">
+                        <WorkspaceAccessControls
+                          workspaceId={row.workspaceId}
+                          workspaceName={row.name}
+                          today={today}
+                          isFreeAccess={subscription.freeAccess}
+                        />
+                      </div>
+                    ) : (
+                      <p className="mt-5 border-t border-line pt-4 text-xs leading-5 text-muted">
+                        This workspace has no subscription record, so trial controls are unavailable.
+                      </p>
+                    )}
+                  </article>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="gmms-card p-5">
+        <h2 className="font-display text-lg tracking-tight text-ink">How access changes work</h2>
+        <ul className="mt-3 space-y-1.5 text-xs leading-5 text-muted">
+          <li className="flex gap-2">
+            <span aria-hidden="true" className="text-faint">—</span>
+            <span>
+              Extending a trial adds days to a still-active trial end date, or to today when the trial has already
+              ended, and returns the subscription to Trial.
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span aria-hidden="true" className="text-faint">—</span>
+            <span>
+              A custom end date must be today or later and within ten years; it ends at 23:59 UTC on the chosen date.
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span aria-hidden="true" className="text-faint">—</span>
+            <span>
+              Grant free access sets the subscription active with no trial or period end date. It does not create
+              invoices or change the plan price.
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span aria-hidden="true" className="text-faint">—</span>
+            <span>
+              Each change records a SubscriptionEvent and an AuditLog entry with actorType PLATFORM_ADMIN and the
+              Super Admin user id.
+            </span>
+          </li>
+        </ul>
+        <p className="mt-3 text-[11px] text-faint">
+          Signed in as {actor.email} · generated {overview.generatedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC
+        </p>
+      </section>
+    </div>
+  );
+}
