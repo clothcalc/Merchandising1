@@ -7,9 +7,15 @@ import { getCurrentSession } from '@/lib/auth/next';
 import { formatDate } from '@/lib/dates';
 import {
   extendWorkspaceTrial,
+  grantPlatformStaffRole,
   grantWorkspaceFreeAccess,
-  setWorkspaceTrialEnd
+  revokePlatformStaffRole,
+  setPlatformUserActive,
+  setPlatformWorkspaceStatus,
+  setWorkspaceTrialEnd,
+  type PlatformStaffChange
 } from '@/lib/platform/workspaces';
+import type { PlatformRole } from 'gmms-prisma-sqlite';
 
 function text(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -23,6 +29,7 @@ function authState(): ActionState {
 function revalidatePlatformViews(workspaceId: string): void {
   revalidatePath('/platform/workspaces');
   revalidatePath('/platform/analytics');
+  revalidatePath('/platform/staff');
   revalidatePath('/app/' + workspaceId, 'layout');
 }
 
@@ -93,6 +100,131 @@ export async function grantWorkspaceFreeAccessAction(
         ? 'Free access granted — ' + result.workspaceName + ' is active with no end date.'
         : result.workspaceName + ' already has free access.'
     };
+  } catch (error) {
+    return toActionState(error);
+  }
+}
+
+export async function setPlatformWorkspaceStatusAction(
+  _previous: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const session = await getCurrentSession();
+  if (!session) return authState();
+  try {
+    const raw = text(formData, 'status').trim().toUpperCase();
+    if (raw !== 'ACTIVE' && raw !== 'SUSPENDED' && raw !== 'CLOSED') {
+      return {
+        status: 'error',
+        message: 'Workspace status: Choose active, suspended or closed.',
+        code: 'VALIDATION_ERROR',
+        fieldErrors: { status: 'Choose active, suspended or closed.' }
+      };
+    }
+    const result = await setPlatformWorkspaceStatus(session.userId, text(formData, 'workspaceId').trim(), {
+      status: raw
+    });
+    revalidatePlatformViews(result.workspaceId);
+    const label = result.status === 'ACTIVE' ? 'reactivated' : result.status === 'SUSPENDED' ? 'suspended' : 'closed';
+    return {
+      status: 'success',
+      message: result.changed
+        ? 'Workspace ' +
+          result.workspaceName +
+          ' ' +
+          label +
+          '. All of its members are blocked from access until it is reactivated.'
+        : result.workspaceName + ' is already ' + result.status.toLowerCase() + '.'
+    };
+  } catch (error) {
+    return toActionState(error);
+  }
+}
+
+export async function setPlatformUserActiveAction(
+  _previous: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const session = await getCurrentSession();
+  if (!session) return authState();
+  try {
+    const active = text(formData, 'active').trim().toLowerCase() === 'true';
+    const result = await setPlatformUserActive(session.userId, text(formData, 'userId').trim(), { active });
+    revalidatePath('/platform/workspaces');
+    revalidatePath('/platform/analytics');
+    revalidatePath('/platform/staff');
+    return {
+      status: 'success',
+      message: result.changed
+        ? result.isActive
+          ? 'User reactivated — ' + result.name + ' (' + result.email + ') can sign in again.'
+          : 'User deactivated — ' +
+            result.name +
+            ' (' +
+            result.email +
+            ') can no longer sign in; ' +
+            result.revokedSessions +
+            ' session' +
+            (result.revokedSessions === 1 ? '' : 's') +
+            ' revoked.'
+        : result.name + ' is already ' + (result.isActive ? 'active' : 'deactivated') + '.'
+    };
+  } catch (error) {
+    return toActionState(error);
+  }
+}
+
+function staffRoleFromForm(formData: FormData): PlatformRole {
+  const raw = text(formData, 'role').trim().toUpperCase();
+  return raw === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'SUPPORT_ADMIN';
+}
+
+function staffMessage(result: PlatformStaffChange, granted: boolean): string {
+  const roleLabel = result.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Support Admin';
+  return granted
+    ? result.changed
+      ? 'Granted ' + roleLabel + ' to ' + result.name + ' (' + result.email + ').'
+      : result.name + ' already has ' + roleLabel + '.'
+    : result.changed
+      ? 'Revoked ' + roleLabel + ' from ' + result.name + ' (' + result.email + ').'
+      : result.name + ' does not have ' + roleLabel + '.';
+}
+
+export async function grantPlatformStaffRoleAction(
+  _previous: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const session = await getCurrentSession();
+  if (!session) return authState();
+  try {
+    const result = await grantPlatformStaffRole(session.userId, {
+      email: text(formData, 'email'),
+      role: staffRoleFromForm(formData)
+    });
+    revalidatePath('/platform/staff');
+    revalidatePath('/platform/workspaces');
+    revalidatePath('/platform/analytics');
+    return { status: 'success', message: staffMessage(result, true) };
+  } catch (error) {
+    return toActionState(error);
+  }
+}
+
+export async function revokePlatformStaffRoleAction(
+  _previous: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const session = await getCurrentSession();
+  if (!session) return authState();
+  try {
+    const result = await revokePlatformStaffRole(session.userId, {
+      userId: text(formData, 'userId').trim(),
+      role: staffRoleFromForm(formData)
+    });
+    revalidatePath('/platform/staff');
+    revalidatePath('/platform/workspaces');
+    revalidatePath('/platform/analytics');
+    return { status: 'success', message: staffMessage(result, false) };
   } catch (error) {
     return toActionState(error);
   }

@@ -15,7 +15,11 @@ import {
 } from '@/app/actions/workflow';
 import {
   extendWorkspaceTrialAction,
+  grantPlatformStaffRoleAction,
   grantWorkspaceFreeAccessAction,
+  revokePlatformStaffRoleAction,
+  setPlatformUserActiveAction,
+  setPlatformWorkspaceStatusAction,
   setWorkspaceTrialEndAction
 } from '@/app/actions/platform';
 
@@ -63,7 +67,11 @@ export const formHandlers: Record<string, FormHandler> = {
   inquiryTransition,
   platformTrialExtend: extendWorkspaceTrialAction,
   platformTrialEndDate: setWorkspaceTrialEndAction,
-  platformGrantFreeAccess: grantWorkspaceFreeAccessAction
+  platformGrantFreeAccess: grantWorkspaceFreeAccessAction,
+  platformWorkspaceStatus: setPlatformWorkspaceStatusAction,
+  platformUserActive: setPlatformUserActiveAction,
+  platformStaffGrant: grantPlatformStaffRoleAction,
+  platformStaffRevoke: revokePlatformStaffRoleAction
 };
 
 export function formHandlerFor(name: string): FormHandler | undefined {

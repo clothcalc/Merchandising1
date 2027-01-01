@@ -7,18 +7,26 @@ import { describeFieldErrors } from '@/lib/field-labels';
 
 const PRESET_DAYS = [7, 14, 30] as const;
 
-type PlatformEndpoint = 'platformTrialExtend' | 'platformTrialEndDate' | 'platformGrantFreeAccess';
+type PlatformEndpoint =
+  | 'platformTrialExtend'
+  | 'platformTrialEndDate'
+  | 'platformGrantFreeAccess'
+  | 'platformWorkspaceStatus';
 
 export function WorkspaceAccessControls({
   workspaceId,
   workspaceName,
   today,
-  isFreeAccess
+  isFreeAccess,
+  workspaceStatus = 'ACTIVE',
+  canManageAccess = true
 }: {
   workspaceId: string;
   workspaceName: string;
   today: string;
   isFreeAccess: boolean;
+  workspaceStatus?: 'ACTIVE' | 'SUSPENDED' | 'CLOSED';
+  canManageAccess?: boolean;
 }) {
   const router = useRouter();
   const [pendingKey, setPendingKey] = useState<string | null>(null);
@@ -56,11 +64,13 @@ export function WorkspaceAccessControls({
 
   const errorText = state.status === 'error' ? describeFieldErrors(state.fieldErrors) ?? state.message : undefined;
   const dateError = state.fieldErrors?.trialEndDate;
+  if (!canManageAccess) return null;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="gmms-label">Extend trial</span>
+    <div className="space-y-5">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="gmms-label">Extend trial</span>
         {PRESET_DAYS.map((days) => {
           const key = 'extend-' + days;
           const busy = pendingKey === key;
@@ -168,6 +178,65 @@ export function WorkspaceAccessControls({
         <span className="text-xs leading-5 text-faint">
           Free access sets the subscription active with no end date. Extending or dating the trial returns it to
           TRIALING.
+        </span>
+      </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+        <span className="gmms-label">Workspace access</span>
+        {workspaceStatus === 'ACTIVE' ? (
+          <>
+            <button
+              type="button"
+              className="gmms-button-secondary gmms-button-small"
+              disabled={pendingKey !== null}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    'Suspend ' +
+                      workspaceName +
+                      '? Every member is blocked and signed out until the workspace is reactivated.'
+                  )
+                ) {
+                  return;
+                }
+                submit('platformWorkspaceStatus', { status: 'SUSPENDED' }, 'ws-suspend');
+              }}
+            >
+              {pendingKey === 'ws-suspend' ? 'Suspending…' : 'Suspend workspace'}
+            </button>
+            <button
+              type="button"
+              className="gmms-button-secondary gmms-button-small"
+              disabled={pendingKey !== null}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    'Close ' +
+                      workspaceName +
+                      '? Every member is blocked and signed out. Data is kept and a Super Admin can reactivate it.'
+                  )
+                ) {
+                  return;
+                }
+                submit('platformWorkspaceStatus', { status: 'CLOSED' }, 'ws-close');
+              }}
+            >
+              {pendingKey === 'ws-close' ? 'Closing…' : 'Close workspace'}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="gmms-button-secondary gmms-button-small"
+            disabled={pendingKey !== null}
+            onClick={() => submit('platformWorkspaceStatus', { status: 'ACTIVE' }, 'ws-reactivate')}
+          >
+            {pendingKey === 'ws-reactivate' ? 'Reactivating…' : 'Reactivate workspace'}
+          </button>
+        )}
+        <span className="text-xs leading-5 text-faint">
+          Suspending or closing blocks every member and signs out their sessions; records are kept.
         </span>
       </div>
 

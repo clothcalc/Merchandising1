@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { isPlatformAdmin } from '@/lib/platform/analytics';
 
 export const metadata: Metadata = { title: 'Platform' };
 
@@ -8,7 +9,15 @@ export const metadata: Metadata = { title: 'Platform' };
  * /app/[workspaceId] so Super Admin tooling never renders inside a tenant's
  * workspace chrome.
  */
-export default function PlatformLayout({ children }: { children: React.ReactNode }) {
+export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
+  let superAdmin = false;
+  try {
+    const { requireCurrentSession } = await import('@/lib/auth/next');
+    const session = await requireCurrentSession('/platform');
+    superAdmin = await isPlatformAdmin(session.userId);
+  } catch {
+    superAdmin = false;
+  }
   return (
     <div className="min-h-screen bg-paper">
       <header className="border-b border-line bg-paper/90">
@@ -24,6 +33,11 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
               <Link href="/platform/workspaces" className="hover:text-ink">
                 Workspaces
               </Link>
+              {superAdmin ? (
+                <Link href="/platform/staff" className="hover:text-ink">
+                  Staff
+                </Link>
+              ) : null}
             </nav>
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-faint">Super Admin</span>
           </div>

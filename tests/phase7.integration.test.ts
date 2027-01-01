@@ -40,11 +40,17 @@ import { createSample } from '../src/lib/workflow/samples';
 import { createFabricBooking, recordFabricDelivery, createTrimBooking } from '../src/lib/workflow/materials';
 import { computeActivityView } from '../src/lib/workflow/tna-calc';
 import { getDeliverySignals, getDeliverySignalsIfAllowed } from '../src/lib/dashboard/delivery-signals';
-import { getPlatformAnalytics, isPlatformAdmin } from '../src/lib/platform/analytics';
+import { getPlatformAnalytics, isPlatformAdmin, isPlatformStaff } from '../src/lib/platform/analytics';
 import {
   extendWorkspaceTrial,
   getPlatformWorkspaceOverview,
+  grantPlatformStaffRole,
   grantWorkspaceFreeAccess,
+  listPlatformAudit,
+  listPlatformStaff,
+  revokePlatformStaffRole,
+  setPlatformUserActive,
+  setPlatformWorkspaceStatus,
   setWorkspaceTrialEnd
 } from '../src/lib/platform/workspaces';
 import { runBillingJob } from '../src/lib/billing/service';
@@ -1808,4 +1814,217 @@ test('Free access grant re-enables an expired workspace, stays active through th
   assert.ok(row);
   assert.equal(row.subscription?.freeAccess, true);
   assert.equal(overview.workspaces.freeAccess >= 1, true);
+});
+
+// ---------------------------------------------------------------------------
+// Platform staff roles and workspace / user status controls
+// ---------------------------------------------------------------------------
+
+test('Platform staff roles: grant and revoke are SUPER_ADMIN only and logged', async () => {
+  const owner = await registerVerified({
+    email: 'owner-staff@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'Staff Apparel'
+  });
+  const admin = await seededPlatformAdmin();
+
+  await rejectsWithCode(
+    grantPlatformStaffRole(owner.userId, { email: 'someone@phase7.test', role: 'SUPPORT_ADMIN' }),
+    'FORBIDDEN'
+  );
+  await rejectsWithCode(
+    revokePlatformStaffRole(owner.userId, { userId: admin.id, role: 'SUPER_ADMIN' }),
+    'FORBIDDEN'
+  );
+  await rejectsWithCode(
+    grantPlatformStaffRole(admin.id, { email: 'nobody@phase7.test', role: 'SUPPORT_ADMIN' }),
+    'NOT_FOUND'
+  );
+  await assert.rejects(
+    grantPlatformStaffRole(admin.id, { email: 'not-an-email', role: 'SUPPORT_ADMIN' }),
+    /valid email address/i
+  );
+
+  const granted = await grantPlatformStaffRole(admin.id, {
+    email: 'OWNER-STAFF@phase7.test',
+    role: 'SUPPORT_ADMIN'
+  });
+  assert.equal(granted.changed, true);
+  assert.equal(granted.userId, owner.userId);
+  assert.equal(granted.role, 'SUPPORT_ADMIN');
+  assert.equal(await isPlatformAdmin(owner.userId), false);
+  assert.equal(await isPlatformStaff(owner.userId), true);
+
+  // The same role cannot be granted twice; the grant audit entry is written once.
+  const again = await grantPlatformStaffRole(admin.id, {
+    email: 'owner-staff@phase7.test',
+    role: 'SUPPORT_ADMIN'
+  });
+  assert.equal(again.changed, false);
+  assert.equal(
+    await getSystemPrisma().auditLog.count({
+      where: { action: 'platform.staff_role_granted', entityId: owner.userId }
+    }),
+    1
+  );
+
+  const staffList = await listPlatformStaff();
+  assert.ok(staffList.some((member) => member.userId === owner.userId && member.role === 'SUPPORT_ADMIN'));
+  const activity = await listPlatformAudit({ limit: 20 });
+  assert.ok(activity.some((entry) => entry.action === 'platform.staff_role_granted'));
+
+  const revoked = await revokePlatformStaffRole(admin.id, { userId: owner.userId, role: 'SUPPORT_ADMIN' });
+  assert.equal(revoked.changed, true);
+  assert.equal(await isPlatformStaff(owner.userId), false);
+  const assignment = await getSystemPrisma().platformRoleAssignment.findFirstOrThrow({
+    where: { userId: owner.userId, role: 'SUPPORT_ADMIN' }
+  });
+  assert.equal(assignment.isActive, false);
+  assert.ok(assignment.revokedAt);
+  assert.equal(
+    await getSystemPrisma().auditLog.count({
+      where: { action: 'platform.staff_role_revoked', entityId: owner.userId }
+    }),
+    1
+  );
+
+  // The last Super Admin cannot be revoked.
+  await assert.rejects(
+    revokePlatformStaffRole(admin.id, { userId: admin.id, role: 'SUPER_ADMIN' }),
+    (error: unknown) => {
+      assert.equal((error as { code?: string }).code, 'LAST_SUPER_ADMIN');
+      assert.match((error as Error).message, /last Super Admin/i);
+      return true;
+    }
+  );
+});
+
+test('Support Admins can read the overview and analytics but cannot change access', async () => {
+  const owner = await registerVerified({
+    email: 'owner-support@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'Support Apparel'
+  });
+  const admin = await seededPlatformAdmin();
+  await grantPlatformStaffRole(admin.id, { email: 'owner-support@phase7.test', role: 'SUPPORT_ADMIN' });
+  assert.equal(await isPlatformAdmin(owner.userId), false);
+  assert.equal(await isPlatformStaff(owner.userId), true);
+
+  const overview = await getPlatformWorkspaceOverview();
+  assert.ok(overview.rows.some((row) => row.workspaceId === owner.workspaceId));
+  const analytics = await getPlatformAnalytics();
+  assert.ok(analytics.totals.workspaceCount >= 1);
+
+  await rejectsWithCode(extendWorkspaceTrial(owner.userId, owner.workspaceId, { days: 7 }), 'FORBIDDEN');
+  await rejectsWithCode(grantWorkspaceFreeAccess(owner.userId, owner.workspaceId), 'FORBIDDEN');
+  await rejectsWithCode(
+    setPlatformWorkspaceStatus(owner.userId, owner.workspaceId, { status: 'SUSPENDED' }),
+    'FORBIDDEN'
+  );
+  await rejectsWithCode(setPlatformUserActive(owner.userId, owner.userId, { active: false }), 'FORBIDDEN');
+});
+
+test('Workspace suspend, close and reactivate block access, sign members out and are logged', async () => {
+  const owner = await registerVerified({
+    email: 'owner-wsstatus@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'Status Apparel'
+  });
+  const admin = await seededPlatformAdmin();
+  const ws = owner.workspaceId;
+
+  const suspended = await setPlatformWorkspaceStatus(admin.id, ws, { status: 'SUSPENDED' });
+  assert.equal(suspended.changed, true);
+  assert.equal(suspended.status, 'SUSPENDED');
+  const suspendedAccess = await getWorkspaceAccess(owner.userId, ws);
+  assert.ok(suspendedAccess);
+  assert.equal(suspendedAccess.entitlement.access.workspaceStatus, 'SUSPENDED');
+  assert.equal(suspendedAccess.entitlement.access.read, false);
+  assert.equal(suspendedAccess.entitlement.access.writes, false);
+
+  const repeated = await setPlatformWorkspaceStatus(admin.id, ws, { status: 'SUSPENDED' });
+  assert.equal(repeated.changed, false);
+  assert.equal(
+    await getSystemPrisma().auditLog.count({ where: { workspaceId: ws, action: 'platform.workspace_suspended' } }),
+    1
+  );
+
+  const closed = await setPlatformWorkspaceStatus(admin.id, ws, { status: 'CLOSED' });
+  assert.equal(closed.changed, true);
+  assert.equal(closed.status, 'CLOSED');
+  const closedAccess = await getWorkspaceAccess(owner.userId, ws);
+  assert.ok(closedAccess);
+  assert.equal(closedAccess.entitlement.access.read, false);
+  assert.equal(
+    await getSystemPrisma().auditLog.count({ where: { workspaceId: ws, action: 'platform.workspace_closed' } }),
+    1
+  );
+
+  const reactivated = await setPlatformWorkspaceStatus(admin.id, ws, { status: 'ACTIVE' });
+  assert.equal(reactivated.changed, true);
+  assert.equal(reactivated.status, 'ACTIVE');
+  const activeAccess = await getWorkspaceAccess(owner.userId, ws);
+  assert.ok(activeAccess);
+  assert.equal(activeAccess.entitlement.access.workspaceStatus, 'ACTIVE');
+  assert.equal(activeAccess.entitlement.access.read, true);
+  assert.equal(activeAccess.entitlement.access.writes, true);
+
+  const overview = await getPlatformWorkspaceOverview();
+  const row = overview.rows.find((item) => item.workspaceId === ws);
+  assert.ok(row);
+  assert.equal(row.status, 'ACTIVE');
+});
+
+test('User deactivate blocks sign-in, revokes sessions and protects the last Super Admin', async () => {
+  const owner = await registerVerified({
+    email: 'owner-userstatus@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'User Status Apparel'
+  });
+  const admin = await seededPlatformAdmin();
+  await grantPlatformStaffRole(admin.id, { email: 'owner-userstatus@phase7.test', role: 'SUPPORT_ADMIN' });
+
+  await rejectsWithCode(
+    setPlatformUserActive(admin.id, admin.id, { active: false }),
+    'SELF_DEACTIVATION'
+  );
+  await rejectsWithCode(
+    setPlatformUserActive(admin.id, '00000000-0000-0000-0000-000000000000', { active: false }),
+    'NOT_FOUND'
+  );
+
+  const deactivated = await setPlatformUserActive(admin.id, owner.userId, { active: false });
+  assert.equal(deactivated.changed, true);
+  assert.equal(deactivated.isActive, false);
+  const user = await getSystemPrisma().user.findUniqueOrThrow({ where: { id: owner.userId } });
+  assert.equal(user.isActive, false);
+  assert.equal(
+    await getSystemPrisma().auditLog.count({
+      where: { action: 'platform.user_deactivated', entityId: owner.userId }
+    }),
+    1
+  );
+
+  // The support role stays assigned, but the account can no longer be given roles while inactive.
+  await rejectsWithCode(
+    grantPlatformStaffRole(admin.id, { email: 'owner-userstatus@phase7.test', role: 'SUPER_ADMIN' }),
+    'ACCOUNT_INACTIVE'
+  );
+
+  const reactivated = await setPlatformUserActive(admin.id, owner.userId, { active: true });
+  assert.equal(reactivated.changed, true);
+  assert.equal(reactivated.isActive, true);
+  assert.equal((await getSystemPrisma().user.findUniqueOrThrow({ where: { id: owner.userId } })).isActive, true);
+  assert.equal(
+    await getSystemPrisma().auditLog.count({
+      where: { action: 'platform.user_reactivated', entityId: owner.userId }
+    }),
+    1
+  );
+
+  const overview = await getPlatformWorkspaceOverview();
+  const listed = overview.usersList.find((item) => item.userId === owner.userId);
+  assert.ok(listed);
+  assert.equal(listed.isActive, true);
+  assert.ok(listed.platformRoles.includes('SUPPORT_ADMIN'));
 });

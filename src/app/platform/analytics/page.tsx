@@ -21,7 +21,7 @@ export default async function PlatformAnalyticsPage() {
   // SUPER_ADMIN assignment, so no Marcus data leaks to other signed-in users.
   let actor;
   try {
-    actor = await getPlatformActor(['SUPER_ADMIN']);
+    actor = await getPlatformActor(['SUPER_ADMIN', 'SUPPORT_ADMIN']);
   } catch {
     return (
       <div className="mx-auto max-w-xl p-8">

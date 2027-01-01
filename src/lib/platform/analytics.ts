@@ -22,9 +22,13 @@ export async function getPlatformActor(roles: PlatformRole[] = ['SUPER_ADMIN']):
   const session = await requireCurrentSession('/platform/analytics');
   const assignments = await getSystemPrisma().platformRoleAssignment.findMany({
     where: { userId: session.userId, isActive: true, revokedAt: null, role: { in: roles } },
-    orderBy: { role: 'desc' }
+    select: { role: true }
   });
-  const assignment = assignments[0];
+  // A user holding both roles acts with the stronger SUPER_ADMIN assignment.
+  const assignment =
+    assignments.find((row) => row.role === 'SUPER_ADMIN') ??
+    assignments.find((row) => row.role === 'SUPPORT_ADMIN') ??
+    assignments[0];
   if (!assignment) {
     throw new PermissionError('You do not have access to platform analytics.');
   }
@@ -39,6 +43,13 @@ export async function getPlatformActor(roles: PlatformRole[] = ['SUPER_ADMIN']):
 export async function isPlatformAdmin(userId: string): Promise<boolean> {
   const count = await getSystemPrisma().platformRoleAssignment.count({
     where: { userId, isActive: true, revokedAt: null, role: 'SUPER_ADMIN' }
+  });
+  return count > 0;
+}
+
+export async function isPlatformStaff(userId: string): Promise<boolean> {
+  const count = await getSystemPrisma().platformRoleAssignment.count({
+    where: { userId, isActive: true, revokedAt: null, role: { in: ['SUPER_ADMIN', 'SUPPORT_ADMIN'] } }
   });
   return count > 0;
 }

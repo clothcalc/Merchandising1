@@ -18,7 +18,9 @@ const FIELD_LABELS: Record<string, string> = {
   token: 'Link',
   form: 'Form',
   days: 'Trial extension',
-  trialEndDate: 'Trial end date'
+  trialEndDate: 'Trial end date',
+  role: 'Platform role',
+  status: 'Workspace status'
 };
 
 export function fieldLabel(field: string): string {

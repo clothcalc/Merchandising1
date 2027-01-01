@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { requireCurrentSession } from '@/lib/auth/next';
 import { getUserWorkspaces } from '@/lib/auth/access';
-import { isPlatformAdmin } from '@/lib/platform/analytics';
+import { isPlatformAdmin, isPlatformStaff } from '@/lib/platform/analytics';
 import { WorkspaceHeader } from '@/components/app/workspace-header';
 
 export const metadata: Metadata = { title: 'Workspaces' };
@@ -12,9 +12,10 @@ const modeLabel: Record<string, string> = { FACTORY: 'Factory merchandising', BU
 
 export default async function WorkspacesPage() {
   const session = await requireCurrentSession('/workspaces');
-  const [workspaces, platformAdmin] = await Promise.all([
+  const [workspaces, platformAdmin, platformStaff] = await Promise.all([
     getUserWorkspaces(session.userId),
-    isPlatformAdmin(session.userId)
+    isPlatformAdmin(session.userId),
+    isPlatformStaff(session.userId)
   ]);
   const ordered = [...workspaces].sort((a, b) => (a.type === b.type ? 0 : a.type === 'COMPANY' ? -1 : 1));
   return (
@@ -29,9 +30,11 @@ export default async function WorkspacesPage() {
           </div>
           <Link href="/workspaces/new" className="gmms-button">Create company workspace</Link>
         </div>
-        {platformAdmin ? (
+        {platformStaff ? (
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-white/50 px-4 py-3 text-sm">
-            <span className="text-muted">You have Super Admin access.</span>
+            <span className="text-muted">
+              You have {platformAdmin ? 'Super Admin' : 'Support Admin'} access.
+            </span>
             <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <Link href="/platform/workspaces" className="font-semibold text-ink underline-offset-4 hover:underline">
                 Workspaces &amp; access
@@ -39,6 +42,11 @@ export default async function WorkspacesPage() {
               <Link href="/platform/analytics" className="font-semibold text-ink underline-offset-4 hover:underline">
                 Subscription analytics
               </Link>
+              {platformAdmin ? (
+                <Link href="/platform/staff" className="font-semibold text-ink underline-offset-4 hover:underline">
+                  Platform staff
+                </Link>
+              ) : null}
             </span>
           </div>
         ) : null}

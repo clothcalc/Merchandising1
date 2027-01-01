@@ -7,8 +7,10 @@ import {
   type PlatformWorkspaceRow
 } from '@/lib/platform/workspaces';
 import { formatDate } from '@/lib/dates';
+import { listPlatformAudit } from '@/lib/platform/workspaces';
 import { PageHeader } from '@/components/app/page-header';
 import { WorkspaceAccessControls } from '@/components/platform/workspace-access-controls';
+import { UserActiveButton } from '@/components/platform/user-active-button';
 
 export const metadata: Metadata = { title: 'Platform workspaces' };
 export const dynamic = 'force-dynamic';
@@ -69,21 +71,22 @@ function accessEnd(row: PlatformWorkspaceRow): { label: string; value: string } 
 
 export default async function PlatformWorkspacesPage() {
   await requireCurrentSession('/platform/workspaces');
-  // Active SUPER_ADMIN assignments only; no tenant data is rendered for other users.
+  // Support Admins can view the workspace list and analytics; every change
+  // still requires an active SUPER_ADMIN assignment.
   let actor;
   try {
-    actor = await getPlatformActor(['SUPER_ADMIN']);
+    actor = await getPlatformActor(['SUPER_ADMIN', 'SUPPORT_ADMIN']);
   } catch {
     return (
       <div className="mx-auto max-w-xl p-8">
         <div className="gmms-card p-8">
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Platform</p>
           <h1 className="mt-3 font-display text-[1.9rem] font-semibold leading-tight tracking-[-0.02em] text-ink">
-            Super Admin access required
+            Platform access required
           </h1>
           <p className="mt-3 text-sm leading-6 text-muted">
             Workspace access controls list every account and workspace on the platform, so they are limited to users
-            holding an active Super Admin assignment.
+            holding an active Super Admin or Support Admin assignment.
           </p>
           <div className="mt-6">
             <Link href="/workspaces" className="gmms-button">
@@ -94,8 +97,10 @@ export default async function PlatformWorkspacesPage() {
       </div>
     );
   }
+  const isSuperAdmin = actor.role === 'SUPER_ADMIN';
 
   const overview = await getPlatformWorkspaceOverview();
+  const platformAudit = await listPlatformAudit({ limit: 30 });
   const today = overview.generatedAt.toISOString().slice(0, 10);
 
   const cards = [
@@ -110,19 +115,27 @@ export default async function PlatformWorkspacesPage() {
     { label: 'Company workspaces', value: overview.workspaces.company },
     { label: 'Personal workspaces', value: overview.workspaces.personal },
     { label: 'Workspaces on trial', value: overview.workspaces.trialing },
-    { label: 'Free access workspaces', value: overview.workspaces.freeAccess }
+    { label: 'Free access workspaces', value: overview.workspaces.freeAccess },
+    { label: 'Suspended / closed', value: overview.workspaces.suspended + overview.workspaces.closed }
   ];
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6">
       <PageHeader
-        overline="Platform · Super Admin"
+        overline={'Platform · ' + (isSuperAdmin ? 'Super Admin' : 'Support Admin')}
         title="Workspaces & access"
         description="Registered accounts, company and personal workspaces, trial dates and manual access controls. Every change is written to the subscription history and audit log."
         actions={
-          <Link href="/platform/analytics" className="gmms-button-secondary">
-            Subscription analytics
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {isSuperAdmin ? (
+              <Link href="/platform/staff" className="gmms-button">
+                Platform staff
+              </Link>
+            ) : null}
+            <Link href="/platform/analytics" className="gmms-button-secondary">
+              Subscription analytics
+            </Link>
+          </div>
         }
       />
 
@@ -187,6 +200,11 @@ export default async function PlatformWorkspacesPage() {
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
+                        {row.status !== 'ACTIVE' ? (
+                          <span className="rounded-full border border-red/20 bg-redSoft px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-red">
+                            {row.status === 'CLOSED' ? 'Workspace closed' : 'Workspace suspended'}
+                          </span>
+                        ) : null}
                         <span
                           className={
                             'rounded-full border px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] ' +
@@ -223,18 +241,21 @@ export default async function PlatformWorkspacesPage() {
                       </div>
                     </dl>
 
-                    {subscription ? (
-                      <div className="mt-5 border-t border-line pt-4">
+                    {isSuperAdmin ? (
+                      <div className="mt-4 border-t border-line pt-4">
                         <WorkspaceAccessControls
                           workspaceId={row.workspaceId}
                           workspaceName={row.name}
                           today={today}
-                          isFreeAccess={subscription.freeAccess}
+                          isFreeAccess={subscription?.freeAccess ?? false}
+                          workspaceStatus={row.status}
+                          canManageAccess={isSuperAdmin}
                         />
                       </div>
                     ) : (
                       <p className="mt-5 border-t border-line pt-4 text-xs leading-5 text-muted">
-                        This workspace has no subscription record, so trial controls are unavailable.
+                        Support Admins can view workspace access but cannot change trials, free access or workspace
+                        status. Ask a Super Admin.
                       </p>
                     )}
                   </article>
@@ -242,6 +263,139 @@ export default async function PlatformWorkspacesPage() {
               );
             })}
           </ul>
+        )}
+      </section>
+
+      <section className="gmms-card overflow-hidden" aria-label="Users">
+        <div className="border-b border-line px-5 py-4">
+          <h2 className="font-display text-xl tracking-tight text-ink">
+            Registered users ({overview.usersList.length})
+          </h2>
+          <p className="mt-1 text-xs text-faint">
+            Every account on the platform, newest first. Deactivating signs the user out everywhere and blocks sign-in
+            until reactivated; records are kept.
+          </p>
+        </div>
+        {overview.usersList.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-muted">No registered users yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="gmms-table min-w-[860px]">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Status</th>
+                  <th>Platform role</th>
+                  <th>Joined</th>
+                  <th>Last sign-in</th>
+                  {isSuperAdmin ? <th className="text-right">Access</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {overview.usersList.map((user) => (
+                  <tr key={user.userId}>
+                    <td>
+                      <span className="block text-sm font-medium text-ink">{user.name}</span>
+                      <span className="block text-xs text-muted">{user.email}</span>
+                    </td>
+                    <td>
+                      <span
+                        className={
+                          'rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ' +
+                          (user.isActive
+                            ? 'border-green/20 bg-greenSoft text-green'
+                            : 'border-red/20 bg-redSoft text-red')
+                        }
+                      >
+                        {user.isActive ? 'Active' : 'Deactivated'}
+                      </span>
+                      <span className="mt-1 block text-[10px] text-faint">
+                        {user.emailVerified ? 'Email verified' : 'Email unverified'}
+                      </span>
+                    </td>
+                    <td className="text-xs">
+                      {user.platformRoles.length === 0 ? (
+                        <span className="text-faint">—</span>
+                      ) : (
+                        <span className="flex flex-wrap gap-1">
+                          {user.platformRoles.map((role) => (
+                            <span
+                              key={role}
+                              className="rounded-full border border-blue/20 bg-blueSoft px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-blue"
+                            >
+                              {role === 'SUPER_ADMIN' ? 'Super Admin' : 'Support Admin'}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap text-xs text-muted">{formatDate(user.createdAt, 'UTC')}</td>
+                    <td className="whitespace-nowrap text-xs text-muted">
+                      {user.lastLoginAt ? formatDate(user.lastLoginAt, 'UTC') : '—'}
+                    </td>
+                    {isSuperAdmin ? (
+                      <td className="text-right">
+                        <UserActiveButton
+                          userId={user.userId}
+                          name={user.name}
+                          email={user.email}
+                          isActive={user.isActive}
+                          canDeactivate={user.userId !== actor.userId}
+                        />
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="gmms-card overflow-hidden" aria-label="Platform activity">
+        <div className="border-b border-line px-5 py-4">
+          <h2 className="font-display text-xl tracking-tight text-ink">Platform activity</h2>
+          <p className="mt-1 text-xs text-faint">
+            Recent platform-staff actions across every workspace: trial changes, free access, workspace and user status
+            and staff role changes.
+          </p>
+        </div>
+        {platformAudit.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-muted">No platform activity has been recorded yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="gmms-table min-w-[720px]">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Staff</th>
+                  <th>Action</th>
+                  <th>Workspace</th>
+                </tr>
+              </thead>
+              <tbody>
+                {platformAudit.map((entry) => (
+                  <tr key={entry.id}>
+                    <td className="whitespace-nowrap text-xs text-muted">
+                      {formatDate(entry.createdAt, 'UTC')}
+                    </td>
+                    <td className="text-xs">
+                      <span className="block font-medium text-ink">
+                        {entry.actorName ?? entry.actorType}
+                      </span>
+                      {entry.actorEmail ? (
+                        <span className="block text-faint">{entry.actorEmail}</span>
+                      ) : null}
+                    </td>
+                    <td className="font-mono text-[11px] text-ink2">{entry.action}</td>
+                    <td className="text-xs text-muted">
+                      {entry.workspaceName ?? '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -277,7 +431,8 @@ export default async function PlatformWorkspacesPage() {
           </li>
         </ul>
         <p className="mt-3 text-[11px] text-faint">
-          Signed in as {actor.email} · generated {overview.generatedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC
+          Signed in as {actor.email} ({isSuperAdmin ? 'Super Admin' : 'Support Admin'}) · generated{' '}
+          {overview.generatedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC
         </p>
       </section>
     </div>
