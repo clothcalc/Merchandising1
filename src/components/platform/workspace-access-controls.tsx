@@ -97,14 +97,14 @@ export function WorkspaceAccessControls({
       </div>
 
       <form
-        className="flex flex-wrap items-end gap-x-3 gap-y-2"
+        className="space-y-1.5"
         onSubmit={(event) => {
           event.preventDefault();
           submit('platformTrialEndDate', { trialEndDate }, 'custom');
         }}
       >
-        <div className="w-full max-w-[220px]">
-          <label htmlFor={inputId} className="gmms-label">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <label htmlFor={inputId} className="gmms-label mb-0">
             Set trial end date
           </label>
           <input
@@ -116,33 +116,33 @@ export function WorkspaceAccessControls({
             onChange={(event) => setTrialEndDate(event.target.value)}
             aria-invalid={dateError ? true : undefined}
             aria-describedby={dateError ? inputId + '-error' : inputId + '-hint'}
-            className="gmms-input"
+            className="gmms-input w-full max-w-[190px]"
             required
           />
-          <p id={inputId + '-hint'} className="mt-1 text-[11px] text-faint">
-            Ends 23:59 UTC on that date
-          </p>
-          {dateError ? (
-            <p id={inputId + '-error'} className="mt-1 text-xs font-medium text-red-700">
-              {dateError}
-            </p>
-          ) : null}
+          <button
+            type="submit"
+            className="gmms-button-secondary"
+            disabled={pendingKey !== null || trialEndDate.length === 0}
+            aria-busy={pendingKey === 'custom' || undefined}
+          >
+            {pendingKey === 'custom' ? (
+              <>
+                <span className="gmms-spinner" aria-hidden="true" />
+                <span>Setting…</span>
+              </>
+            ) : (
+              'Set end date'
+            )}
+          </button>
         </div>
-        <button
-          type="submit"
-          className="gmms-button-secondary gmms-button-small"
-          disabled={pendingKey !== null || trialEndDate.length === 0}
-          aria-busy={pendingKey === 'custom' || undefined}
-        >
-          {pendingKey === 'custom' ? (
-            <>
-              <span className="gmms-spinner" aria-hidden="true" />
-              <span>Setting…</span>
-            </>
-          ) : (
-            'Set end date'
-          )}
-        </button>
+        <p id={inputId + '-hint'} className="text-[11px] text-faint">
+          Ends 23:59 UTC on that date
+        </p>
+        {dateError ? (
+          <p id={inputId + '-error'} className="text-xs font-medium text-red-700">
+            {dateError}
+          </p>
+        ) : null}
       </form>
 
       <div className="flex flex-wrap items-center gap-3">
