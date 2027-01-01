@@ -40,12 +40,25 @@ import { createSample } from '../src/lib/workflow/samples';
 import { createFabricBooking, recordFabricDelivery, createTrimBooking } from '../src/lib/workflow/materials';
 import { computeActivityView } from '../src/lib/workflow/tna-calc';
 import { getDeliverySignals, getDeliverySignalsIfAllowed } from '../src/lib/dashboard/delivery-signals';
-import { getPlatformAnalytics, isPlatformAdmin, isPlatformStaff } from '../src/lib/platform/analytics';
 import {
+  getPlatformAnalytics,
+  getPlatformRole,
+  isPlatformAdmin,
+  isPlatformStaff
+} from '../src/lib/platform/analytics';
+import { capabilitiesForRole, roleHasCapability } from '../src/lib/platform/roles';
+import {
+  deleteUserPermanently,
+  deleteWorkspacePermanently,
+  exportPlatformActivity,
   extendWorkspaceTrial,
+  getPlatformActivityFilterOptions,
   getPlatformWorkspaceOverview,
+  getUserDeleteCheck,
+  getWorkspaceDeleteCheck,
   grantPlatformStaffRole,
   grantWorkspaceFreeAccess,
+  listPlatformActivity,
   listPlatformAudit,
   listPlatformStaff,
   revokePlatformStaffRole,
@@ -53,6 +66,8 @@ import {
   setPlatformWorkspaceStatus,
   setWorkspaceTrialEnd
 } from '../src/lib/platform/workspaces';
+import { buildPlatformActivityCsv } from '../src/lib/platform/activity-csv';
+import { writeAudit } from '../src/lib/audit';
 import { runBillingJob } from '../src/lib/billing/service';
 import { REPORT_CATALOG, isReportKey, getReportDefinition } from '../src/lib/reports/catalog';
 import {
@@ -2068,4 +2083,350 @@ test('User deactivate blocks sign-in, revokes sessions and protects the last Sup
   assert.ok(listed);
   assert.equal(listed.isActive, true);
   assert.ok(listed.platformRoles.includes('SUPPORT_ADMIN'));
+});
+
+// ---------------------------------------------------------------------------
+// Moderator role, permanent delete and global activity log
+// ---------------------------------------------------------------------------
+
+test('Moderator role can extend trials and suspend or reactivate workspaces, but not free access, close, users or deletes', async () => {
+  const owner = await registerVerified({
+    email: 'owner-moderator@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'Moderator Apparel'
+  });
+  const admin = await seededPlatformAdmin();
+  const ws = owner.workspaceId;
+
+  assert.equal(roleHasCapability('SUPER_ADMIN', 'DELETE'), true);
+  assert.equal(roleHasCapability('MODERATOR', 'MANAGE_TRIAL'), true);
+  assert.equal(roleHasCapability('MODERATOR', 'MANAGE_WORKSPACE_STATUS'), true);
+  assert.equal(roleHasCapability('MODERATOR', 'GRANT_FREE_ACCESS'), false);
+  assert.equal(roleHasCapability('MODERATOR', 'CLOSE_WORKSPACE'), false);
+  assert.equal(roleHasCapability('MODERATOR', 'MANAGE_USERS'), false);
+  assert.equal(roleHasCapability('MODERATOR', 'DELETE'), false);
+  assert.equal(roleHasCapability('MODERATOR', 'MANAGE_STAFF'), false);
+  assert.equal(roleHasCapability('SUPPORT_ADMIN', 'MANAGE_TRIAL'), false);
+  assert.ok(capabilitiesForRole('MODERATOR').includes('VIEW_ACTIVITY'));
+  assert.ok(capabilitiesForRole('SUPPORT_ADMIN').includes('VIEW_ANALYTICS'));
+
+  const granted = await grantPlatformStaffRole(admin.id, {
+    email: 'owner-moderator@phase7.test',
+    role: 'MODERATOR'
+  });
+  assert.equal(granted.role, 'MODERATOR');
+  assert.equal(await isPlatformAdmin(owner.userId), false);
+  assert.equal(await isPlatformStaff(owner.userId), true);
+  assert.equal(await getPlatformRole(owner.userId), 'MODERATOR');
+
+  const extended = await extendWorkspaceTrial(owner.userId, ws, { days: 7 });
+  assert.equal(extended.changed, true);
+  const dated = await setWorkspaceTrialEnd(owner.userId, ws, { trialEndDate: futureDate(14) });
+  assert.equal(dated.changed, true);
+
+  const suspended = await setPlatformWorkspaceStatus(owner.userId, ws, { status: 'SUSPENDED' });
+  assert.equal(suspended.status, 'SUSPENDED');
+  const active = await setPlatformWorkspaceStatus(owner.userId, ws, { status: 'ACTIVE' });
+  assert.equal(active.status, 'ACTIVE');
+
+  await rejectsWithCode(grantWorkspaceFreeAccess(owner.userId, ws), 'FORBIDDEN');
+  await rejectsWithCode(
+    setPlatformWorkspaceStatus(owner.userId, ws, { status: 'CLOSED', reason: 'Moderator tries to close' }),
+    'FORBIDDEN'
+  );
+  await rejectsWithCode(setPlatformUserActive(owner.userId, owner.userId, { active: false }), 'FORBIDDEN');
+  await rejectsWithCode(deleteWorkspacePermanently(owner.userId, ws), 'FORBIDDEN');
+  await rejectsWithCode(deleteUserPermanently(owner.userId, owner.userId), 'FORBIDDEN');
+  await rejectsWithCode(
+    grantPlatformStaffRole(owner.userId, { email: 'owner-moderator@phase7.test', role: 'SUPPORT_ADMIN' }),
+    'FORBIDDEN'
+  );
+
+  // A Moderator can reactivate a workspace that a Super Admin closed.
+  const closed = await setPlatformWorkspaceStatus(admin.id, ws, {
+    status: 'CLOSED',
+    reason: 'Customer asked to close'
+  });
+  assert.equal(closed.status, 'CLOSED');
+  const reopened = await setPlatformWorkspaceStatus(owner.userId, ws, { status: 'ACTIVE' });
+  assert.equal(reopened.status, 'ACTIVE');
+  const moderatorAudit = await getSystemPrisma().auditLog.findFirst({
+    where: { workspaceId: ws, action: 'platform.trial_extended', actorUserId: owner.userId }
+  });
+  assert.ok(moderatorAudit, 'Moderator action should be attributed to the Moderator user');
+});
+
+test('Permanent workspace delete requires an empty workspace and a Super Admin, and logs the deletion', async () => {
+  const admin = await seededPlatformAdmin();
+
+  const individual = await registerVerified({
+    email: 'owner-delete-empty@phase7.test',
+    accountType: 'INDIVIDUAL'
+  });
+  const emptyWs = individual.workspaceId;
+  const emptyCheck = await getWorkspaceDeleteCheck(emptyWs);
+  assert.equal(emptyCheck.canDelete, true);
+  assert.deepEqual(emptyCheck.blockers, []);
+  assert.equal(emptyCheck.type, 'PERSONAL');
+
+  // Give the workspace some audit history and a live session so deletion detaches and revokes both.
+  await writeAudit(getSystemPrisma(), {
+    workspaceId: emptyWs,
+    actorUserId: individual.userId,
+    actorType: 'USER',
+    action: 'test.workspace_note',
+    entityType: 'WORKSPACE',
+    entityId: emptyWs,
+    afterData: { note: 'before delete' }
+  });
+  await login({ email: 'owner-delete-empty@phase7.test', password: PASSWORD });
+  assert.ok((await getSystemPrisma().session.count({ where: { userId: individual.userId } })) > 0);
+
+  const deleted = await deleteWorkspacePermanently(admin.id, emptyWs);
+  assert.equal(deleted.deleted, true);
+  assert.equal(deleted.workspaceName, emptyCheck.workspaceName);
+  assert.ok(deleted.deletedRows > 0);
+  assert.ok(deleted.deletedTables > 0);
+  assert.equal(await getSystemPrisma().workspace.findUnique({ where: { id: emptyWs } }), null);
+  assert.equal(await getSystemPrisma().workspaceMembership.count({ where: { workspaceId: emptyWs } }), 0);
+  assert.equal(await getSystemPrisma().subscription.count({ where: { workspaceId: emptyWs } }), 0);
+  assert.equal(
+    await getSystemPrisma().session.count({ where: { userId: individual.userId, revokedAt: null } }),
+    0
+  );
+  const deletionAudit = await getSystemPrisma().auditLog.findFirst({
+    where: { action: 'platform.workspace_deleted', entityId: emptyWs }
+  });
+  assert.ok(deletionAudit);
+  assert.equal(deletionAudit.workspaceId, null);
+  assert.equal(deletionAudit.actorUserId, admin.id);
+  assert.equal((deletionAudit.beforeData as Record<string, unknown>).name, emptyCheck.workspaceName);
+  // Prior workspace audit rows stay in the global log with workspace_id NULL.
+  const detached = await getSystemPrisma().auditLog.findFirst({
+    where: { action: 'test.workspace_note', actorUserId: individual.userId }
+  });
+  assert.ok(detached);
+  assert.equal(detached.workspaceId, null);
+
+  // A non-empty workspace is blocked with an explanation naming the records.
+  const company = await registerVerified({
+    email: 'owner-delete-busy@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'Busy Apparel'
+  });
+  await createBuyer(company.userId, company.workspaceId, {
+    code: 'BUY-001',
+    name: 'Busy Buyer',
+    paymentTerms: 'TT 30 days'
+  });
+  const busyCheck = await getWorkspaceDeleteCheck(company.workspaceId);
+  assert.equal(busyCheck.canDelete, false);
+  assert.deepEqual(
+    busyCheck.blockers.map((blocker) => [blocker.table, blocker.count]),
+    [['buyers', 1]]
+  );
+  await assert.rejects(deleteWorkspacePermanently(admin.id, company.workspaceId), (error: unknown) => {
+    assert.equal((error as { code?: string }).code, 'WORKSPACE_NOT_EMPTY');
+    assert.match((error as Error).message, /buyers \(1\)/);
+    assert.match((error as Error).message, /Close it instead/);
+    return true;
+  });
+  assert.ok(await getSystemPrisma().workspace.findUnique({ where: { id: company.workspaceId } }));
+
+  await rejectsWithCode(
+    deleteWorkspacePermanently(admin.id, '00000000-0000-0000-0000-000000000000'),
+    'NOT_FOUND'
+  );
+  await rejectsWithCode(deleteWorkspacePermanently(admin.id, ''), 'NOT_FOUND');
+});
+
+test('Permanent user delete requires a deactivated account with no company memberships or staff role', async () => {
+  const admin = await seededPlatformAdmin();
+
+  // Individual account with an empty personal workspace.
+  const individual = await registerVerified({
+    email: 'owner-delete-user@phase7.test',
+    accountType: 'INDIVIDUAL'
+  });
+  const activeCheck = await getUserDeleteCheck(individual.userId);
+  assert.equal(activeCheck.canDelete, false);
+  assert.ok(activeCheck.blockers.some((blocker) => /Deactivate the account first/.test(blocker)));
+  assert.equal(activeCheck.personalWorkspaceId, individual.workspaceId);
+  await rejectsWithCode(deleteUserPermanently(admin.id, individual.userId), 'USER_NOT_DELETABLE');
+
+  // Self-delete is blocked even for a Super Admin.
+  await rejectsWithCode(deleteUserPermanently(admin.id, admin.id), 'SELF_DELETE');
+
+  // A staff role blocks deletion until revoked.
+  await grantPlatformStaffRole(admin.id, {
+    email: 'owner-delete-user@phase7.test',
+    role: 'SUPPORT_ADMIN'
+  });
+  await setPlatformUserActive(admin.id, individual.userId, { active: false });
+  const staffCheck = await getUserDeleteCheck(individual.userId);
+  assert.equal(staffCheck.canDelete, false);
+  assert.ok(staffCheck.blockers.some((blocker) => /Revoke the platform staff role first/.test(blocker)));
+  await revokePlatformStaffRole(admin.id, { userId: individual.userId, role: 'SUPPORT_ADMIN' });
+  const readyCheck = await getUserDeleteCheck(individual.userId);
+  assert.equal(readyCheck.canDelete, true);
+  assert.deepEqual(readyCheck.blockers, []);
+
+  const deleted = await deleteUserPermanently(admin.id, individual.userId);
+  assert.equal(deleted.deleted, true);
+  assert.equal(deleted.workspaceDeleted, true);
+  assert.equal(await getSystemPrisma().user.findUnique({ where: { id: individual.userId } }), null);
+  assert.equal(await getSystemPrisma().workspace.findUnique({ where: { id: individual.workspaceId } }), null);
+  assert.equal(
+    await getSystemPrisma().auditLog.count({
+      where: { action: 'platform.user_deleted', entityId: individual.userId }
+    }),
+    1
+  );
+  assert.equal(
+    await getSystemPrisma().auditLog.count({
+      where: { action: 'platform.workspace_deleted', entityId: individual.workspaceId }
+    }),
+    1
+  );
+
+  // Company membership blocks deletion, even after deactivation.
+  const company = await registerVerified({
+    email: 'owner-delete-company@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'Delete Company Apparel'
+  });
+  await setPlatformUserActive(admin.id, company.userId, { active: false });
+  const companyCheck = await getUserDeleteCheck(company.userId);
+  assert.equal(companyCheck.canDelete, false);
+  assert.ok(
+    companyCheck.blockers.some(
+      (blocker) => /member of company workspace/.test(blocker) && blocker.includes('Delete Company Apparel')
+    )
+  );
+  await rejectsWithCode(deleteUserPermanently(admin.id, company.userId), 'USER_NOT_DELETABLE');
+
+  // Removed memberships in company workspaces do not block deletion (and are cleared).
+  await getSystemPrisma().workspaceMembership.updateMany({
+    where: { userId: company.userId, workspaceId: company.workspaceId },
+    data: { status: 'REMOVED' }
+  });
+  const removedCheck = await getUserDeleteCheck(company.userId);
+  assert.equal(removedCheck.canDelete, true);
+  const companyDeleted = await deleteUserPermanently(admin.id, company.userId);
+  assert.equal(companyDeleted.deleted, true);
+  assert.equal(companyDeleted.workspaceDeleted, true);
+  assert.equal(await getSystemPrisma().workspaceMembership.count({ where: { userId: company.userId } }), 0);
+
+  await rejectsWithCode(
+    deleteUserPermanently(admin.id, '00000000-0000-0000-0000-000000000000'),
+    'NOT_FOUND'
+  );
+});
+
+test('Global activity log filters by user, action, workspace and date, and exports CSV', async () => {
+  const admin = await seededPlatformAdmin();
+  const owner = await registerVerified({
+    email: 'owner-activity@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'Activity Apparel'
+  });
+  const ws = owner.workspaceId;
+  const other = await registerVerified({
+    email: 'owner-activity-other@phase7.test',
+    accountType: 'COMPANY',
+    companyName: 'Other Activity Apparel'
+  });
+
+  await extendWorkspaceTrial(admin.id, ws, { days: 7 });
+  await writeAudit(getSystemPrisma(), {
+    workspaceId: ws,
+    actorUserId: owner.userId,
+    actorType: 'USER',
+    action: 'test.note_created',
+    entityType: 'ORDER',
+    entityId: 'entity-1',
+    beforeData: { state: 'old' },
+    afterData: 'a,b "quoted"'
+  });
+  await writeAudit(getSystemPrisma(), {
+    workspaceId: other.workspaceId,
+    actorUserId: other.userId,
+    actorType: 'USER',
+    action: 'test.other_note',
+    entityType: 'ORDER',
+    entityId: 'entity-2',
+    afterData: { note: 'other' }
+  });
+  await grantPlatformStaffRole(admin.id, {
+    email: 'owner-activity@phase7.test',
+    role: 'SUPPORT_ADMIN'
+  });
+
+  const all = await listPlatformActivity({ pageSize: 100 });
+  assert.ok(all.total >= 4);
+  assert.ok(all.items.some((entry) => entry.action === 'platform.trial_extended' && entry.workspaceId === ws));
+  assert.ok(all.items.some((entry) => entry.action === 'test.note_created' && entry.workspaceId === ws));
+  assert.ok(all.items.some((entry) => entry.action === 'platform.staff_role_granted' && entry.workspaceId === null));
+
+  const byWorkspace = await listPlatformActivity({ workspaceId: ws, pageSize: 100 });
+  assert.ok(byWorkspace.total >= 2);
+  assert.ok(byWorkspace.items.every((entry) => entry.workspaceId === ws));
+  assert.ok(byWorkspace.items.some((entry) => entry.action === 'test.note_created'));
+  assert.equal(
+    byWorkspace.items.find((entry) => entry.action === 'test.note_created')?.actorName,
+    'Workflow Owner'
+  );
+
+  const byAction = await listPlatformActivity({ action: 'trial', pageSize: 100 });
+  assert.ok(byAction.total >= 1);
+  assert.ok(byAction.items.every((entry) => entry.action.includes('trial')));
+
+  const byActor = await listPlatformActivity({ actorUserId: owner.userId, pageSize: 100 });
+  assert.ok(byActor.total >= 1);
+  assert.ok(byActor.items.every((entry) => entry.actorUserId === owner.userId));
+
+  const bySearch = await listPlatformActivity({ search: 'owner-activity@phase7.test', pageSize: 100 });
+  assert.ok(bySearch.items.some((entry) => entry.action === 'test.note_created'));
+  assert.ok(bySearch.items.every((entry) => entry.actorUserId === owner.userId));
+
+  const today = new Date().toISOString().slice(0, 10);
+  const tomorrow = futureDate(1);
+  const inRange = await listPlatformActivity({ workspaceId: ws, from: today, to: today, pageSize: 100 });
+  assert.ok(inRange.total >= 2);
+  const outOfRange = await listPlatformActivity({ workspaceId: ws, from: tomorrow, pageSize: 100 });
+  assert.equal(outOfRange.total, 0);
+
+  // Pagination clamps and reports the same total.
+  const firstPage = await listPlatformActivity({ workspaceId: ws, pageSize: 1, page: 1 });
+  assert.equal(firstPage.items.length, 1);
+  assert.ok(firstPage.total >= 2);
+  const secondPage = await listPlatformActivity({ workspaceId: ws, pageSize: 1, page: 2 });
+  assert.notEqual(secondPage.items[0].id, firstPage.items[0].id);
+  const clamped = await listPlatformActivity({ workspaceId: ws, pageSize: 1, page: 9999 });
+  assert.equal(clamped.page, firstPage.total);
+
+  const options = await getPlatformActivityFilterOptions();
+  assert.ok(options.workspaces.some((workspace) => workspace.id === ws && workspace.name === 'Activity Apparel'));
+  assert.ok(options.actors.some((actor) => actor.id === owner.userId));
+  assert.ok(options.actions.includes('platform.trial_extended'));
+  assert.ok(options.actions.includes('test.note_created'));
+
+  const exported = await exportPlatformActivity({ workspaceId: ws });
+  assert.equal(exported.length, byWorkspace.total);
+  assert.ok(exported.length >= 2);
+  const csv = buildPlatformActivityCsv(exported);
+  assert.ok(csv.startsWith('\uFEFF'));
+  const lines = csv.slice(1).trim().split('\r\n');
+  assert.equal(lines.length, exported.length + 1);
+  assert.equal(
+    lines[0],
+    'When (UTC),Actor type,Actor name,Actor email,Action,Entity type,Entity ID,Workspace,Workspace ID,Before,After'
+  );
+  assert.ok(csv.includes('"a,b ""quoted"""'));
+  assert.ok(csv.includes('platform.trial_extended'));
+  assert.ok(csv.includes('Activity Apparel'));
+
+  // Empty export still yields the header row.
+  const emptyCsv = buildPlatformActivityCsv([]);
+  assert.equal(emptyCsv.slice(1).trim().split('\r\n').length, 1);
 });

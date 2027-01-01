@@ -8,9 +8,12 @@ import {
 } from '@/lib/platform/workspaces';
 import { formatDate } from '@/lib/dates';
 import { listPlatformAudit } from '@/lib/platform/workspaces';
+import { capabilitiesForRole, type PlatformCapability } from '@/lib/platform/roles';
 import { PageHeader } from '@/components/app/page-header';
 import { WorkspaceAccessControls } from '@/components/platform/workspace-access-controls';
 import { UserActiveButton } from '@/components/platform/user-active-button';
+import { WorkspaceDeleteButton } from '@/components/platform/workspace-delete-button';
+import { UserDeleteButton } from '@/components/platform/user-delete-button';
 
 export const metadata: Metadata = { title: 'Platform workspaces' };
 export const dynamic = 'force-dynamic';
@@ -71,11 +74,9 @@ function accessEnd(row: PlatformWorkspaceRow): { label: string; value: string } 
 
 export default async function PlatformWorkspacesPage() {
   await requireCurrentSession('/platform/workspaces');
-  // Support Admins can view the workspace list and analytics; every change
-  // still requires an active SUPER_ADMIN assignment.
   let actor;
   try {
-    actor = await getPlatformActor(['SUPER_ADMIN', 'SUPPORT_ADMIN']);
+    actor = await getPlatformActor(['SUPER_ADMIN', 'MODERATOR', 'SUPPORT_ADMIN']);
   } catch {
     return (
       <div className="mx-auto max-w-xl p-8">
@@ -86,7 +87,7 @@ export default async function PlatformWorkspacesPage() {
           </h1>
           <p className="mt-3 text-sm leading-6 text-muted">
             Workspace access controls list every account and workspace on the platform, so they are limited to users
-            holding an active Super Admin or Support Admin assignment.
+            holding an active Super Admin, Moderator or Support Admin assignment.
           </p>
           <div className="mt-6">
             <Link href="/workspaces" className="gmms-button">
@@ -97,11 +98,20 @@ export default async function PlatformWorkspacesPage() {
       </div>
     );
   }
+  const capabilities = new Set<PlatformCapability>(capabilitiesForRole(actor.role));
+  const can = (capability: PlatformCapability) => capabilities.has(capability);
   const isSuperAdmin = actor.role === 'SUPER_ADMIN';
+  const isModerator = actor.role === 'MODERATOR';
+  const canManageAccess = can('MANAGE_TRIAL') || can('MANAGE_WORKSPACE_STATUS');
+  const canDelete = can('DELETE');
+  const canManageUsers = can('MANAGE_USERS');
+  const canCloseWorkspace = can('CLOSE_WORKSPACE');
+  const canGrantFreeAccess = can('GRANT_FREE_ACCESS');
 
-  const overview = await getPlatformWorkspaceOverview();
+  const overview = await getPlatformWorkspaceOverview(new Date(), { includeDeleteChecks: canDelete });
   const platformAudit = await listPlatformAudit({ limit: 30 });
   const today = overview.generatedAt.toISOString().slice(0, 10);
+  const roleLabel = actor.role === 'SUPER_ADMIN' ? 'Super Admin' : actor.role === 'MODERATOR' ? 'Moderator' : 'Support Admin';
 
   const cards = [
     { label: 'Registered users', value: overview.users.total },
@@ -122,7 +132,7 @@ export default async function PlatformWorkspacesPage() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6">
       <PageHeader
-        overline={'Platform · ' + (isSuperAdmin ? 'Super Admin' : 'Support Admin')}
+        overline={'Platform · ' + roleLabel}
         title="Workspaces & access"
         description="Registered accounts, company and personal workspaces, trial dates and manual access controls. Every change is written to the subscription history and audit log."
         actions={
@@ -132,6 +142,9 @@ export default async function PlatformWorkspacesPage() {
                 Platform staff
               </Link>
             ) : null}
+            <Link href="/platform/activity" className="gmms-button-secondary">
+              Activity log
+            </Link>
             <Link href="/platform/analytics" className="gmms-button-secondary">
               Subscription analytics
             </Link>
@@ -241,7 +254,7 @@ export default async function PlatformWorkspacesPage() {
                       </div>
                     </dl>
 
-                    {isSuperAdmin ? (
+                    {canManageAccess ? (
                       <div className="mt-4 border-t border-line pt-4">
                         <WorkspaceAccessControls
                           workspaceId={row.workspaceId}
@@ -249,13 +262,38 @@ export default async function PlatformWorkspacesPage() {
                           today={today}
                           isFreeAccess={subscription?.freeAccess ?? false}
                           workspaceStatus={row.status}
-                          canManageAccess={isSuperAdmin}
+                          canManageAccess={canManageAccess}
+                          canGrantFreeAccess={canGrantFreeAccess}
+                          canCloseWorkspace={canCloseWorkspace}
                         />
+                        {canDelete ? (
+                          <div className="mt-4 border-t border-line pt-4">
+                            {overview.deleteChecks?.workspaces[row.workspaceId]?.length ? (
+                              <div className="space-y-1">
+                                <p className="text-xs font-semibold text-ink">Permanent delete unavailable</p>
+                                <p className="text-xs leading-5 text-muted">
+                                  This workspace has{' '}
+                                  {overview.deleteChecks.workspaces[row.workspaceId]
+                                    .map((blocker) => blocker.label + ' (' + blocker.count + ')')
+                                    .join(', ')}
+                                  . Close it instead to keep the data.
+                                </p>
+                              </div>
+                            ) : (
+                              <WorkspaceDeleteButton
+                                workspaceId={row.workspaceId}
+                                workspaceName={row.name}
+                                workspaceType={row.type}
+                              />
+                            )}
+                          </div>
+                        ) : null}
                       </div>
                     ) : (
                       <p className="mt-5 border-t border-line pt-4 text-xs leading-5 text-muted">
-                        Support Admins can view workspace access but cannot change trials, free access or workspace
-                        status. Ask a Super Admin.
+                        {isModerator
+                          ? 'Your Moderator role can extend trials and suspend or reactivate workspaces, but cannot grant free access, close workspaces or delete them. Ask a Super Admin.'
+                          : 'Support Admins can view workspace access but cannot change trials, free access, workspace status or delete anything. Ask a Super Admin.'}
                       </p>
                     )}
                   </article>
@@ -288,64 +326,95 @@ export default async function PlatformWorkspacesPage() {
                   <th>Platform role</th>
                   <th>Joined</th>
                   <th>Last sign-in</th>
-                  {isSuperAdmin ? <th className="text-right">Access</th> : null}
+                  {canManageUsers ? <th className="text-right">Access</th> : null}
                 </tr>
               </thead>
               <tbody>
-                {overview.usersList.map((user) => (
-                  <tr key={user.userId}>
-                    <td>
-                      <span className="block text-sm font-medium text-ink">{user.name}</span>
-                      <span className="block text-xs text-muted">{user.email}</span>
-                    </td>
-                    <td>
-                      <span
-                        className={
-                          'rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ' +
-                          (user.isActive
-                            ? 'border-green/20 bg-greenSoft text-green'
-                            : 'border-red/20 bg-redSoft text-red')
-                        }
-                      >
-                        {user.isActive ? 'Active' : 'Deactivated'}
-                      </span>
-                      <span className="mt-1 block text-[10px] text-faint">
-                        {user.emailVerified ? 'Email verified' : 'Email unverified'}
-                      </span>
-                    </td>
-                    <td className="text-xs">
-                      {user.platformRoles.length === 0 ? (
-                        <span className="text-faint">—</span>
-                      ) : (
-                        <span className="flex flex-wrap gap-1">
-                          {user.platformRoles.map((role) => (
-                            <span
-                              key={role}
-                              className="rounded-full border border-blue/20 bg-blueSoft px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-blue"
-                            >
-                              {role === 'SUPER_ADMIN' ? 'Super Admin' : 'Support Admin'}
-                            </span>
-                          ))}
-                        </span>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap text-xs text-muted">{formatDate(user.createdAt, 'UTC')}</td>
-                    <td className="whitespace-nowrap text-xs text-muted">
-                      {user.lastLoginAt ? formatDate(user.lastLoginAt, 'UTC') : '—'}
-                    </td>
-                    {isSuperAdmin ? (
-                      <td className="text-right">
-                        <UserActiveButton
-                          userId={user.userId}
-                          name={user.name}
-                          email={user.email}
-                          isActive={user.isActive}
-                          canDeactivate={user.userId !== actor.userId}
-                        />
+                {overview.usersList.map((user) => {
+                  const userBlockers = overview.deleteChecks?.users[user.userId] ?? [];
+                  return (
+                    <tr key={user.userId}>
+                      <td>
+                        <span className="block text-sm font-medium text-ink">{user.name}</span>
+                        <span className="block text-xs text-muted">{user.email}</span>
+                        {user.companyWorkspaces.length > 0 ? (
+                          <span className="mt-0.5 block text-[10px] text-faint">
+                            Company: {user.companyWorkspaces.map((workspace) => workspace.name).join(', ')}
+                          </span>
+                        ) : null}
                       </td>
-                    ) : null}
-                  </tr>
-                ))}
+                      <td>
+                        <span
+                          className={
+                            'rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ' +
+                            (user.isActive
+                              ? 'border-green/20 bg-greenSoft text-green'
+                              : 'border-red/20 bg-redSoft text-red')
+                          }
+                        >
+                          {user.isActive ? 'Active' : 'Deactivated'}
+                        </span>
+                        <span className="mt-1 block text-[10px] text-faint">
+                          {user.emailVerified ? 'Email verified' : 'Email unverified'}
+                        </span>
+                      </td>
+                      <td className="text-xs">
+                        {user.platformRoles.length === 0 ? (
+                          <span className="text-faint">—</span>
+                        ) : (
+                          <span className="flex flex-wrap gap-1">
+                            {user.platformRoles.map((role) => (
+                              <span
+                                key={role}
+                                className={
+                                  'rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] ' +
+                                  (role === 'SUPER_ADMIN'
+                                    ? 'border-accent/25 bg-[#FBEAE4] text-accentDark'
+                                    : role === 'MODERATOR'
+                                      ? 'border-green/20 bg-greenSoft text-green'
+                                      : 'border-blue/20 bg-blueSoft text-blue')
+                                }
+                              >
+                                {role === 'SUPER_ADMIN' ? 'Super Admin' : role === 'MODERATOR' ? 'Moderator' : 'Support Admin'}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap text-xs text-muted">{formatDate(user.createdAt, 'UTC')}</td>
+                      <td className="whitespace-nowrap text-xs text-muted">
+                        {user.lastLoginAt ? formatDate(user.lastLoginAt, 'UTC') : '—'}
+                      </td>
+                      {canManageUsers ? (
+                        <td className="text-right">
+                          <div className="flex flex-col items-end gap-2">
+                            <UserActiveButton
+                              userId={user.userId}
+                              name={user.name}
+                              email={user.email}
+                              isActive={user.isActive}
+                              canDeactivate={user.userId !== actor.userId}
+                            />
+                            {canDelete ? (
+                              userBlockers.length > 0 ? (
+                                <p className="max-w-[280px] text-left text-[10px] leading-4 text-faint">
+                                  {userBlockers.join(' ')}
+                                </p>
+                              ) : (
+                                <UserDeleteButton
+                                  userId={user.userId}
+                                  name={user.name}
+                                  email={user.email}
+                                  personalWorkspaceName={user.personalWorkspaceName}
+                                />
+                              )
+                            ) : null}
+                          </div>
+                        </td>
+                      ) : null}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -446,7 +515,7 @@ export default async function PlatformWorkspacesPage() {
           </li>
         </ul>
         <p className="mt-3 text-[11px] text-faint">
-          Signed in as {actor.email} ({isSuperAdmin ? 'Super Admin' : 'Support Admin'}) · generated{' '}
+          Signed in as {actor.email} ({roleLabel}) · generated{' '}
           {overview.generatedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC
         </p>
       </section>

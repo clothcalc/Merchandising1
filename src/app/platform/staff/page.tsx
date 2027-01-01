@@ -12,13 +12,18 @@ export const dynamic = 'force-dynamic';
 
 const ROLE_LABEL: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin',
-  SUPPORT_ADMIN: 'Support Admin'
+  SUPPORT_ADMIN: 'Support Admin',
+  MODERATOR: 'Moderator'
 };
 
 function roleDescription(role: string): string {
-  return role === 'SUPER_ADMIN'
-    ? 'Full platform control: workspaces, trial and free access, workspace and user status, platform staff.'
-    : 'View-only platform access: workspace and user lists, analytics and platform activity. No changes.';
+  if (role === 'SUPER_ADMIN') {
+    return 'Full platform control: workspaces, trial and free access, workspace and user status, deletions and platform staff.';
+  }
+  if (role === 'MODERATOR') {
+    return 'Day-to-day operations: extend trials, set trial end dates, suspend and reactivate workspaces. Cannot grant free access, close workspaces, change users or manage staff.';
+  }
+  return 'View-only platform access: workspace and user lists, analytics and platform activity. No changes.';
 }
 
 export default async function PlatformStaffPage() {
@@ -60,7 +65,7 @@ export default async function PlatformStaffPage() {
       <PageHeader
         overline="Platform · Super Admin"
         title="Platform staff"
-        description="People who can operate the GMMS platform itself. Support Admins can view workspaces, users and analytics; Super Admins can also change access and manage staff."
+        description="People who can operate the GMMS platform itself. Support Admins can view workspaces, users, analytics and activity; Moderators can also extend trials and suspend or reactivate workspaces; Super Admins can change everything and manage staff."
         actions={
           <Link href="/platform/workspaces" className="gmms-button-secondary">
             Workspaces &amp; access
@@ -68,10 +73,14 @@ export default async function PlatformStaffPage() {
         }
       />
 
-      <section className="grid gap-4 lg:grid-cols-2">
+      <section className="grid gap-4 lg:grid-cols-3">
         <div className="gmms-card p-5">
           <p className="gmms-label">Super Admin</p>
           <p className="mt-2 text-sm leading-6 text-muted">{roleDescription('SUPER_ADMIN')}</p>
+        </div>
+        <div className="gmms-card p-5">
+          <p className="gmms-label">Moderator</p>
+          <p className="mt-2 text-sm leading-6 text-muted">{roleDescription('MODERATOR')}</p>
         </div>
         <div className="gmms-card p-5">
           <p className="gmms-label">Support Admin</p>
@@ -104,7 +113,9 @@ export default async function PlatformStaffPage() {
                           'rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ' +
                           (member.role === 'SUPER_ADMIN'
                             ? 'border-accent/25 bg-[#FBEAE4] text-accentDark'
-                            : 'border-blue/20 bg-blueSoft text-blue')
+                            : member.role === 'MODERATOR'
+                              ? 'border-green/25 bg-greenSoft text-green'
+                              : 'border-blue/20 bg-blueSoft text-blue')
                         }
                       >
                         {ROLE_LABEL[member.role] ?? member.role}
@@ -131,8 +142,8 @@ export default async function PlatformStaffPage() {
       <section className="gmms-card p-5 sm:p-6" aria-label="Grant platform role">
         <h2 className="font-display text-xl tracking-tight text-ink">Grant a platform role</h2>
         <p className="mt-1 text-xs text-faint">
-          The person must already have a registered GMMS account. Choose Support Admin for staff who should only look,
-          or Super Admin for a trusted moderator with full platform control.
+          The person must already have a registered GMMS account. Choose Support Admin for view-only staff, Moderator
+          for trial and suspend operations, or Super Admin for full platform control.
         </p>
         <div className="mt-5">
           <StaffGrantForm />

@@ -1,11 +1,11 @@
-import type { SubscriptionStatus, WorkspaceStatus } from 'gmms-prisma-sqlite';
+import type { Prisma, SubscriptionStatus, WorkspaceStatus } from 'gmms-prisma-sqlite';
 import { getSystemPrisma, withSystemTransaction } from '../prisma';
 import { writeAudit } from '../audit';
 import { addDays } from '../dates';
 import { ConflictError, NotFoundError, PermissionError, ValidationError } from '../errors';
 import { computeEffectiveStatus, type EffectiveSubscriptionStatus } from '../subscriptions/entitlements';
 import { revokeAllSessionsForUser } from '../auth/session';
-import { requirePlatformRole, type PlatformRole } from './roles';
+import { requirePlatformCapability, requirePlatformRole, type PlatformRole } from './roles';
 
 /**
  * Platform (Super Admin) workspace administration.
@@ -92,6 +92,11 @@ export type PlatformWorkspaceOverview = {
   };
   rows: PlatformWorkspaceRow[];
   usersList: PlatformUserRow[];
+  deleteChecks?: {
+    workspaces: Record<string, PlatformWorkspaceDeleteBlocker[]>;
+    users: Record<string, string[]>;
+    personalWorkspaces: Record<string, { id: string; name: string } | null>;
+  };
 };
 
 export type PlatformUserRow = {
@@ -103,6 +108,9 @@ export type PlatformUserRow = {
   platformRoles: PlatformRole[];
   createdAt: Date;
   lastLoginAt: Date | null;
+  personalWorkspaceId: string | null;
+  personalWorkspaceName: string | null;
+  companyWorkspaces: Array<{ id: string; name: string }>;
 };
 
 export type PlatformStaffMember = {
@@ -131,7 +139,7 @@ export type WorkspaceAccessChange = {
 
 export async function getPlatformWorkspaceOverview(
   now: Date = new Date(),
-  options: { includeAudit?: boolean } = {}
+  options: { includeAudit?: boolean; includeDeleteChecks?: boolean } = {}
 ): Promise<PlatformWorkspaceOverview> {
   const system = getSystemPrisma();
   const cutoff = new Date(now.getTime() - PLATFORM_SIGNUP_WINDOW_DAYS * DAY_MS);
@@ -214,7 +222,13 @@ export async function getPlatformWorkspaceOverview(
         isActive: true,
         emailVerifiedAt: true,
         createdAt: true,
-        lastLoginAt: true
+        lastLoginAt: true,
+        memberships: {
+          where: { status: { not: 'REMOVED' } },
+          select: {
+            workspace: { select: { id: true, name: true, type: true } }
+          }
+        }
       }
     }),
     system.platformRoleAssignment.findMany({
@@ -228,16 +242,25 @@ export async function getPlatformWorkspaceOverview(
     current.push(assignment.role);
     rolesByUser.set(assignment.userId, current);
   }
-  const usersList: PlatformUserRow[] = users.map((user) => ({
-    userId: user.id,
-    name: user.name,
-    email: user.email,
-    isActive: user.isActive,
-    emailVerified: Boolean(user.emailVerifiedAt),
-    platformRoles: rolesByUser.get(user.id) ?? [],
-    createdAt: user.createdAt,
-    lastLoginAt: user.lastLoginAt
-  }));
+  const usersList: PlatformUserRow[] = users.map((user) => {
+    const personal = user.memberships.find((membership) => membership.workspace.type === 'PERSONAL') ?? null;
+    const companies = user.memberships
+      .filter((membership) => membership.workspace.type === 'COMPANY')
+      .map((membership) => ({ id: membership.workspace.id, name: membership.workspace.name }));
+    return {
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+      isActive: user.isActive,
+      emailVerified: Boolean(user.emailVerifiedAt),
+      platformRoles: rolesByUser.get(user.id) ?? [],
+      createdAt: user.createdAt,
+      lastLoginAt: user.lastLoginAt,
+      personalWorkspaceId: personal?.workspace.id ?? null,
+      personalWorkspaceName: personal?.workspace.name ?? null,
+      companyWorkspaces: companies
+    };
+  });
 
   const rows: PlatformWorkspaceRow[] = workspaces.map((workspace) => {
     const subscription = workspace.subscriptions[0] ?? null;
@@ -285,6 +308,25 @@ export async function getPlatformWorkspaceOverview(
     };
   });
 
+  let deleteChecks: PlatformWorkspaceOverview['deleteChecks'];
+  if (options.includeDeleteChecks) {
+    const workspaceChecks: Record<string, PlatformWorkspaceDeleteBlocker[]> = {};
+    for (const row of rows) {
+      const check = await getWorkspaceDeleteCheck(row.workspaceId);
+      workspaceChecks[row.workspaceId] = check.blockers;
+    }
+    const userChecks: Record<string, string[]> = {};
+    const personalWorkspaces: Record<string, { id: string; name: string } | null> = {};
+    for (const user of usersList) {
+      const check = await getUserDeleteCheck(user.userId);
+      userChecks[user.userId] = check.blockers;
+      personalWorkspaces[user.userId] = check.personalWorkspaceId
+        ? { id: check.personalWorkspaceId, name: check.personalWorkspaceName ?? '' }
+        : null;
+    }
+    deleteChecks = { workspaces: workspaceChecks, users: userChecks, personalWorkspaces };
+  }
+
   return {
     generatedAt: now,
     signupWindowDays: PLATFORM_SIGNUP_WINDOW_DAYS,
@@ -305,7 +347,8 @@ export async function getPlatformWorkspaceOverview(
       closed: rows.filter((row) => row.status === 'CLOSED').length
     },
     rows,
-    usersList
+    usersList,
+    deleteChecks
   };
 }
 
@@ -390,10 +433,10 @@ export async function grantPlatformStaffRole(
   input: { email: string; role: PlatformRole },
   now: Date = new Date()
 ): Promise<PlatformStaffChange> {
-  await requirePlatformRole(actorUserId, ['SUPER_ADMIN']);
-  if (input.role !== 'SUPER_ADMIN' && input.role !== 'SUPPORT_ADMIN') {
-    throw new ValidationError('Platform role: Choose Super Admin or Support Admin.', {
-      role: 'Choose Super Admin or Support Admin.'
+  await requireCapability(actorUserId, 'MANAGE_STAFF');
+  if (input.role !== 'SUPER_ADMIN' && input.role !== 'SUPPORT_ADMIN' && input.role !== 'MODERATOR') {
+    throw new ValidationError('Platform role: Choose Super Admin, Support Admin or Moderator.', {
+      role: 'Choose Super Admin, Support Admin or Moderator.'
     });
   }
   const email = input.email.trim().toLowerCase();
@@ -458,7 +501,7 @@ export async function revokePlatformStaffRole(
   input: { userId: string; role: PlatformRole },
   now: Date = new Date()
 ): Promise<PlatformStaffChange> {
-  await requirePlatformRole(actorUserId, ['SUPER_ADMIN']);
+  await requireCapability(actorUserId, 'MANAGE_STAFF');
   return withSystemTransaction(async (tx) => {
     const user = await tx.user.findUnique({
       where: { id: input.userId },
@@ -525,6 +568,10 @@ async function requireActiveSuperAdmin(actorUserId: string): Promise<void> {
   await requirePlatformRole(actorUserId, ['SUPER_ADMIN']);
 }
 
+async function requireCapability(actorUserId: string, capability: Parameters<typeof requirePlatformCapability>[1]): Promise<void> {
+  await requirePlatformCapability(actorUserId, capability);
+}
+
 export type PlatformWorkspaceStatusChange = {
   changed: boolean;
   workspaceId: string;
@@ -541,11 +588,14 @@ export async function setPlatformWorkspaceStatus(
   input: { status: 'ACTIVE' | 'SUSPENDED' | 'CLOSED'; reason?: string | null },
   now: Date = new Date()
 ): Promise<PlatformWorkspaceStatusChange> {
-  await requireActiveSuperAdmin(actorUserId);
+  await requireCapability(actorUserId, 'MANAGE_WORKSPACE_STATUS');
   if (input.status !== 'ACTIVE' && input.status !== 'SUSPENDED' && input.status !== 'CLOSED') {
     throw new ValidationError('Workspace status: Choose active, suspended or closed.', {
       status: 'Choose active, suspended or closed.'
     });
+  }
+  if (input.status === 'CLOSED') {
+    await requireCapability(actorUserId, 'CLOSE_WORKSPACE');
   }
   if (!workspaceId) {
     throw new NotFoundError('The workspace could not be found.');
@@ -639,7 +689,7 @@ export async function setPlatformUserActive(
   input: { active: boolean },
   now: Date = new Date()
 ): Promise<PlatformUserStatusChange> {
-  await requireActiveSuperAdmin(actorUserId);
+  await requireCapability(actorUserId, 'MANAGE_USERS');
   if (!userId) {
     throw new NotFoundError('The user account could not be found.');
   }
@@ -780,7 +830,7 @@ export async function extendWorkspaceTrial(
   input: { days: number },
   now: Date = new Date()
 ): Promise<WorkspaceAccessChange> {
-  await requireActiveSuperAdmin(actorUserId);
+  await requireCapability(actorUserId, 'MANAGE_TRIAL');
   if (!Number.isInteger(input.days) || !(PLATFORM_TRIAL_EXTENSION_DAYS as readonly number[]).includes(input.days)) {
     throw new ValidationError('Trial extension: Choose 7, 14 or 30 days.', {
       days: 'Choose 7, 14 or 30 days.'
@@ -868,7 +918,7 @@ export async function setWorkspaceTrialEnd(
   input: { trialEndDate: string },
   now: Date = new Date()
 ): Promise<WorkspaceAccessChange> {
-  await requireActiveSuperAdmin(actorUserId);
+  await requireCapability(actorUserId, 'MANAGE_TRIAL');
   const newTrialEnd = parseTrialEndDate(input.trialEndDate ?? '', now);
   return withSystemTransaction(async (tx) => {
     const target = await loadTarget(tx, workspaceId);
@@ -943,7 +993,7 @@ export async function grantWorkspaceFreeAccess(
   workspaceId: string,
   now: Date = new Date()
 ): Promise<WorkspaceAccessChange> {
-  await requireActiveSuperAdmin(actorUserId);
+  await requireCapability(actorUserId, 'GRANT_FREE_ACCESS');
   return withSystemTransaction(async (tx) => {
     const target = await loadTarget(tx, workspaceId);
     const subscription = requireSubscription(target);
@@ -1031,4 +1081,637 @@ export async function grantWorkspaceFreeAccess(
       freeAccess: true
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Permanent delete (empty / test workspaces and accounts only)
+// ---------------------------------------------------------------------------
+
+const WORKSPACE_DELETE_TABLES: string[] = [
+  'approval_submissions',
+  'approval_requests',
+  'audit_logs',
+  'billing_accounts',
+  'buyer_categories',
+  'buyer_contacts',
+  'costing_lines',
+  'commercial_invoice_lines',
+  'payment_receipts',
+  'commercial_invoices',
+  'fabric_deliveries',
+  'lab_dip_rounds',
+  'lab_dips',
+  'quality_defects',
+  'quality_inspections',
+  'fabric_bookings',
+  'follow_up_entries',
+  'order_breakdowns',
+  'order_revisions',
+  'production_daily_reports',
+  'production_plan_lines',
+  'production_plans',
+  'sample_revisions',
+  'samples',
+  'shipment_allocations',
+  'tna_activity_changes',
+  'tna_activities',
+  'tna_plans',
+  'trim_deliveries',
+  'trim_bookings',
+  'production_orders',
+  'shipment_exceptions',
+  'shipments',
+  'orders',
+  'quotation_versions',
+  'costing_versions',
+  'costing_sheets',
+  'factory_quotation_versions',
+  'factory_quotations',
+  'inquiry_rfqs',
+  'quotation_negotiations',
+  'quotations',
+  'inquiries',
+  'styles',
+  'buyers',
+  'checkout_sessions',
+  'communication_links',
+  'communications',
+  'costing_template_lines',
+  'costing_templates',
+  'invitation_roles',
+  'workspace_invitations',
+  'license_seats',
+  'membership_roles',
+  'workspace_memberships',
+  'departments',
+  'document_links',
+  'document_versions',
+  'documents',
+  'factory_contacts',
+  'factories',
+  'invoice_lines',
+  'payments',
+  'invoices',
+  'manual_transfers',
+  'notification_deliveries',
+  'notification_digests',
+  'notification_preferences',
+  'notifications',
+  'number_sequences',
+  'tna_template_lines',
+  'tna_templates',
+  'product_categories',
+  'reminder_rules',
+  'role_permissions',
+  'roles',
+  'subscription_events',
+  'subscriptions',
+  'supplier_contacts',
+  'suppliers',
+  'support_access_grants',
+  'timeline_events',
+  'workspace_storage_usage'
+];
+
+/**
+ * Tables that must be empty before a workspace can be permanently deleted.
+ * These are the business records; an empty workspace still has its seed
+ * configuration (roles, categories, templates, reminder rules, number
+ * sequences) which is removed by deleteWorkspacePermanently.
+ */
+const WORKSPACE_PROTECTED_TABLES: Array<{ table: string; label: string }> = [
+  { table: 'orders', label: 'orders' },
+  { table: 'inquiries', label: 'inquiries' },
+  { table: 'quotations', label: 'quotations' },
+  { table: 'costing_sheets', label: 'costing sheets' },
+  { table: 'buyers', label: 'buyers' },
+  { table: 'factories', label: 'factories' },
+  { table: 'suppliers', label: 'suppliers' },
+  { table: 'communications', label: 'communications' },
+  { table: 'shipments', label: 'shipments' },
+  { table: 'shipment_exceptions', label: 'shipment exceptions' },
+  { table: 'commercial_invoices', label: 'commercial invoices' },
+  { table: 'payment_receipts', label: 'payment receipts' },
+  { table: 'production_orders', label: 'production orders' },
+  { table: 'production_plans', label: 'production plans' },
+  { table: 'production_daily_reports', label: 'production daily reports' },
+  { table: 'quality_inspections', label: 'quality inspections' },
+  { table: 'quality_defects', label: 'quality defects' },
+  { table: 'approval_requests', label: 'approval requests' },
+  { table: 'approval_submissions', label: 'approval submissions' },
+  { table: 'samples', label: 'samples' },
+  { table: 'lab_dips', label: 'lab dips' },
+  { table: 'lab_dip_rounds', label: 'lab dip rounds' },
+  { table: 'fabric_bookings', label: 'fabric bookings' },
+  { table: 'fabric_deliveries', label: 'fabric deliveries' },
+  { table: 'trim_bookings', label: 'trim bookings' },
+  { table: 'trim_deliveries', label: 'trim deliveries' },
+  { table: 'tna_plans', label: 'T&A plans' },
+  { table: 'follow_up_entries', label: 'follow-up entries' },
+  { table: 'tna_activity_changes', label: 'T&A activity changes' },
+  { table: 'documents', label: 'documents' },
+  { table: 'invoices', label: 'billing invoices' }
+];
+
+export type PlatformWorkspaceDeleteBlocker = {
+  table: string;
+  label: string;
+  count: number;
+};
+
+export type PlatformWorkspaceDeleteCheck = {
+  workspaceId: string;
+  workspaceName: string;
+  type: 'COMPANY' | 'PERSONAL';
+  canDelete: boolean;
+  blockers: PlatformWorkspaceDeleteBlocker[];
+  memberCount: number;
+};
+
+export async function getWorkspaceDeleteCheck(workspaceId: string): Promise<PlatformWorkspaceDeleteCheck> {
+  if (!workspaceId) {
+    throw new NotFoundError('The workspace could not be found.');
+  }
+  const system = getSystemPrisma();
+  const workspace = await system.workspace.findUnique({
+    where: { id: workspaceId },
+    select: { id: true, name: true, type: true }
+  });
+  if (!workspace) {
+    throw new NotFoundError('The workspace could not be found.');
+  }
+  // One round trip on D1: count every protected table in a single UNION ALL.
+  // Table names come from the hard-coded list above, never from user input.
+  const countSql = WORKSPACE_PROTECTED_TABLES.map(
+    ({ table }) => 'SELECT \'' + table + '\' AS "table", COUNT(*) AS "count" FROM "' + table + '" WHERE workspace_id = ?'
+  ).join(' UNION ALL ');
+  const countRows = (await system.$queryRawUnsafe(
+    countSql,
+    ...WORKSPACE_PROTECTED_TABLES.map(() => workspaceId)
+  )) as Array<{ table?: unknown; count?: unknown }>;
+  const countsByTable = new Map<string, number>();
+  for (const row of countRows) {
+    if (typeof row.table === 'string') countsByTable.set(row.table, Number(row.count ?? 0));
+  }
+  const blockers: PlatformWorkspaceDeleteBlocker[] = [];
+  for (const { table, label } of WORKSPACE_PROTECTED_TABLES) {
+    const count = countsByTable.get(table) ?? 0;
+    if (count > 0) blockers.push({ table, label, count });
+  }
+  const memberCount = await system.workspaceMembership.count({
+    where: { workspaceId, status: { not: 'REMOVED' } }
+  });
+  return {
+    workspaceId: workspace.id,
+    workspaceName: workspace.name,
+    type: workspace.type,
+    canDelete: blockers.length === 0,
+    blockers,
+    memberCount
+  };
+}
+
+export type PlatformWorkspaceDeleteResult = {
+  workspaceId: string;
+  workspaceName: string;
+  deleted: boolean;
+  deletedRows: number;
+  deletedTables: number;
+};
+
+/**
+ * Permanently deletes a workspace and every workspace-owned row, including the
+ * seed configuration. Only empty workspaces (no business records) can be
+ * deleted; callers should check getWorkspaceDeleteCheck first. The deletion is
+ * recorded in the platform audit log (without a workspaceId, because the row is
+ * removed) and the workspace's audit entries are detached first.
+ */
+export async function deleteWorkspacePermanently(
+  actorUserId: string,
+  workspaceId: string,
+  now: Date = new Date()
+): Promise<PlatformWorkspaceDeleteResult> {
+  await requireCapability(actorUserId, 'DELETE');
+  if (!workspaceId) {
+    throw new NotFoundError('The workspace could not be found.');
+  }
+  const system = getSystemPrisma();
+  const workspace = await system.workspace.findUnique({
+    where: { id: workspaceId },
+    select: { id: true, name: true, type: true, status: true }
+  });
+  if (!workspace) {
+    throw new NotFoundError('The workspace could not be found.');
+  }
+  const check = await getWorkspaceDeleteCheck(workspaceId);
+  if (!check.canDelete) {
+    const total = check.blockers.reduce((sum, item) => sum + item.count, 0);
+    const summary = check.blockers
+      .map((item) => item.label + ' (' + item.count + ')')
+      .join(', ');
+    throw new ConflictError(
+      'This workspace still has ' + total + ' business record' + (total === 1 ? '' : 's') + ' and cannot be deleted: ' + summary + '. Close it instead to keep the data.',
+      'WORKSPACE_NOT_EMPTY'
+    );
+  }
+  const members = await system.workspaceMembership.findMany({
+    where: { workspaceId },
+    select: { userId: true }
+  });
+  const userIds = Array.from(new Set(members.map((member) => member.userId)));
+  const result = await withSystemTransaction(async (tx) => {
+    await writeAudit(tx, {
+      actorUserId,
+      actorType: 'PLATFORM_ADMIN',
+      action: 'platform.workspace_deleted',
+      entityType: 'WORKSPACE',
+      entityId: workspaceId,
+      beforeData: { name: workspace.name, type: workspace.type, status: workspace.status },
+      afterData: { deleted: true, deletedAt: now.toISOString() }
+    });
+    // Detach the workspace's audit rows before the workspace row is removed;
+    // they stay in the log with workspace_id NULL.
+    await tx.auditLog.updateMany({ where: { workspaceId }, data: { workspaceId: null } });
+    let deletedRows = 0;
+    let deletedTables = 0;
+    for (const table of WORKSPACE_DELETE_TABLES) {
+      const deleted = await tx.$executeRawUnsafe(
+        'DELETE FROM "' + table + '" WHERE workspace_id = ?',
+        workspaceId
+      );
+      if (deleted > 0) {
+        deletedRows += Number(deleted);
+        deletedTables += 1;
+      }
+    }
+    await tx.workspace.delete({ where: { id: workspaceId } });
+    return { deletedRows, deletedTables };
+  });
+  for (const userId of userIds) {
+    await revokeAllSessionsForUser(system, userId);
+  }
+  return {
+    workspaceId,
+    workspaceName: workspace.name,
+    deleted: true,
+    deletedRows: result.deletedRows,
+    deletedTables: result.deletedTables
+  };
+}
+
+// ---------------------------------------------------------------------------
+// User account delete (deactivated accounts with no company workspaces only)
+// ---------------------------------------------------------------------------
+
+export type PlatformUserDeleteCheck = {
+  userId: string;
+  name: string;
+  email: string;
+  isActive: boolean;
+  canDelete: boolean;
+  blockers: string[];
+  personalWorkspaceId: string | null;
+  personalWorkspaceName: string | null;
+};
+
+export async function getUserDeleteCheck(userId: string): Promise<PlatformUserDeleteCheck> {
+  if (!userId) {
+    throw new NotFoundError('The user account could not be found.');
+  }
+  const system = getSystemPrisma();
+  const user = await system.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      isActive: true,
+      memberships: {
+        where: { status: { not: 'REMOVED' } },
+        select: {
+          status: true,
+          workspace: { select: { id: true, name: true, type: true, ownerUserId: true, createdBy: true } }
+        }
+      }
+    }
+  });
+  if (!user) {
+    throw new NotFoundError('The user account could not be found.');
+  }
+  const blockers: string[] = [];
+  if (user.isActive) blockers.push('Deactivate the account first.');
+  const personalMembership = user.memberships.find((membership) => membership.workspace.type === 'PERSONAL') ?? null;
+  const personal =
+    personalMembership?.workspace ??
+    (await system.workspace.findFirst({
+      where: { type: 'PERSONAL', ownerUserId: user.id },
+      select: { id: true, name: true, type: true, ownerUserId: true, createdBy: true }
+    }));
+  let personalWorkspaceId: string | null = null;
+  let personalWorkspaceName: string | null = null;
+  if (personal) {
+    personalWorkspaceId = personal.id;
+    personalWorkspaceName = personal.name;
+    const check = await getWorkspaceDeleteCheck(personal.id);
+    if (!check.canDelete) blockers.push('The personal workspace has business records.');
+    const ownedByOther = personal.ownerUserId && personal.ownerUserId !== user.id;
+    if (ownedByOther) blockers.push('The personal workspace is owned by another account.');
+  }
+  const companyWorkspaces = user.memberships.filter((membership) => membership.workspace.type === 'COMPANY');
+  if (companyWorkspaces.length > 0) {
+    const names = companyWorkspaces.map((membership) => membership.workspace.name).join(', ');
+    blockers.push('The account is a member of company workspace(s): ' + names + '. Remove it from those workspaces first.');
+  }
+  const platformRoles = await system.platformRoleAssignment.count({
+    where: { userId, isActive: true, revokedAt: null }
+  });
+  if (platformRoles > 0) blockers.push('Revoke the platform staff role first.');
+  return {
+    userId: user.id,
+    name: user.name,
+    email: user.email,
+    isActive: user.isActive,
+    canDelete: blockers.length === 0,
+    blockers,
+    personalWorkspaceId,
+    personalWorkspaceName
+  };
+}
+
+export async function deleteUserPermanently(
+  actorUserId: string,
+  userId: string,
+  now: Date = new Date()
+): Promise<{ userId: string; name: string; email: string; deleted: boolean; workspaceDeleted: boolean }> {
+  await requireCapability(actorUserId, 'DELETE');
+  if (!userId) {
+    throw new NotFoundError('The user account could not be found.');
+  }
+  if (userId === actorUserId) {
+    throw new ConflictError('You cannot delete your own account.', 'SELF_DELETE');
+  }
+  const system = getSystemPrisma();
+  const check = await getUserDeleteCheck(userId);
+  if (!check.canDelete) {
+    throw new ConflictError(
+      'This account cannot be deleted yet: ' + check.blockers.join(' '),
+      'USER_NOT_DELETABLE'
+    );
+  }
+  let workspaceDeleted = false;
+  if (check.personalWorkspaceId) {
+    await deleteWorkspacePermanently(actorUserId, check.personalWorkspaceId, now);
+    workspaceDeleted = true;
+  }
+  await system.$transaction(async (tx) => {
+    await writeAudit(tx, {
+      actorUserId,
+      actorType: 'PLATFORM_ADMIN',
+      action: 'platform.user_deleted',
+      entityType: 'USER',
+      entityId: userId,
+      beforeData: { name: check.name, email: check.email, personalWorkspaceId: check.personalWorkspaceId },
+      afterData: { deleted: true, deletedAt: now.toISOString() }
+    });
+    // The personal workspace (and its memberships) is already gone; any
+    // removed memberships in company workspaces still reference the user with
+    // ON DELETE RESTRICT, so clear them before removing the account.
+    await tx.workspaceMembership.deleteMany({ where: { userId } });
+    await tx.user.delete({ where: { id: userId } });
+  });
+  return { userId, name: check.name, email: check.email, deleted: true, workspaceDeleted };
+}
+
+// ---------------------------------------------------------------------------
+// Global platform activity log (searchable, paginated)
+// ---------------------------------------------------------------------------
+
+export type PlatformActivityInput = {
+  search?: string | null;
+  action?: string | null;
+  workspaceId?: string | null;
+  actorUserId?: string | null;
+  from?: string | null;
+  to?: string | null;
+  page?: number | string | null;
+  pageSize?: number | string | null;
+};
+
+export type PlatformActivityEntry = {
+  id: string;
+  workspaceId: string | null;
+  workspaceName: string | null;
+  actorUserId: string | null;
+  actorName: string | null;
+  actorEmail: string | null;
+  actorType: string;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  beforeData: unknown;
+  afterData: unknown;
+  createdAt: Date;
+};
+
+export type PlatformActivityResult = {
+  items: PlatformActivityEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+  search: string;
+  action: string;
+  workspaceId: string;
+  actorUserId: string;
+  from: string;
+  to: string;
+};
+
+export type PlatformActivityFilterOptions = {
+  workspaces: Array<{ id: string; name: string; type: 'COMPANY' | 'PERSONAL' }>;
+  actors: Array<{ id: string; name: string; email: string }>;
+  actions: string[];
+};
+
+type PlatformActivityLogRow = {
+  id: string;
+  workspaceId: string | null;
+  actorUserId: string | null;
+  actorType: string;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  beforeData: unknown;
+  afterData: unknown;
+  createdAt: Date;
+};
+
+async function resolvePlatformActivityQuery(input: PlatformActivityInput) {
+  const system = getSystemPrisma();
+  const search = (input.search ?? '').trim().slice(0, 120);
+  const action = (input.action ?? '').trim().slice(0, 120);
+  const workspaceId = (input.workspaceId ?? '').trim();
+  const actorUserId = (input.actorUserId ?? '').trim();
+  const rawPage = Number(input.page ?? 1);
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const rawPageSize = Number(input.pageSize ?? 50);
+  const pageSize = Number.isFinite(rawPageSize) ? Math.min(Math.max(Math.floor(rawPageSize), 1), 200) : 50;
+  const from = (input.from ?? '').trim().slice(0, 10);
+  const to = (input.to ?? '').trim().slice(0, 10);
+
+  let actorIds: string[] = [];
+  if (search) {
+    const actors = await system.user.findMany({
+      where: {
+        OR: [{ name: { contains: search } }, { email: { contains: search } }]
+      },
+      select: { id: true },
+      take: 200
+    });
+    actorIds = actors.map((actor) => actor.id);
+  }
+
+  const fromDate = from ? new Date(from) : null;
+  const toDate = to ? new Date(to) : null;
+  const createdAt: { gte?: Date; lte?: Date } = {};
+  if (fromDate && !Number.isNaN(fromDate.getTime())) createdAt.gte = fromDate;
+  if (toDate && !Number.isNaN(toDate.getTime())) createdAt.lte = new Date(toDate.getTime() + 86400000 - 1);
+
+  const where: Prisma.AuditLogWhereInput = {
+    ...(workspaceId ? { workspaceId } : {}),
+    ...(actorUserId ? { actorUserId } : {}),
+    ...(action ? { action: { contains: action } } : {}),
+    ...(Object.keys(createdAt).length > 0 ? { createdAt } : {}),
+    ...(search
+      ? {
+          OR: [
+            { action: { contains: search } },
+            { entityType: { contains: search } },
+            ...(actorIds.length > 0 ? [{ actorUserId: { in: actorIds } }] : [])
+          ]
+        }
+      : {})
+  };
+
+  return { where, search, action, workspaceId, actorUserId, from, to, page, pageSize };
+}
+
+async function hydratePlatformActivity(logs: PlatformActivityLogRow[]): Promise<PlatformActivityEntry[]> {
+  const system = getSystemPrisma();
+  const logActorIds = Array.from(
+    new Set(logs.map((log) => log.actorUserId).filter((id): id is string => Boolean(id)))
+  );
+  const logWorkspaceIds = Array.from(
+    new Set(logs.map((log) => log.workspaceId).filter((id): id is string => Boolean(id)))
+  );
+  const [actors, workspaces] = await Promise.all([
+    logActorIds.length
+      ? system.user.findMany({ where: { id: { in: logActorIds } }, select: { id: true, name: true, email: true } })
+      : Promise.resolve([]),
+    logWorkspaceIds.length
+      ? system.workspace.findMany({ where: { id: { in: logWorkspaceIds } }, select: { id: true, name: true } })
+      : Promise.resolve([])
+  ]);
+  const actorById = new Map(actors.map((actor) => [actor.id, actor]));
+  const workspaceById = new Map(workspaces.map((workspace) => [workspace.id, workspace]));
+  return logs.map((log) => {
+    const actor = log.actorUserId ? actorById.get(log.actorUserId) : undefined;
+    return {
+      id: log.id,
+      workspaceId: log.workspaceId,
+      workspaceName: log.workspaceId ? workspaceById.get(log.workspaceId)?.name ?? null : null,
+      actorUserId: log.actorUserId,
+      actorName: actor?.name ?? null,
+      actorEmail: actor?.email ?? null,
+      actorType: log.actorType,
+      action: log.action,
+      entityType: log.entityType,
+      entityId: log.entityId,
+      beforeData: log.beforeData as unknown,
+      afterData: log.afterData as unknown,
+      createdAt: log.createdAt
+    };
+  });
+}
+
+export async function listPlatformActivity(
+  input: PlatformActivityInput = {}
+): Promise<PlatformActivityResult> {
+  const system = getSystemPrisma();
+  const resolved = await resolvePlatformActivityQuery(input);
+  const total = await system.auditLog.count({ where: resolved.where });
+  const maxPage = Math.max(1, Math.ceil(total / resolved.pageSize));
+  const effectivePage = Math.min(resolved.page, maxPage);
+  const logs = await system.auditLog.findMany({
+    where: resolved.where,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    skip: (effectivePage - 1) * resolved.pageSize,
+    take: resolved.pageSize
+  });
+  return {
+    items: await hydratePlatformActivity(logs),
+    total,
+    page: effectivePage,
+    pageSize: resolved.pageSize,
+    search: resolved.search,
+    action: resolved.action,
+    workspaceId: resolved.workspaceId,
+    actorUserId: resolved.actorUserId,
+    from: resolved.from,
+    to: resolved.to
+  };
+}
+
+/**
+ * Returns every matching activity row (up to the limit) for CSV export. The
+ * same filters as listPlatformActivity apply.
+ */
+export async function exportPlatformActivity(
+  input: PlatformActivityInput = {},
+  limit = 5000
+): Promise<PlatformActivityEntry[]> {
+  const system = getSystemPrisma();
+  const resolved = await resolvePlatformActivityQuery(input);
+  const logs = await system.auditLog.findMany({
+    where: resolved.where,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: Math.min(Math.max(Math.floor(limit), 1), 20000)
+  });
+  return hydratePlatformActivity(logs);
+}
+
+export async function getPlatformActivityFilterOptions(): Promise<PlatformActivityFilterOptions> {
+  const system = getSystemPrisma();
+  const [workspaces, actorRows, actionRows] = await Promise.all([
+    system.workspace.findMany({
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, type: true }
+    }),
+    system.auditLog.findMany({
+      where: { actorUserId: { not: null } },
+      select: { actorUserId: true },
+      distinct: ['actorUserId']
+    }),
+    system.auditLog.findMany({
+      select: { action: true },
+      distinct: ['action'],
+      orderBy: { action: 'asc' }
+    })
+  ]);
+  const actorIds = actorRows.map((row) => row.actorUserId).filter((id): id is string => Boolean(id));
+  const actors = actorIds.length
+    ? await system.user.findMany({
+        where: { id: { in: actorIds } },
+        select: { id: true, name: true, email: true },
+        orderBy: [{ name: 'asc' }, { email: 'asc' }]
+      })
+    : [];
+  return {
+    workspaces: workspaces.map((workspace) => ({
+      id: workspace.id,
+      name: workspace.name,
+      type: workspace.type
+    })),
+    actors,
+    actions: actionRows.map((row) => row.action)
+  };
 }

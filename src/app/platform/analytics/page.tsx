@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { requireCurrentSession } from '@/lib/auth/next';
-import { getPlatformActor, getPlatformAnalytics } from '@/lib/platform/analytics';
+import { getPlatformActor, getPlatformAnalytics, platformRoleLabel } from '@/lib/platform/analytics';
 import { PageHeader } from '@/components/app/page-header';
 
 export const metadata: Metadata = { title: 'Platform analytics' };
@@ -18,21 +18,21 @@ function money(currency: string, value: number): string {
 export default async function PlatformAnalyticsPage() {
   await requireCurrentSession('/platform/analytics');
   // getPlatformActor throws PermissionError for anyone without an active
-  // SUPER_ADMIN assignment, so no Marcus data leaks to other signed-in users.
+  // platform staff assignment, so no platform data leaks to other signed-in users.
   let actor;
   try {
-    actor = await getPlatformActor(['SUPER_ADMIN', 'SUPPORT_ADMIN']);
+    actor = await getPlatformActor(['SUPER_ADMIN', 'MODERATOR', 'SUPPORT_ADMIN']);
   } catch {
     return (
       <div className="mx-auto max-w-xl p-8">
         <div className="gmms-card p-8">
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Platform</p>
           <h1 className="mt-3 font-display text-[1.9rem] font-semibold leading-tight tracking-[-0.02em] text-ink">
-            Super Admin access required
+            Platform access required
           </h1>
           <p className="mt-3 text-sm leading-6 text-muted">
             Platform analytics shows subscription revenue across every workspace, so it is limited to users holding an
-            active Super Admin assignment.
+            active Super Admin, Moderator or Support Admin assignment.
           </p>
           <div className="mt-6">
             <Link href="/workspaces" className="gmms-button">Back to workspaces</Link>
@@ -44,14 +44,24 @@ export default async function PlatformAnalyticsPage() {
 
   const analytics = await getPlatformAnalytics();
   const primaryMrr = analytics.mrrByCurrency[0] ?? null;
+  const roleLabel = platformRoleLabel(actor.role);
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6">
       <PageHeader
-        overline="Platform · Super Admin"
+        overline={'Platform · ' + roleLabel}
         title="Subscription analytics"
         description="Recurring revenue, plan mix, collections and churn across every workspace. Figures are grouped by currency and never converted."
-        actions={<Link href="/platform/workspaces" className="gmms-button-secondary">Workspaces &amp; access</Link>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Link href="/platform/activity" className="gmms-button-secondary">
+              Activity log
+            </Link>
+            <Link href="/platform/workspaces" className="gmms-button-secondary">
+              Workspaces &amp; access
+            </Link>
+          </div>
+        }
       />
 
       <section aria-label="Platform totals" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -290,7 +300,8 @@ export default async function PlatformAnalyticsPage() {
           ))}
         </ul>
         <p className="mt-3 text-[11px] text-faint">
-          Signed in as {actor.email} · generated {analytics.generatedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC
+          Signed in as {actor.email} ({roleLabel}) · generated{' '}
+          {analytics.generatedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC
           {primaryMrr ? ' · primary currency ' + primaryMrr.currency : ''}
         </p>
       </section>

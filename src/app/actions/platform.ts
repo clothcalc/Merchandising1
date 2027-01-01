@@ -15,6 +15,10 @@ import {
   setWorkspaceTrialEnd,
   type PlatformStaffChange
 } from '@/lib/platform/workspaces';
+import {
+  deleteUserPermanently,
+  deleteWorkspacePermanently
+} from '@/lib/platform/workspaces';
 import type { PlatformRole } from 'gmms-prisma-sqlite';
 
 function text(formData: FormData, key: string): string {
@@ -181,11 +185,14 @@ export async function setPlatformUserActiveAction(
 
 function staffRoleFromForm(formData: FormData): PlatformRole {
   const raw = text(formData, 'role').trim().toUpperCase();
-  return raw === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'SUPPORT_ADMIN';
+  if (raw === 'SUPER_ADMIN') return 'SUPER_ADMIN';
+  if (raw === 'MODERATOR') return 'MODERATOR';
+  return 'SUPPORT_ADMIN';
 }
 
 function staffMessage(result: PlatformStaffChange, granted: boolean): string {
-  const roleLabel = result.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Support Admin';
+  const roleLabel =
+    result.role === 'SUPER_ADMIN' ? 'Super Admin' : result.role === 'MODERATOR' ? 'Moderator' : 'Support Admin';
   return granted
     ? result.changed
       ? 'Granted ' + roleLabel + ' to ' + result.name + ' (' + result.email + ').'
@@ -230,6 +237,61 @@ export async function revokePlatformStaffRoleAction(
     revalidatePath('/platform/workspaces');
     revalidatePath('/platform/analytics');
     return { status: 'success', message: staffMessage(result, false) };
+  } catch (error) {
+    return toActionState(error);
+  }
+}
+
+export async function deletePlatformWorkspaceAction(
+  _previous: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const session = await getCurrentSession();
+  if (!session) return authState();
+  try {
+    const result = await deleteWorkspacePermanently(session.userId, text(formData, 'workspaceId').trim());
+    revalidatePath('/platform/workspaces');
+    revalidatePath('/platform/analytics');
+    revalidatePath('/platform/staff');
+    revalidatePath('/platform/activity');
+    return {
+      status: 'success',
+      message:
+        'Workspace ' +
+        result.workspaceName +
+        ' permanently deleted (' +
+        result.deletedRows +
+        ' rows across ' +
+        result.deletedTables +
+        ' tables).'
+    };
+  } catch (error) {
+    return toActionState(error);
+  }
+}
+
+export async function deletePlatformUserAction(
+  _previous: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const session = await getCurrentSession();
+  if (!session) return authState();
+  try {
+    const result = await deleteUserPermanently(session.userId, text(formData, 'userId').trim());
+    revalidatePath('/platform/workspaces');
+    revalidatePath('/platform/analytics');
+    revalidatePath('/platform/staff');
+    revalidatePath('/platform/activity');
+    return {
+      status: 'success',
+      message:
+        'Account ' +
+        result.name +
+        ' (' +
+        result.email +
+        ') permanently deleted' +
+        (result.workspaceDeleted ? ' together with its empty personal workspace.' : '.')
+    };
   } catch (error) {
     return toActionState(error);
   }

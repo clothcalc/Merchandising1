@@ -1,20 +1,23 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { isPlatformAdmin } from '@/lib/platform/analytics';
+import { getPlatformActor, platformRoleLabel } from '@/lib/platform/analytics';
 
 export const metadata: Metadata = { title: 'Platform' };
 
 /**
  * Minimal shell for platform-only screens. Deliberately separate from
- * /app/[workspaceId] so Super Admin tooling never renders inside a tenant's
+ * /app/[workspaceId] so platform tooling never renders inside a tenant's
  * workspace chrome.
  */
 export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
   let superAdmin = false;
+  let roleLabel = 'Platform';
   try {
     const { requireCurrentSession } = await import('@/lib/auth/next');
-    const session = await requireCurrentSession('/platform');
-    superAdmin = await isPlatformAdmin(session.userId);
+    await requireCurrentSession('/platform');
+    const actor = await getPlatformActor(['SUPER_ADMIN', 'MODERATOR', 'SUPPORT_ADMIN']);
+    superAdmin = actor.role === 'SUPER_ADMIN';
+    roleLabel = platformRoleLabel(actor.role);
   } catch {
     superAdmin = false;
   }
@@ -33,13 +36,16 @@ export default async function PlatformLayout({ children }: { children: React.Rea
               <Link href="/platform/workspaces" className="hover:text-ink">
                 Workspaces
               </Link>
+              <Link href="/platform/activity" className="hover:text-ink">
+                Activity
+              </Link>
               {superAdmin ? (
                 <Link href="/platform/staff" className="hover:text-ink">
                   Staff
                 </Link>
               ) : null}
             </nav>
-            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-faint">Super Admin</span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-faint">{roleLabel}</span>
           </div>
         </div>
       </header>

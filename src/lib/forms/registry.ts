@@ -20,7 +20,9 @@ import {
   revokePlatformStaffRoleAction,
   setPlatformUserActiveAction,
   setPlatformWorkspaceStatusAction,
-  setWorkspaceTrialEndAction
+  setWorkspaceTrialEndAction,
+  deletePlatformWorkspaceAction,
+  deletePlatformUserAction
 } from '@/app/actions/platform';
 
 // Whitelisted form entry points. The browser posts to /api/forms/<name> with the
@@ -71,7 +73,9 @@ export const formHandlers: Record<string, FormHandler> = {
   platformWorkspaceStatus: setPlatformWorkspaceStatusAction,
   platformUserActive: setPlatformUserActiveAction,
   platformStaffGrant: grantPlatformStaffRoleAction,
-  platformStaffRevoke: revokePlatformStaffRoleAction
+  platformStaffRevoke: revokePlatformStaffRoleAction,
+  platformWorkspaceDelete: deletePlatformWorkspaceAction,
+  platformUserDelete: deletePlatformUserAction
 };
 
 export function formHandlerFor(name: string): FormHandler | undefined {

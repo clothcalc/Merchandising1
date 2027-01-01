@@ -79,6 +79,7 @@ export function StaffGrantForm() {
             className="gmms-input"
           >
             <option value="SUPPORT_ADMIN">Support Admin · view only</option>
+            <option value="MODERATOR">Moderator · trials and suspend</option>
             <option value="SUPER_ADMIN">Super Admin · full control</option>
           </select>
         </div>
@@ -114,12 +115,12 @@ export function StaffRevokeButton({
 }: {
   userId: string;
   email: string;
-  role: 'SUPER_ADMIN' | 'SUPPORT_ADMIN';
+  role: 'SUPER_ADMIN' | 'SUPPORT_ADMIN' | 'MODERATOR';
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [state, setState] = useState<ActionState>({ status: 'idle' });
-  const roleLabel = role === 'SUPER_ADMIN' ? 'Super Admin' : 'Support Admin';
+  const roleLabel = role === 'SUPER_ADMIN' ? 'Super Admin' : role === 'MODERATOR' ? 'Moderator' : 'Support Admin';
 
   async function revoke() {
     if (pending) return;

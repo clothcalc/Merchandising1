@@ -27,6 +27,7 @@ export async function getPlatformActor(roles: PlatformRole[] = ['SUPER_ADMIN']):
   // A user holding both roles acts with the stronger SUPER_ADMIN assignment.
   const assignment =
     assignments.find((row) => row.role === 'SUPER_ADMIN') ??
+    assignments.find((row) => row.role === 'MODERATOR') ??
     assignments.find((row) => row.role === 'SUPPORT_ADMIN') ??
     assignments[0];
   if (!assignment) {
@@ -40,6 +41,26 @@ export async function getPlatformActor(roles: PlatformRole[] = ['SUPER_ADMIN']):
   };
 }
 
+export function platformRoleLabel(role: PlatformRole | null): string {
+  if (role === 'SUPER_ADMIN') return 'Super Admin';
+  if (role === 'MODERATOR') return 'Moderator';
+  if (role === 'SUPPORT_ADMIN') return 'Support Admin';
+  return 'Platform';
+}
+
+/** Returns the signed-in user's strongest active platform role, if any. */
+export async function getPlatformRole(userId: string): Promise<PlatformRole | null> {
+  const assignments = await getSystemPrisma().platformRoleAssignment.findMany({
+    where: { userId, isActive: true, revokedAt: null },
+    select: { role: true }
+  });
+  const roles = assignments.map((row) => row.role);
+  if (roles.includes('SUPER_ADMIN')) return 'SUPER_ADMIN';
+  if (roles.includes('MODERATOR')) return 'MODERATOR';
+  if (roles.includes('SUPPORT_ADMIN')) return 'SUPPORT_ADMIN';
+  return null;
+}
+
 export async function isPlatformAdmin(userId: string): Promise<boolean> {
   const count = await getSystemPrisma().platformRoleAssignment.count({
     where: { userId, isActive: true, revokedAt: null, role: 'SUPER_ADMIN' }
@@ -49,7 +70,7 @@ export async function isPlatformAdmin(userId: string): Promise<boolean> {
 
 export async function isPlatformStaff(userId: string): Promise<boolean> {
   const count = await getSystemPrisma().platformRoleAssignment.count({
-    where: { userId, isActive: true, revokedAt: null, role: { in: ['SUPER_ADMIN', 'SUPPORT_ADMIN'] } }
+    where: { userId, isActive: true, revokedAt: null, role: { in: ['SUPER_ADMIN', 'SUPPORT_ADMIN', 'MODERATOR'] } }
   });
   return count > 0;
 }

@@ -19,7 +19,9 @@ export function WorkspaceAccessControls({
   today,
   isFreeAccess,
   workspaceStatus = 'ACTIVE',
-  canManageAccess = true
+  canManageAccess = true,
+  canGrantFreeAccess = true,
+  canCloseWorkspace = true
 }: {
   workspaceId: string;
   workspaceName: string;
@@ -27,6 +29,8 @@ export function WorkspaceAccessControls({
   isFreeAccess: boolean;
   workspaceStatus?: 'ACTIVE' | 'SUSPENDED' | 'CLOSED';
   canManageAccess?: boolean;
+  canGrantFreeAccess?: boolean;
+  canCloseWorkspace?: boolean;
 }) {
   const router = useRouter();
   const [pendingKey, setPendingKey] = useState<string | null>(null);
@@ -72,7 +76,8 @@ export function WorkspaceAccessControls({
     <div className="space-y-5">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="gmms-label">Extend trial</span>        {PRESET_DAYS.map((days) => {
+          <span className="gmms-label">Extend trial</span>
+          {PRESET_DAYS.map((days) => {
           const key = 'extend-' + days;
           const busy = pendingKey === key;
           return (
@@ -146,39 +151,42 @@ export function WorkspaceAccessControls({
         ) : null}
       </form>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          className="gmms-button gmms-button-small"
-          disabled={pendingKey !== null || isFreeAccess}
-          aria-busy={pendingKey === 'free' || undefined}
-          onClick={() => {
-            if (
-              !window.confirm(
-                'Grant free access to ' +
-                  workspaceName +
-                  '? The workspace will stay active with no trial or period end date.'
-              )
-            ) {
-              return;
-            }
-            submit('platformGrantFreeAccess', {}, 'free');
-          }}
-        >
-          {pendingKey === 'free' ? (
-            <>
-              <span className="gmms-spinner" aria-hidden="true" />
-              <span>Granting…</span>
-            </>
-          ) : isFreeAccess ? (
-            'Free access active'
-          ) : (
-            'Grant free access'
-          )}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          {canGrantFreeAccess ? (
+          <button
+            type="button"
+            className="gmms-button gmms-button-small"
+            disabled={pendingKey !== null || isFreeAccess}
+            aria-busy={pendingKey === 'free' || undefined}
+            onClick={() => {
+              if (
+                !window.confirm(
+                  'Grant free access to ' +
+                    workspaceName +
+                    '? The workspace will stay active with no trial or period end date.'
+                )
+              ) {
+                return;
+              }
+              submit('platformGrantFreeAccess', {}, 'free');
+            }}
+          >
+            {pendingKey === 'free' ? (
+              <>
+                <span className="gmms-spinner" aria-hidden="true" />
+                <span>Granting…</span>
+              </>
+            ) : isFreeAccess ? (
+              'Free access active'
+            ) : (
+              'Grant free access'
+            )}
+          </button>
+        ) : null}
         <span className="text-xs leading-5 text-faint">
-          Free access sets the subscription active with no end date. Extending or dating the trial returns it to
-          TRIALING.
+          {canGrantFreeAccess
+            ? 'Free access sets the subscription active with no end date. Extending or dating the trial returns it to TRIALING.'
+            : 'Your role can extend trials and suspend or reactivate workspaces, but granting free access needs a Super Admin.'}
         </span>
       </div>
       </div>
@@ -193,23 +201,25 @@ export function WorkspaceAccessControls({
         {workspaceStatus === 'ACTIVE' ? (
           <>
             <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-              <div className="w-full max-w-[420px]">
-                <label htmlFor={'close-reason-' + workspaceId} className="gmms-label">
-                  Closure reason
-                </label>
-                <input
-                  id={'close-reason-' + workspaceId}
-                  name="reason"
-                  type="text"
-                  maxLength={500}
-                  value={closeReason}
-                  onChange={(event) => setCloseReason(event.target.value)}
-                  placeholder="Required to close the workspace (e.g. customer requested closure)"
-                  aria-invalid={reasonError ? true : undefined}
-                  aria-describedby={reasonError ? 'close-reason-' + workspaceId + '-error' : undefined}
-                  className="gmms-input"
-                />
-              </div>
+              {canCloseWorkspace ? (
+                <div className="w-full max-w-[420px]">
+                  <label htmlFor={'close-reason-' + workspaceId} className="gmms-label">
+                    Closure reason
+                  </label>
+                  <input
+                    id={'close-reason-' + workspaceId}
+                    name="reason"
+                    type="text"
+                    maxLength={500}
+                    value={closeReason}
+                    onChange={(event) => setCloseReason(event.target.value)}
+                    placeholder="Required to close the workspace (e.g. customer requested closure)"
+                    aria-invalid={reasonError ? true : undefined}
+                    aria-describedby={reasonError ? 'close-reason-' + workspaceId + '-error' : undefined}
+                    className="gmms-input"
+                  />
+                </div>
+              ) : null}
               <button
                 type="button"
                 className="gmms-button-secondary"
@@ -236,32 +246,34 @@ export function WorkspaceAccessControls({
                   'Suspend workspace'
                 )}
               </button>
-              <button
-                type="button"
-                className="gmms-button-danger"
-                disabled={pendingKey !== null || closeReason.trim().length < 5}
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      'Close ' +
-                        workspaceName +
-                        '? This is a deliberate closure. Every member is blocked and signed out. Data is kept, but a closure reason is required and recorded in the audit log.'
-                    )
-                  ) {
-                    return;
-                  }
-                  submit('platformWorkspaceStatus', { status: 'CLOSED', reason: closeReason }, 'ws-close');
-                }}
-              >
-                {pendingKey === 'ws-close' ? (
-                  <>
-                    <span className="gmms-spinner" aria-hidden="true" />
-                    <span>Closing…</span>
-                  </>
-                ) : (
-                  'Close workspace'
-                )}
-              </button>
+              {canCloseWorkspace ? (
+                <button
+                  type="button"
+                  className="gmms-button-danger"
+                  disabled={pendingKey !== null || closeReason.trim().length < 5}
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        'Close ' +
+                          workspaceName +
+                          '? This is a deliberate closure. Every member is blocked and signed out. Data is kept, but a closure reason is required and recorded in the audit log.'
+                      )
+                    ) {
+                      return;
+                    }
+                    submit('platformWorkspaceStatus', { status: 'CLOSED', reason: closeReason }, 'ws-close');
+                  }}
+                >
+                  {pendingKey === 'ws-close' ? (
+                    <>
+                      <span className="gmms-spinner" aria-hidden="true" />
+                      <span>Closing…</span>
+                    </>
+                  ) : (
+                    'Close workspace'
+                  )}
+                </button>
+              ) : null}
             </div>
             {reasonError ? (
               <p id={'close-reason-' + workspaceId + '-error'} className="text-xs font-medium text-red-700">

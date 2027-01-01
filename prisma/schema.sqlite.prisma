@@ -104,6 +104,7 @@ enum FeatureValueType {
 enum PlatformRole {
   SUPER_ADMIN
   SUPPORT_ADMIN
+  MODERATOR
 }
 
 enum AuthTokenPurpose {
