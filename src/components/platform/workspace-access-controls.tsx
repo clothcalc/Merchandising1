@@ -32,6 +32,7 @@ export function WorkspaceAccessControls({
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [state, setState] = useState<ActionState>({ status: 'idle' });
   const [trialEndDate, setTrialEndDate] = useState('');
+  const [closeReason, setCloseReason] = useState('');
   const inputId = 'trial-end-date-' + workspaceId;
 
   async function submit(endpoint: PlatformEndpoint, fields: Record<string, string>, key: string) {
@@ -64,14 +65,14 @@ export function WorkspaceAccessControls({
 
   const errorText = state.status === 'error' ? describeFieldErrors(state.fieldErrors) ?? state.message : undefined;
   const dateError = state.fieldErrors?.trialEndDate;
+  const reasonError = state.fieldErrors?.reason;
   if (!canManageAccess) return null;
 
   return (
     <div className="space-y-5">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="gmms-label">Extend trial</span>
-        {PRESET_DAYS.map((days) => {
+          <span className="gmms-label">Extend trial</span>        {PRESET_DAYS.map((days) => {
           const key = 'extend-' + days;
           const busy = pendingKey === key;
           return (
@@ -182,62 +183,109 @@ export function WorkspaceAccessControls({
       </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-        <span className="gmms-label">Workspace access</span>
+      <div className="space-y-3 border-t border-line pt-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="gmms-label mb-0">Workspace access</span>
+          <span className="text-xs leading-5 text-faint">
+            Suspend = temporary pause, easy to restore. Close = deliberate closure with a reason.
+          </span>
+        </div>
         {workspaceStatus === 'ACTIVE' ? (
           <>
-            <button
-              type="button"
-              className="gmms-button-secondary gmms-button-small"
-              disabled={pendingKey !== null}
-              onClick={() => {
-                if (
-                  !window.confirm(
-                    'Suspend ' +
-                      workspaceName +
-                      '? Every member is blocked and signed out until the workspace is reactivated.'
-                  )
-                ) {
-                  return;
-                }
-                submit('platformWorkspaceStatus', { status: 'SUSPENDED' }, 'ws-suspend');
-              }}
-            >
-              {pendingKey === 'ws-suspend' ? 'Suspending…' : 'Suspend workspace'}
-            </button>
-            <button
-              type="button"
-              className="gmms-button-secondary gmms-button-small"
-              disabled={pendingKey !== null}
-              onClick={() => {
-                if (
-                  !window.confirm(
-                    'Close ' +
-                      workspaceName +
-                      '? Every member is blocked and signed out. Data is kept and a Super Admin can reactivate it.'
-                  )
-                ) {
-                  return;
-                }
-                submit('platformWorkspaceStatus', { status: 'CLOSED' }, 'ws-close');
-              }}
-            >
-              {pendingKey === 'ws-close' ? 'Closing…' : 'Close workspace'}
-            </button>
+            <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+              <div className="w-full max-w-[420px]">
+                <label htmlFor={'close-reason-' + workspaceId} className="gmms-label">
+                  Closure reason
+                </label>
+                <input
+                  id={'close-reason-' + workspaceId}
+                  name="reason"
+                  type="text"
+                  maxLength={500}
+                  value={closeReason}
+                  onChange={(event) => setCloseReason(event.target.value)}
+                  placeholder="Required to close the workspace (e.g. customer requested closure)"
+                  aria-invalid={reasonError ? true : undefined}
+                  aria-describedby={reasonError ? 'close-reason-' + workspaceId + '-error' : undefined}
+                  className="gmms-input"
+                />
+              </div>
+              <button
+                type="button"
+                className="gmms-button-secondary"
+                disabled={pendingKey !== null}
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      'Suspend ' +
+                        workspaceName +
+                        '? Every member is blocked and signed out until the workspace is reactivated. This is a temporary pause and data stays intact.'
+                    )
+                  ) {
+                    return;
+                  }
+                  submit('platformWorkspaceStatus', { status: 'SUSPENDED' }, 'ws-suspend');
+                }}
+              >
+                {pendingKey === 'ws-suspend' ? (
+                  <>
+                    <span className="gmms-spinner" aria-hidden="true" />
+                    <span>Suspending…</span>
+                  </>
+                ) : (
+                  'Suspend workspace'
+                )}
+              </button>
+              <button
+                type="button"
+                className="gmms-button-danger"
+                disabled={pendingKey !== null || closeReason.trim().length < 5}
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      'Close ' +
+                        workspaceName +
+                        '? This is a deliberate closure. Every member is blocked and signed out. Data is kept, but a closure reason is required and recorded in the audit log.'
+                    )
+                  ) {
+                    return;
+                  }
+                  submit('platformWorkspaceStatus', { status: 'CLOSED', reason: closeReason }, 'ws-close');
+                }}
+              >
+                {pendingKey === 'ws-close' ? (
+                  <>
+                    <span className="gmms-spinner" aria-hidden="true" />
+                    <span>Closing…</span>
+                  </>
+                ) : (
+                  'Close workspace'
+                )}
+              </button>
+            </div>
+            {reasonError ? (
+              <p id={'close-reason-' + workspaceId + '-error'} className="text-xs font-medium text-red-700">
+                {reasonError}
+              </p>
+            ) : null}
           </>
         ) : (
-          <button
-            type="button"
-            className="gmms-button-secondary gmms-button-small"
-            disabled={pendingKey !== null}
-            onClick={() => submit('platformWorkspaceStatus', { status: 'ACTIVE' }, 'ws-reactivate')}
-          >
-            {pendingKey === 'ws-reactivate' ? 'Reactivating…' : 'Reactivate workspace'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="gmms-button-secondary gmms-button-small"
+              disabled={pendingKey !== null}
+              onClick={() => submit('platformWorkspaceStatus', { status: 'ACTIVE' }, 'ws-reactivate')}
+            >
+              {pendingKey === 'ws-reactivate' ? 'Reactivating…' : 'Reactivate workspace'}
+            </button>
+            <span className="text-xs leading-5 text-faint">
+              {workspaceStatus === 'CLOSED'
+                ? 'This workspace was closed. Reactivating restores access for all members.'
+                : 'This workspace is suspended. Reactivating restores access for all members.'}
+            </span>
+          </div>
         )}
-        <span className="text-xs leading-5 text-faint">
-          Suspending or closing blocks every member and signs out their sessions; records are kept.
-        </span>
       </div>
 
       {errorText ? (

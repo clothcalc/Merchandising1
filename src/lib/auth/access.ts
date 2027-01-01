@@ -159,7 +159,7 @@ export async function getUserWorkspaces(userId: string): Promise<UserWorkspaceSu
     'SELECT m.id AS "membershipId", w.id AS "workspaceId", w.name AS "workspaceName", w.type AS "workspaceType", w.mode AS "workspaceMode", w.status AS "workspaceStatus", w.timezone AS "workspaceTimezone", r.name AS "roleName" ' +
       'FROM workspace_memberships m JOIN workspaces w ON w.id = m.workspace_id ' +
       'LEFT JOIN membership_roles mr ON mr.membership_id = m.id LEFT JOIN roles r ON r.id = mr.role_id ' +
-      "WHERE m.user_id = ? AND m.status = 'ACTIVE' ORDER BY m.created_at ASC, mr.created_at ASC",
+      "WHERE m.user_id = ? AND m.status = 'ACTIVE' AND w.status <> 'CLOSED' ORDER BY m.created_at ASC, mr.created_at ASC",
     userId
   )) as Array<Record<string, unknown>>;
   const byMembership = new Map<string, UserWorkspaceSummary>();

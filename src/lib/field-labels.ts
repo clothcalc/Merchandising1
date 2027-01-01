@@ -20,7 +20,8 @@ const FIELD_LABELS: Record<string, string> = {
   days: 'Trial extension',
   trialEndDate: 'Trial end date',
   role: 'Platform role',
-  status: 'Workspace status'
+  status: 'Workspace status',
+  reason: 'Reason'
 };
 
 export function fieldLabel(field: string): string {

@@ -531,13 +531,14 @@ export type PlatformWorkspaceStatusChange = {
   workspaceName: string;
   previousStatus: WorkspaceStatus;
   status: WorkspaceStatus;
+  reason: string | null;
   revokedSessions: number;
 };
 
 export async function setPlatformWorkspaceStatus(
   actorUserId: string,
   workspaceId: string,
-  input: { status: 'ACTIVE' | 'SUSPENDED' | 'CLOSED' },
+  input: { status: 'ACTIVE' | 'SUSPENDED' | 'CLOSED'; reason?: string | null },
   now: Date = new Date()
 ): Promise<PlatformWorkspaceStatusChange> {
   await requireActiveSuperAdmin(actorUserId);
@@ -548,6 +549,17 @@ export async function setPlatformWorkspaceStatus(
   }
   if (!workspaceId) {
     throw new NotFoundError('The workspace could not be found.');
+  }
+  const reason = (input.reason ?? '').trim();
+  if (reason.length > 500) {
+    throw new ValidationError('Reason: Use 500 characters or fewer.', {
+      reason: 'Use 500 characters or fewer.'
+    });
+  }
+  if (input.status === 'CLOSED' && reason.length < 5) {
+    throw new ValidationError('Reason: Enter a closure reason of at least 5 characters.', {
+      reason: 'Enter a closure reason of at least 5 characters.'
+    });
   }
   const outcome = await withSystemTransaction(async (tx) => {
     const workspace = await tx.workspace.findUnique({
@@ -564,6 +576,7 @@ export async function setPlatformWorkspaceStatus(
         workspaceName: workspace.name,
         previousStatus: workspace.status,
         status: input.status,
+        reason: null,
         userIds: [] as string[]
       };
     }
@@ -581,7 +594,7 @@ export async function setPlatformWorkspaceStatus(
       entityType: 'WORKSPACE',
       entityId: workspace.id,
       beforeData: { status: workspace.status },
-      afterData: { status: input.status, name: workspace.name }
+      afterData: { status: input.status, name: workspace.name, reason: reason || null }
     });
     return {
       changed: true,
@@ -589,6 +602,7 @@ export async function setPlatformWorkspaceStatus(
       workspaceName: workspace.name,
       previousStatus: workspace.status,
       status: input.status,
+      reason: reason || null,
       userIds: input.status === 'ACTIVE' ? [] : workspace.memberships.map((membership) => membership.userId)
     };
   });
@@ -605,6 +619,7 @@ export async function setPlatformWorkspaceStatus(
     workspaceName: outcome.workspaceName,
     previousStatus: outcome.previousStatus,
     status: outcome.status,
+    reason: outcome.reason,
     revokedSessions
   };
 }

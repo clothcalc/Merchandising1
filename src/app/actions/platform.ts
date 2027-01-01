@@ -122,18 +122,23 @@ export async function setPlatformWorkspaceStatusAction(
       };
     }
     const result = await setPlatformWorkspaceStatus(session.userId, text(formData, 'workspaceId').trim(), {
-      status: raw
+      status: raw,
+      reason: text(formData, 'reason') || null
     });
     revalidatePlatformViews(result.workspaceId);
     const label = result.status === 'ACTIVE' ? 'reactivated' : result.status === 'SUSPENDED' ? 'suspended' : 'closed';
     return {
       status: 'success',
       message: result.changed
-        ? 'Workspace ' +
-          result.workspaceName +
-          ' ' +
-          label +
-          '. All of its members are blocked from access until it is reactivated.'
+        ? result.status === 'CLOSED'
+          ? 'Workspace ' +
+            result.workspaceName +
+            ' closed. All of its members are blocked from access and its sessions were signed out.'
+          : 'Workspace ' +
+            result.workspaceName +
+            ' ' +
+            label +
+            '. All of its members are blocked from access until it is reactivated.'
         : result.workspaceName + ' is already ' + result.status.toLowerCase() + '.'
     };
   } catch (error) {

@@ -357,7 +357,7 @@ export async function login(
         select: { id: true, expiresAt: true }
       }),
       tx.workspaceMembership.findFirst({
-        where: { userId: user.id, status: 'ACTIVE' },
+        where: { userId: user.id, status: 'ACTIVE', workspace: { status: { not: 'CLOSED' } } },
         orderBy: { createdAt: 'asc' },
         select: { workspaceId: true }
       }),

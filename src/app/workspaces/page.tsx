@@ -57,22 +57,42 @@ export default async function WorkspacesPage() {
           </div>
         ) : (
           <div className="mt-10 grid gap-4 md:grid-cols-2">
-            {ordered.map((workspace) => (
-              <Link key={workspace.workspaceId} href={'/app/' + workspace.workspaceId + '/dashboard'} className="group gmms-card flex flex-col p-6 transition hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="gmms-chip">{workspace.type === 'COMPANY' ? 'Company' : 'Personal'}</span>
-                  {workspace.status !== 'ACTIVE' ? <span className="rounded-full bg-redSoft px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-red">{workspace.status}</span> : null}
-                </div>
-                <h2 className="mt-5 font-display text-[1.65rem] font-semibold leading-tight tracking-[-0.01em] text-ink group-hover:text-accent">{workspace.workspaceName}</h2>
-                <p className="mt-2 text-sm text-muted">{modeLabel[workspace.mode] ?? workspace.mode} · {typeLabel[workspace.type] ?? workspace.type}</p>
-                <div className="mt-6 flex flex-wrap gap-1.5">
-                  {workspace.roleNames.length > 0 ? workspace.roleNames.map((role) => (
-                    <span key={role} className="rounded-full border border-line bg-white/40 px-2.5 py-1 text-[11px] text-muted">{role}</span>
-                  )) : <span className="text-xs text-faint">No roles assigned</span>}
-                </div>
-                <span className="mt-8 text-sm font-semibold text-ink transition group-hover:text-accent">Open workspace <span aria-hidden="true">→</span></span>
-              </Link>
-            ))}
+            {ordered.map((workspace) => {
+              const suspended = workspace.status === 'SUSPENDED';
+              return (
+                <Link
+                  key={workspace.workspaceId}
+                  href={'/app/' + workspace.workspaceId + '/dashboard'}
+                  className={
+                    'group gmms-card flex flex-col p-6 transition ' +
+                    (suspended
+                      ? 'border-amber/30 bg-amberSoft/40 hover:border-amber/50'
+                      : 'hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-lift')
+                  }
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="gmms-chip">{workspace.type === 'COMPANY' ? 'Company' : 'Personal'}</span>
+                    {suspended ? (
+                      <span className="rounded-full border border-amber/30 bg-amberSoft px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6E4E14]">
+                        Suspended
+                      </span>
+                    ) : workspace.status !== 'ACTIVE' ? (
+                      <span className="rounded-full bg-redSoft px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-red">{workspace.status}</span>
+                    ) : null}
+                  </div>
+                  <h2 className="mt-5 font-display text-[1.65rem] font-semibold leading-tight tracking-[-0.01em] text-ink group-hover:text-accent">{workspace.workspaceName}</h2>
+                  <p className="mt-2 text-sm text-muted">{modeLabel[workspace.mode] ?? workspace.mode} · {typeLabel[workspace.type] ?? workspace.type}</p>
+                  <div className="mt-6 flex flex-wrap gap-1.5">
+                    {workspace.roleNames.length > 0 ? workspace.roleNames.map((role) => (
+                      <span key={role} className="rounded-full border border-line bg-white/40 px-2.5 py-1 text-[11px] text-muted">{role}</span>
+                    )) : <span className="text-xs text-faint">No roles assigned</span>}
+                  </div>
+                  <span className={'mt-8 text-sm font-semibold transition ' + (suspended ? 'text-[#6E4E14]' : 'text-ink group-hover:text-accent')}>
+                    {suspended ? 'Temporarily suspended · view status' : 'Open workspace'} <span aria-hidden="true">→</span>
+                  </span>
+                </Link>
+              );
+            })}
           </div>
         )}
         <p className="mt-8 text-xs leading-5 text-faint">Workspace type and operating mode are fixed after creation. Contact a workspace owner if you need a different operating mode.</p>

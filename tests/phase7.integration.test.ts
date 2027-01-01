@@ -2,8 +2,8 @@ import { resetSqliteDatabase } from './helpers/test-db';
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Prisma, type TnaActivityStatus } from 'gmms-prisma-sqlite';
-import { registerAccount, verifyEmail } from '../src/lib/auth/auth-service';
-import { getWorkspaceAccess } from '../src/lib/auth/access';
+import { login, registerAccount, verifyEmail } from '../src/lib/auth/auth-service';
+import { getWorkspaceAccess, getUserWorkspaces } from '../src/lib/auth/access';
 import { disconnectPrisma, getSystemPrisma } from '../src/lib/prisma';
 import { parseStringList } from '../src/lib/db/json-fields';
 import { seedAll } from '../prisma/seed-runtime';
@@ -1936,11 +1936,16 @@ test('Workspace suspend, close and reactivate block access, sign members out and
   const suspended = await setPlatformWorkspaceStatus(admin.id, ws, { status: 'SUSPENDED' });
   assert.equal(suspended.changed, true);
   assert.equal(suspended.status, 'SUSPENDED');
+  assert.equal(suspended.reason, null);
   const suspendedAccess = await getWorkspaceAccess(owner.userId, ws);
   assert.ok(suspendedAccess);
   assert.equal(suspendedAccess.entitlement.access.workspaceStatus, 'SUSPENDED');
   assert.equal(suspendedAccess.entitlement.access.read, false);
   assert.equal(suspendedAccess.entitlement.access.writes, false);
+
+  // A suspended workspace stays visible in the chooser list (temporary pause).
+  const suspendedList = await getUserWorkspaces(owner.userId);
+  assert.ok(suspendedList.some((item) => item.workspaceId === ws && item.status === 'SUSPENDED'));
 
   const repeated = await setPlatformWorkspaceStatus(admin.id, ws, { status: 'SUSPENDED' });
   assert.equal(repeated.changed, false);
@@ -1949,16 +1954,50 @@ test('Workspace suspend, close and reactivate block access, sign members out and
     1
   );
 
-  const closed = await setPlatformWorkspaceStatus(admin.id, ws, { status: 'CLOSED' });
+  // Closing requires a reason of at least five characters.
+  await assert.rejects(
+    setPlatformWorkspaceStatus(admin.id, ws, { status: 'CLOSED' }),
+    (error: unknown) => {
+      assert.equal((error as { code?: string }).code, 'VALIDATION_ERROR');
+      assert.match((error as { fieldErrors?: Record<string, string> }).fieldErrors?.reason ?? '', /at least 5 characters/);
+      return true;
+    }
+  );
+  await assert.rejects(
+    setPlatformWorkspaceStatus(admin.id, ws, { status: 'CLOSED', reason: '  ' }),
+    /at least 5 characters/
+  );
+  await assert.rejects(
+    setPlatformWorkspaceStatus(admin.id, ws, { status: 'CLOSED', reason: 'x'.repeat(501) }),
+    /500 characters or fewer/
+  );
+
+  const closed = await setPlatformWorkspaceStatus(admin.id, ws, {
+    status: 'CLOSED',
+    reason: 'Customer requested account closure'
+  });
   assert.equal(closed.changed, true);
   assert.equal(closed.status, 'CLOSED');
+  assert.equal(closed.reason, 'Customer requested account closure');
   const closedAccess = await getWorkspaceAccess(owner.userId, ws);
   assert.ok(closedAccess);
   assert.equal(closedAccess.entitlement.access.read, false);
+  const closedAudit = await getSystemPrisma().auditLog.findFirst({
+    where: { workspaceId: ws, action: 'platform.workspace_closed' }
+  });
+  assert.ok(closedAudit);
+  assert.equal((closedAudit.afterData as Record<string, unknown>).reason, 'Customer requested account closure');
   assert.equal(
     await getSystemPrisma().auditLog.count({ where: { workspaceId: ws, action: 'platform.workspace_closed' } }),
     1
   );
+
+  // A closed workspace disappears from the chooser and from the sign-in landing workspace.
+  const closedList = await getUserWorkspaces(owner.userId);
+  assert.equal(closedList.some((item) => item.workspaceId === ws), false);
+  const signedIn = await login({ email: 'owner-wsstatus@phase7.test', password: PASSWORD });
+  assert.notEqual(signedIn.firstWorkspaceId, ws);
+  assert.ok(signedIn.firstWorkspaceId, 'Expected the personal workspace to remain available');
 
   const reactivated = await setPlatformWorkspaceStatus(admin.id, ws, { status: 'ACTIVE' });
   assert.equal(reactivated.changed, true);
@@ -1968,6 +2007,8 @@ test('Workspace suspend, close and reactivate block access, sign members out and
   assert.equal(activeAccess.entitlement.access.workspaceStatus, 'ACTIVE');
   assert.equal(activeAccess.entitlement.access.read, true);
   assert.equal(activeAccess.entitlement.access.writes, true);
+  const activeList = await getUserWorkspaces(owner.userId);
+  assert.ok(activeList.some((item) => item.workspaceId === ws && item.status === 'ACTIVE'));
 
   const overview = await getPlatformWorkspaceOverview();
   const row = overview.rows.find((item) => item.workspaceId === ws);

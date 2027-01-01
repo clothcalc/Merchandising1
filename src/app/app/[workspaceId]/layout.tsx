@@ -33,9 +33,11 @@ export default async function WorkspaceLayout({
             <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Workspace access</p>
             <h1 className="mt-3 font-display text-[2.15rem] font-semibold leading-tight tracking-[-0.02em] text-ink">{access.workspace.name} is not available right now</h1>
             <p className="mt-4 text-sm leading-6 text-muted">
-              {access.workspace.status !== 'ACTIVE'
-                ? 'This workspace is ' + access.workspace.status.toLowerCase() + '. Reading and changing its data is blocked until an administrator restores the workspace.'
-                : 'The current subscription does not allow reading this workspace. Subscription: ' + (statusLabel[subscriptionStatus] ?? subscriptionStatus) + '.'}
+              {access.workspace.status === 'SUSPENDED'
+                ? 'This workspace is temporarily suspended. Reading and changing its data is blocked until GMMS support restores it.'
+                : access.workspace.status === 'CLOSED'
+                  ? 'This workspace has been closed by GMMS platform support. Reading and changing its data is blocked.'
+                  : 'The current subscription does not allow reading this workspace. Subscription: ' + (statusLabel[subscriptionStatus] ?? subscriptionStatus) + '.'}
             </p>
             <p className="mt-3 text-sm leading-6 text-muted">
               If you are a workspace owner, review the subscription and access policy. Otherwise, ask the workspace owner to restore access.

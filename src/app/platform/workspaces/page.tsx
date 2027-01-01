@@ -425,6 +425,21 @@ export default async function PlatformWorkspacesPage() {
           <li className="flex gap-2">
             <span aria-hidden="true" className="text-faint">—</span>
             <span>
+              Suspend is a temporary pause: members are blocked and signed out, but the workspace stays in their
+              workspace chooser with a Suspended label and can be reactivated at any time.
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span aria-hidden="true" className="text-faint">—</span>
+            <span>
+              Close is a deliberate closure: it requires a reason, removes the workspace from members&rsquo; chooser and
+              sign-in landing workspace, blocks access and signs everyone out. Data is kept and a Super Admin can
+              reactivate it later.
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span aria-hidden="true" className="text-faint">—</span>
+            <span>
               Each change records a SubscriptionEvent and an AuditLog entry with actorType PLATFORM_ADMIN and the
               Super Admin user id.
             </span>
