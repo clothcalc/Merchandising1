@@ -6,6 +6,7 @@ import { ConflictError, NotFoundError, PermissionError, ValidationError } from '
 import { computeEffectiveStatus, type EffectiveSubscriptionStatus } from '../subscriptions/entitlements';
 import { revokeAllSessionsForUser } from '../auth/session';
 import { requirePlatformCapability, requirePlatformRole, type PlatformRole } from './roles';
+import { asNumber, runSqlBatch } from '../db/sql-batch';
 
 /**
  * Platform (Super Admin) workspace administration.
@@ -1240,18 +1241,22 @@ export async function getWorkspaceDeleteCheck(workspaceId: string): Promise<Plat
   if (!workspace) {
     throw new NotFoundError('The workspace could not be found.');
   }
-  // One round trip on D1: count every protected table in a single UNION ALL.
+  // One D1 round trip per chunk: count every protected table with a batch of
+  // single-table statements. A single UNION ALL across all tables is rejected by
+  // SQLite ("too many terms in compound SELECT" above 500 compound terms, and
+  // D1 rejects it far earlier), which used to crash the platform page.
   // Table names come from the hard-coded list above, never from user input.
-  const countSql = WORKSPACE_PROTECTED_TABLES.map(
-    ({ table }) => 'SELECT \'' + table + '\' AS "table", COUNT(*) AS "count" FROM "' + table + '" WHERE workspace_id = ?'
-  ).join(' UNION ALL ');
-  const countRows = (await system.$queryRawUnsafe(
-    countSql,
-    ...WORKSPACE_PROTECTED_TABLES.map(() => workspaceId)
-  )) as Array<{ table?: unknown; count?: unknown }>;
+  const results = await runSqlBatch(
+    system,
+    WORKSPACE_PROTECTED_TABLES.map(({ table }) => ({
+      key: table,
+      sql: 'SELECT COUNT(*) AS "count" FROM "' + table + '" WHERE workspace_id = ?',
+      params: [workspaceId]
+    }))
+  );
   const countsByTable = new Map<string, number>();
-  for (const row of countRows) {
-    if (typeof row.table === 'string') countsByTable.set(row.table, Number(row.count ?? 0));
+  for (const { table } of WORKSPACE_PROTECTED_TABLES) {
+    countsByTable.set(table, asNumber(results[table]?.[0]?.count));
   }
   const blockers: PlatformWorkspaceDeleteBlocker[] = [];
   for (const { table, label } of WORKSPACE_PROTECTED_TABLES) {

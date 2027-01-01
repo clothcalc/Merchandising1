@@ -48,12 +48,25 @@ export function platformRoleLabel(role: PlatformRole | null): string {
   return 'Platform';
 }
 
-/** Returns the signed-in user's strongest active platform role, if any. */
+/**
+ * Returns the signed-in user's strongest active platform role, if any.
+ *
+ * This only drives the platform banner on ordinary pages (for example the
+ * workspace chooser), never an authorisation decision - capability checks go
+ * through `requirePlatformCapability`. A failed read therefore degrades to
+ * "not platform staff" instead of failing the whole page render.
+ */
 export async function getPlatformRole(userId: string): Promise<PlatformRole | null> {
-  const assignments = await getSystemPrisma().platformRoleAssignment.findMany({
-    where: { userId, isActive: true, revokedAt: null },
-    select: { role: true }
-  });
+  let assignments: { role: PlatformRole }[];
+  try {
+    assignments = await getSystemPrisma().platformRoleAssignment.findMany({
+      where: { userId, isActive: true, revokedAt: null },
+      select: { role: true }
+    });
+  } catch (error) {
+    console.error('getPlatformRole: platform role lookup failed', error);
+    return null;
+  }
   const roles = assignments.map((row) => row.role);
   if (roles.includes('SUPER_ADMIN')) return 'SUPER_ADMIN';
   if (roles.includes('MODERATOR')) return 'MODERATOR';
